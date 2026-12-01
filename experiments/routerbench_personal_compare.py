@@ -208,6 +208,7 @@ def main() -> int:
         train_labels = (quality[train_idx, column] >= 0.5).astype(int).tolist()
         scorer = Score(test_size=0.2)
         native_model = scorer.train(train_texts, train_labels)
+        native_model.eval()
         model_dir = args.run_dir / f"frugalgpt-scorer-{model.replace('/', '_')}"
         scorer.save(str(model_dir))
         all_texts = [f"{prompts[i]}\n\n{answers[i]}" for i in range(len(prompts))]
@@ -216,31 +217,6 @@ def main() -> int:
             raise RuntimeError(f"Invalid FrugalGPT score output for {model}")
         del train_texts, train_labels, all_texts, scorer, native_model
     del strong_answers
-
-    def native_inputs(indices: np.ndarray) -> tuple[dict[str, Any], dict[str, Any]]:
-        responses = {
-            weak: {"answer": {row_ids[i]: weak_answers[i] for i in indices},
-                   "cost": {row_ids[i]: float(costs[i, 0]) for i in indices}},
-            strong: {"answer": {row_ids[i]: prompts[i] for i in []},
-                     "cost": {row_ids[i]: float(costs[i, 1]) for i in indices}},
-        }
-        # Strong response text is no longer needed for training, but FrugalGPT
-        # requires it at prediction time. It is restored from the compact
-        # selected response column below when the dataset is loaded.
-        return responses, {
-            weak: {row_ids[i]: float(predicted[weak][i]) for i in indices},
-            strong: {row_ids[i]: float(predicted[strong][i]) for i in indices},
-        }
-
-    # Keep strong candidate texts in a compact local file-free list for policy
-    # execution; reload only the selected response column from the cached frame
-    # would require another pickle pass. Re-read the 2-column subset once.
-    frame = pd.read_pickle(data_path)
-    response_frame = frame[[response_w, response_s]]
-    pair_numeric = frame[[q_w, c_w, q_s, c_s]].apply(pd.to_numeric, errors="coerce")
-    response_frame = response_frame.loc[pair_numeric.notna().all(axis=1)]
-    strong_answers = [_unwrap_response(x) for x in response_frame[response_s].tolist()]
-    del frame, response_frame, pair_numeric
 
     def native_inputs(indices: np.ndarray) -> tuple[dict[str, Any], dict[str, Any]]:
         responses = {
@@ -324,10 +300,18 @@ def main() -> int:
         }
 
     # Execute LRE's pinned native artifacts on the exact same held-out IDs.
-    v_q = embed_corpus(prompts, cache_dir=args.data_dir, tag="prompts")
-    v_a = embed_corpus(weak_answers, cache_dir=args.data_dir, tag="weak_answers")
     router_params = MFParams.load(router_dir)
     verifier_params = VerifierParams.load(verifier_dir)
+    if router_params.embed_model != verifier_params.embed_model:
+        raise RuntimeError("LRE router and verifier artifacts use different embedding models")
+    v_q = embed_corpus(
+        prompts, model_name=router_params.embed_model,
+        cache_dir=args.data_dir, tag="prompts"
+    )
+    v_a = embed_corpus(
+        weak_answers, model_name=verifier_params.embed_model,
+        cache_dir=args.data_dir, tag="weak_answers"
+    )
     verifier_config = json.loads((verifier_dir / "config.json").read_text())
     alpha = float(verifier_config["alpha_cascade_default"])
     tau = float(verifier_config["tau_default"])
@@ -371,6 +355,17 @@ def main() -> int:
                 "always_strong": {
                     "mean_quality": float(test_quality[:, 1].mean()),
                     "mean_cost": float(test_costs[:, 1].mean()),
+                },
+                "pair_oracle_upper_bound": {
+                    "mean_quality": float(np.maximum(test_quality[:, 0], test_quality[:, 1]).mean()),
+                    "mean_cost": float(np.where(
+                        test_quality[:, 1] > test_quality[:, 0],
+                        test_costs[:, 1], test_costs[:, 0]
+                    ).mean()),
+                },
+                "random_50_50": {
+                    "mean_quality": float(test_quality.mean()),
+                    "mean_cost": float(test_costs.mean()),
                 },
             },
         },
