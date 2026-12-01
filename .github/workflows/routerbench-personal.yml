@@ -54,6 +54,9 @@ jobs:
           python -m pip install "numpy>=1.26,<3" "pandas>=2.2,<3" "matplotlib>=3.10,<4" \
             "sentence-transformers>=3,<6" "transformers>=4.40,<5" datasets \
             scikit-learn scipy smart-open huggingface_hub redis faiss-cpu
+          # Install the pinned LRE runtime dependencies as well as the
+          # benchmark-specific training stack above (includes FastAPI/Pydantic).
+          python -m pip install -r agent-routing-lab/upstream/llm-routing-engine/requirements.txt
 
       - name: Download pinned RouterBench dataset
         working-directory: agent-routing-lab
