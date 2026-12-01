@@ -19,20 +19,26 @@ The harness owns:
 
 The core cascade engine is independent of any provider or routing algorithm. Model adapters perform inference. Strategy adapters provide decision logic. The engine orchestrates both and owns the execution lifecycle.
 
-See [the architecture](docs/ARCHITECTURE.md) and [the roadmap](ROADMAP.md).
+See [the architecture](docs/ARCHITECTURE.md), [the engine contract and limits](docs/CASCADE-ENGINE.md), and [the roadmap](ROADMAP.md).
 
 ## Current implementation status
 
-The current codebase is an early integration foundation: it has a process boundary and two strategy-specific integrations (FrugalGPT's LLMChain.predict and LLM Routing Engine's router/verifier gates). It does **not yet** implement the product's complete model-cascade runtime: a first-class cascade execution loop, provider-neutral model interface, budgets, traces, and end-to-end evaluation remain roadmap work.
+The first native cascade vertical slice now exists in the cascade package:
 
-These existing integrations are useful strategy adapters and evidence sources. They are not the harness itself.
+- Provider-neutral run, model-response, strategy-action, trace, and result contracts.
+- A CascadeEngine that owns model invocation, state transitions, budget checks, and finalization.
+- A weak-first built-in policy with verifier-driven acceptance or escalation.
+- Deterministic FakeModel fixtures that run without network access or provider credentials.
+- End-to-end tests for acceptance, escalation, retry, call/depth/cost limits, invalid routing, and provider failure.
+
+This is an offline core-runtime milestone, not the finished harness. Live model providers, hard cancellation/timeouts, a dataset evaluator, reproducible RouterBench execution, and end-to-end quality/cost/latency reports remain outstanding. FrugalGPT and LLM Routing Engine remain optional strategy integrations; they are not required by the core package.
 
 ## Development
 
     python scripts/harness.py
     python -m unittest discover -s tests -v
 
-The first product milestone is a working cascade engine using deterministic fake models and a simple built-in policy. This makes orchestration testable before adding live provider integrations.
+The first runnable cascade is covered by the deterministic engine tests. Run the full verification commands above; the GitHub Actions workflow also runs the adapter integration gates separately.
 
 ## Adapter principles
 
