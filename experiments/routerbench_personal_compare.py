@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
-"""Personal, local RouterBench comparison: FrugalGPT chain vs LRE cascade.
+"""Personal local RouterBench comparison: FrugalGPT chain vs LRE cascade.
 
-This is an opt-in experiment, not part of CI. It downloads/trains nothing
-implicitly: the RouterBench pickle must already be in --data-dir, and both
-pinned upstream checkouts plus their dependencies must be installed locally.
+Opt-in and excluded from CI. Requires the pinned upstream checkouts, their
+dependencies, and the exact RouterBench 0-shot pickle in --data-dir.
 
-The only decision inputs are model scores predicted by train-only scorers.
-Observed validation outcomes are used only for threshold calibration; test
-outcomes are used only once for reporting.
+Decision inputs are predicted scores from train-only scorers. Validation
+outcomes calibrate thresholds; test outcomes are reserved for reporting.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -26,6 +23,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 FRUGAL_COMMIT = "2b23e6acbd4b39f71912816640dcc59e45aa4b5e"
 LRE_COMMIT = "0e1bf796e1d9599d33776d5ae5d9f91931df5c88"
+ROUTERBENCH_SHA256 = "ba4f77f19517610a707c374e99322d7750c30fc4ae7ff5527888595a1e65d36d"
 
 
 def sha256(path: Path) -> str:
@@ -41,7 +39,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--data-dir", type=Path, required=True,
                    help="directory containing routerbench_0shot.pkl")
     p.add_argument("--frugalgpt-src", type=Path, required=True,
-                   help="FrugalGPT checkout's src directory")
+                   help="FrugalGPT checkout source directory")
     p.add_argument("--lre-root", type=Path, required=True,
                    help="LLM Routing Engine checkout root")
     p.add_argument("--run-dir", type=Path, default=ROOT / "runs" / "routerbench-personal")
@@ -64,6 +62,12 @@ def main() -> int:
     data_path = args.data_dir / "routerbench_0shot.pkl"
     if not data_path.is_file():
         raise SystemExit(f"Dataset not found: {data_path}")
+    dataset_hash = sha256(data_path)
+    if dataset_hash != ROUTERBENCH_SHA256:
+        raise SystemExit(
+            f"Dataset SHA-256 mismatch: expected {ROUTERBENCH_SHA256}, got {dataset_hash}"
+        )
+
     frugal_src = args.frugalgpt_src.resolve()
     lre_root = args.lre_root.resolve()
     if not (frugal_src / "FrugalGPT" / "scoring.py").is_file():
@@ -75,8 +79,7 @@ def main() -> int:
     router_dir = args.run_dir / "lre-router"
     verifier_dir = args.run_dir / "lre-verifier"
 
-    # Train LRE using its own pinned training scripts. Both scripts implement
-    # the same deterministic eval_name-stratified split used below.
+    # Run the pinned LRE trainers. Their two-stage split is reproduced below.
     if not args.skip_lre_training:
         common = [
             "--data-dir", str(args.data_dir.resolve()),
@@ -99,13 +102,13 @@ def main() -> int:
             cwd=lre_root, check=True,
         )
 
-    # Import the exact pinned upstream data/split/embedding implementations.
+    # Use exact pinned upstream data, split, embedding, and policy code.
     sys.path.insert(0, str(lre_root))
     sys.path.insert(0, str(frugal_src))
     sys.path.insert(0, str(ROOT))
     from routing.data import build_dataset, discover_schema, subset_dataset
     from routing.embeddings import embed_corpus, stratified_split
-    from routing.learned import MFParams, load_json_config
+    from routing.learned import MFParams
     from routing.verifier import VerifierParams
     from routing.cascade import evaluate_cascade
     from gateway.backends import _unwrap_response
@@ -113,71 +116,68 @@ def main() -> int:
     from FrugalGPT import optimizer as fg_optimizer
     from adapters.frugalgpt.llmchain import _load_native_llmchain
 
-    # RouterBench pickle is a trusted, known source for this local experiment.
-    # Never load arbitrary user-supplied pickle files with pandas.read_pickle.
+    # The official RouterBench pickle is the only pickle this script accepts.
+    # Never use pandas.read_pickle on arbitrary user-provided files.
     frame = pd.read_pickle(data_path)
     models = discover_schema(frame)
 
     def resolve(hint: str) -> str:
         hits = sorted(name for name in models if hint.lower() in name.lower())
-        if len(hits) != 1:
-            raise ValueError(
-                f"Model hint {hint!r} must resolve uniquely; matches={hits}. "
-                f"Available models={sorted(models)}"
-            )
+        if not hits:
+            raise ValueError(f"Model hint {hint!r} matched no model; available={sorted(models)}")
+        if len(hits) > 1:
+            print(f"[pair] ambiguous hint {hint!r} matched {hits}; matching LRE, selecting {hits[0]}")
         return hits[0]
 
     weak, strong = resolve(args.weak), resolve(args.strong)
     if weak == strong:
         raise ValueError("weak and strong model resolved to the same model")
+    response_w, response_s = f"{weak}|model_response", f"{strong}|model_response"
     q_w, c_w = models[weak]
     q_s, c_s = models[strong]
-    response_w, response_s = f"{weak}|model_response", f"{strong}|model_response"
+    outcome_columns = [col for pair in models.values() for col in pair]
+    identity_columns = [name for name in ("sample_id", "eval_name") if name in frame.columns]
+    selected_columns = list(dict.fromkeys([
+        "prompt", *identity_columns, *outcome_columns, response_w, response_s
+    ]))
     required = ["prompt", q_w, c_w, q_s, c_s, response_w, response_s]
     missing = [col for col in required if col not in frame.columns]
     if missing:
-        raise RuntimeError(f"RouterBench schema missing required columns: {missing}")
+        raise RuntimeError(f"RouterBench schema missing columns: {missing}")
 
+    # Retain only two response columns. The complete frame contains 11 model
+    # responses and can expand beyond 1 GB in memory after unpickling.
     numeric = frame[[q_w, c_w, q_s, c_s]].apply(pd.to_numeric, errors="coerce")
     keep = numeric.notna().all(axis=1)
-    sub = frame.loc[keep].copy()
-    numeric = numeric.loc[keep]
+    sub = frame.loc[keep, selected_columns].copy()
+    del frame, numeric
     if sub.empty:
-        raise RuntimeError("No rows have complete quality/cost outcomes for this model pair")
+        raise RuntimeError("No rows have complete outcomes for the selected model pair")
 
-    prompts = sub["prompt"].astype(str).tolist()
+    # This native builder defines the same row filter and outcomes as LRE.
+    ds = build_dataset(sub, models, weak, strong)
+    if ds.n != len(sub):
+        raise RuntimeError("LRE dataset builder and response extraction rows disagree")
+    prompts = ds.prompts
     weak_answers = [_unwrap_response(x) for x in sub[response_w].tolist()]
     strong_answers = [_unwrap_response(x) for x in sub[response_s].tolist()]
-    if any(not x.strip() for x in prompts):
-        raise RuntimeError("Empty prompt found after row filtering")
-    if any(not x.strip() for x in weak_answers + strong_answers):
-        raise RuntimeError("Empty candidate response found after row filtering")
+    if any(not x.strip() for x in prompts + weak_answers + strong_answers):
+        raise RuntimeError("Empty prompt or response found after pair filtering")
 
-    quality = np.column_stack([
-        pd.to_numeric(sub[q_w], errors="coerce").to_numpy(dtype=float),
-        pd.to_numeric(sub[q_s], errors="coerce").to_numpy(dtype=float),
-    ])
-    costs = np.column_stack([
-        pd.to_numeric(sub[c_w], errors="coerce").to_numpy(dtype=float),
-        pd.to_numeric(sub[c_s], errors="coerce").to_numpy(dtype=float),
-    ])
+    quality = np.column_stack([ds.weak_quality, ds.strong_quality])
+    costs = np.column_stack([ds.weak_cost, ds.strong_cost])
     if not np.isfinite(quality).all() or np.any((quality < 0) | (quality > 1)):
-        raise RuntimeError("Selected model quality values must be finite and within [0, 1]")
+        raise RuntimeError("Selected quality values must be finite and within [0, 1]")
     if not np.isfinite(costs).all() or np.any(costs < 0):
-        raise RuntimeError("Selected model costs must be finite and non-negative")
+        raise RuntimeError("Selected costs must be finite and non-negative")
 
-    if "eval_name" in sub:
-        groups = sub["eval_name"].astype(str).to_numpy()
-    else:
-        raise RuntimeError("eval_name is required to reproduce LRE's stratified split")
-    if "sample_id" in sub:
-        row_ids = sub["sample_id"].astype(str).tolist()
-    else:
-        row_ids = sub.index.astype(str).tolist()
+    row_ids = (sub["sample_id"].astype(str).tolist() if "sample_id" in sub
+               else sub.index.astype(str).tolist())
     if len(set(row_ids)) != len(row_ids):
-        raise RuntimeError("Stable row IDs are not unique after pair filtering")
+        raise RuntimeError("Row IDs are not unique after pair filtering")
+    groups = ds.eval_names
 
-    # Exactly the same two-stage split as both LRE upstream training scripts.
+    # Identical split algorithm and seeds to both LRE upstream training scripts.
     trainval_idx, test_idx = stratified_split(groups, test_frac=args.test_frac, seed=args.seed)
     train_rel, val_rel = stratified_split(
         groups[trainval_idx], test_frac=args.val_frac, seed=args.seed + 1
@@ -189,56 +189,71 @@ def main() -> int:
         "test": [row_ids[i] for i in test_idx],
     }
     (args.run_dir / "split-manifest.json").write_text(json.dumps({
-        "seed": args.seed, "test_frac": args.test_frac, "val_frac_of_trainval": args.val_frac,
+        "seed": args.seed, "test_frac": args.test_frac,
+        "val_frac_of_trainval": args.val_frac,
         "weak_model": weak, "strong_model": strong, "splits": splits,
     }, indent=2))
+    del sub
 
-    # Fit one native FrugalGPT Score classifier per candidate. Its internal
-    # validation split is drawn only from train_idx; val/test rows never enter
-    # scorer fitting. Use the same binary acceptability rule as LRE's verifier.
+    # Train FrugalGPT's native DistilBERT Score model separately for each
+    # candidate. Its internal validation split is drawn from train_idx only.
     from transformers import set_seed
-    train_texts = {
-        weak: [f"{prompts[i]}\n\n{weak_answers[i]}" for i in train_idx],
-        strong: [f"{prompts[i]}\n\n{strong_answers[i]}" for i in train_idx],
-    }
-    all_texts = {
-        weak: [f"{prompts[i]}\n\n{weak_answers[i]}" for i in range(len(prompts))],
-        strong: [f"{prompts[i]}\n\n{strong_answers[i]}" for i in range(len(prompts))],
-    }
-    labels = {
-        weak: (quality[train_idx, 0] >= 0.5).astype(int).tolist(),
-        strong: (quality[train_idx, 1] >= 0.5).astype(int).tolist(),
-    }
     predicted: dict[str, np.ndarray] = {}
-    for model in (weak, strong):
+    for column, model, answers in (
+        (0, weak, weak_answers), (1, strong, strong_answers)
+    ):
         print(f"\n[frugalgpt] training native DistilBERT scorer for {model}", flush=True)
         set_seed(2024)
+        train_texts = [f"{prompts[i]}\n\n{answers[i]}" for i in train_idx]
+        train_labels = (quality[train_idx, column] >= 0.5).astype(int).tolist()
         scorer = Score(test_size=0.2)
-        native_model = scorer.train(train_texts[model], labels[model])
+        native_model = scorer.train(train_texts, train_labels)
         model_dir = args.run_dir / f"frugalgpt-scorer-{model.replace('/', '_')}"
         scorer.save(str(model_dir))
-        predicted[model] = np.asarray(scorer.gen_score(native_model, all_texts[model]), dtype=float)
-        if predicted[model].shape != (len(prompts),):
-            raise RuntimeError(f"Unexpected score shape for {model}: {predicted[model].shape}")
-        if not np.isfinite(predicted[model]).all():
-            raise RuntimeError(f"Non-finite FrugalGPT scores for {model}")
+        all_texts = [f"{prompts[i]}\n\n{answers[i]}" for i in range(len(prompts))]
+        predicted[model] = np.asarray(scorer.gen_score(native_model, all_texts), dtype=float)
+        if predicted[model].shape != (len(prompts),) or not np.isfinite(predicted[model]).all():
+            raise RuntimeError(f"Invalid FrugalGPT score output for {model}")
+        del train_texts, train_labels, all_texts, scorer, native_model
+    del strong_answers
 
-    # Build FrugalGPT's native response/cache structures. The native chain
-    # optimizer is used for validation calibration; native predict is used
-    # for both validation and held-out test execution.
     def native_inputs(indices: np.ndarray) -> tuple[dict[str, Any], dict[str, Any]]:
-        ids = [row_ids[i] for i in indices]
+        responses = {
+            weak: {"answer": {row_ids[i]: weak_answers[i] for i in indices},
+                   "cost": {row_ids[i]: float(costs[i, 0]) for i in indices}},
+            strong: {"answer": {row_ids[i]: prompts[i] for i in []},
+                     "cost": {row_ids[i]: float(costs[i, 1]) for i in indices}},
+        }
+        # Strong response text is no longer needed for training, but FrugalGPT
+        # requires it at prediction time. It is restored from the compact
+        # selected response column below when the dataset is loaded.
+        return responses, {
+            weak: {row_ids[i]: float(predicted[weak][i]) for i in indices},
+            strong: {row_ids[i]: float(predicted[strong][i]) for i in indices},
+        }
+
+    # Keep strong candidate texts in a compact local file-free list for policy
+    # execution; reload only the selected response column from the cached frame
+    # would require another pickle pass. Re-read the 2-column subset once.
+    frame = pd.read_pickle(data_path)
+    response_frame = frame[[response_w, response_s]]
+    pair_numeric = frame[[q_w, c_w, q_s, c_s]].apply(pd.to_numeric, errors="coerce")
+    response_frame = response_frame.loc[pair_numeric.notna().all(axis=1)]
+    strong_answers = [_unwrap_response(x) for x in response_frame[response_s].tolist()]
+    del frame, response_frame, pair_numeric
+
+    def native_inputs(indices: np.ndarray) -> tuple[dict[str, Any], dict[str, Any]]:
         responses = {
             weak: {"answer": {row_ids[i]: weak_answers[i] for i in indices},
                    "cost": {row_ids[i]: float(costs[i, 0]) for i in indices}},
             strong: {"answer": {row_ids[i]: strong_answers[i] for i in indices},
                      "cost": {row_ids[i]: float(costs[i, 1]) for i in indices}},
         }
-        score_map = {
+        scores = {
             weak: {row_ids[i]: float(predicted[weak][i]) for i in indices},
             strong: {row_ids[i]: float(predicted[strong][i]) for i in indices},
         }
-        return responses, score_map
+        return responses, scores
 
     def run_frugal(indices: np.ndarray, thresholds: list[float]) -> dict[str, Any]:
         responses, score_map = native_inputs(indices)
@@ -247,22 +262,19 @@ def main() -> int:
         chain.thres = list(thresholds)
         return chain.predict(responses, score_map)
 
-    val_responses, val_score_map = native_inputs(val_idx)
-    val_quality = quality[val_idx]
-    val_costs = costs[val_idx]
-    # Native optimizer expects reward/quality, cumulative cost, and distance
-    # matrices. This mirrors FrugalGPT's construct_data but avoids its
-    # task-specific evaluate_batch JSON schema, which RouterBench does not use.
+    val_quality, val_costs = quality[val_idx], costs[val_idx]
+    # FrugalGPT's native optimizer is called directly with RouterBench reward,
+    # cumulative costs and scorer-derived distances. Its task-specific train()
+    # helper is intentionally bypassed because it expects QA gold JSON files.
     reward_mat = val_quality.copy()
     cumulative_cost = np.column_stack([val_costs[:, 0], val_costs.sum(axis=1)])
     distance_mat = np.column_stack([
-        1.0 - predicted[weak][val_idx],
-        1.0 - predicted[strong][val_idx],
+        1.0 - predicted[weak][val_idx], 1.0 - predicted[strong][val_idx]
     ])
     weak_mean_cost = float(val_costs[:, 0].mean())
     full_chain_mean_cost = float(val_costs.sum(axis=1).mean())
     if full_chain_mean_cost <= weak_mean_cost:
-        raise RuntimeError("Strong model adds no positive mean cost; budget calibration is degenerate")
+        raise RuntimeError("Strong model adds no positive mean cost; calibration is degenerate")
 
     calibration: list[dict[str, Any]] = []
     budgets = np.linspace(weak_mean_cost, full_chain_mean_cost, max(2, args.budgets))
@@ -270,14 +282,14 @@ def main() -> int:
         objective, thresholds, _ = fg_optimizer.optimize(
             reward_mat, cumulative_cost, distance_mat, budget=float(budget)
         )
-        if not thresholds:
+        if len(thresholds) != 2:
             continue
         result = run_frugal(val_idx, list(map(float, thresholds)))
         apis = result["query_apis"]
-        chosen = [apis[row_ids[i]][-1] for i in val_idx]
+        selected = [apis[row_ids[i]][-1] for i in val_idx]
         selected_quality = [
             float(quality[i, 0] if model == weak else quality[i, 1])
-            for i, model in zip(val_idx, chosen)
+            for i, model in zip(val_idx, selected)
         ]
         actual_cost = [float(result["cost"][row_ids[i]]) for i in val_idx]
         escalations = sum(len(apis[row_ids[i]]) > 1 for i in val_idx)
@@ -286,7 +298,7 @@ def main() -> int:
             "thresholds": list(map(float, thresholds)),
             "mean_quality": float(np.mean(selected_quality)),
             "mean_cost": float(np.mean(actual_cost)),
-            "strong_fraction": float(np.mean(np.asarray(chosen) == strong)),
+            "strong_fraction": float(np.mean(np.asarray(selected) == strong)),
             "escalation_fraction": float(escalations / len(val_idx)),
         })
     if not calibration:
@@ -296,28 +308,22 @@ def main() -> int:
     chosen_val = min(eligible, key=lambda x: x["mean_cost"]) if eligible else max(
         calibration, key=lambda x: x["mean_quality"]
     )
-    thresholds = chosen_val["thresholds"]
-    frugal_test = run_frugal(test_idx, thresholds)
+    frugal_test = run_frugal(test_idx, chosen_val["thresholds"])
 
     def frugal_metrics(result: dict[str, Any], indices: np.ndarray) -> dict[str, float]:
         apis = result["query_apis"]
         selected = [apis[row_ids[i]][-1] for i in indices]
         q = [quality[i, 0] if model == weak else quality[i, 1]
              for i, model in zip(indices, selected)]
-        costs_paid = [result["cost"][row_ids[i]] for i in indices]
-        escalations = sum(len(apis[row_ids[i]]) > 1 for i in indices)
+        paid = [result["cost"][row_ids[i]] for i in indices]
+        escalated = sum(len(apis[row_ids[i]]) > 1 for i in indices)
         return {
-            "mean_quality": float(np.mean(q)),
-            "mean_cost": float(np.mean(costs_paid)),
+            "mean_quality": float(np.mean(q)), "mean_cost": float(np.mean(paid)),
             "strong_fraction": float(np.mean(np.asarray(selected) == strong)),
-            "escalation_fraction": float(escalations / len(indices)),
+            "escalation_fraction": float(escalated / len(indices)),
         }
 
-    # LRE artifacts were trained on the same pinned split. Recreate the
-    # identical frozen embeddings and execute its native router/verifier.
-    ds = build_dataset(sub, models, weak, strong)
-    if ds.n != len(prompts):
-        raise RuntimeError("LRE dataset builder and shared response filter disagree")
+    # Execute LRE's pinned native artifacts on the exact same held-out IDs.
     v_q = embed_corpus(prompts, cache_dir=args.data_dir, tag="prompts")
     v_a = embed_corpus(weak_answers, cache_dir=args.data_dir, tag="weak_answers")
     router_params = MFParams.load(router_dir)
@@ -326,41 +332,27 @@ def main() -> int:
     alpha = float(verifier_config["alpha_cascade_default"])
     tau = float(verifier_config["tau_default"])
     test_ds = subset_dataset(ds, test_idx)
-    lre_router_probs = router_params.predict(v_q[test_idx])
-    lre_verifier_scores = verifier_params.score(v_q[test_idx], v_a[test_idx])
-    lre_point = evaluate_cascade(test_ds, lre_router_probs, lre_verifier_scores, alpha, tau)
+    router_probs = router_params.predict(v_q[test_idx])
+    verifier_scores = verifier_params.score(v_q[test_idx], v_a[test_idx])
+    lre_point = evaluate_cascade(test_ds, router_probs, verifier_scores, alpha, tau)
 
-    test_quality = quality[test_idx]
-    baselines = {
-        "always_weak": {
-            "mean_quality": float(test_quality[:, 0].mean()),
-            "mean_cost": float(costs[test_idx, 0].mean()),
-        },
-        "always_strong": {
-            "mean_quality": float(test_quality[:, 1].mean()),
-            "mean_cost": float(costs[test_idx, 1].mean()),
-        },
-    }
+    test_quality, test_costs = quality[test_idx], costs[test_idx]
     results = {
         "decision": "COMPARISON_EXECUTED",
         "dataset": {
-            "file": data_path.name, "sha256": sha256(data_path), "rows_after_pair_filter": len(prompts),
+            "file": data_path.name, "sha256": dataset_hash, "rows_after_pair_filter": len(prompts),
             "weak_model": weak, "strong_model": strong,
         },
         "upstream": {"frugalgpt_commit": FRUGAL_COMMIT, "llm_routing_engine_commit": LRE_COMMIT},
         "protocol": {
             "seed": args.seed, "test_frac": args.test_frac, "val_frac_of_trainval": args.val_frac,
-            "quality_retention": args.quality_retention,
-            "quality_acceptability_label": "quality >= 0.5",
-            "frugalgpt_scorer": "native DistilBERT Score; fit on train only; internal validation carved from train",
-            "frugalgpt_calibration": "native optimizer on validation outcomes; native LLMChain.predict",
-            "lre_policy": "native RouterGate/VerifierParams artifacts trained by pinned upstream scripts",
+            "quality_retention": args.quality_retention, "acceptability_label": "quality >= 0.5",
+            "frugalgpt_scorer": "native DistilBERT Score, train partition only",
+            "frugalgpt_calibration": "native optimizer on validation; native LLMChain.predict",
+            "lre_policy": "native router/verifier training scripts and serving artifacts",
             "test_touched_for_calibration": False,
         },
-        "validation": {
-            "frugalgpt_selected": chosen_val,
-            "frugalgpt_budget_sweep": calibration,
-        },
+        "validation": {"frugalgpt_selected": chosen_val, "frugalgpt_budget_sweep": calibration},
         "test": {
             "frugalgpt": frugal_metrics(frugal_test, test_idx),
             "llm_routing_engine": {
@@ -371,7 +363,16 @@ def main() -> int:
                 "escalation_fraction": float(lre_point.escalation_rate),
                 "alpha": alpha, "tau": tau,
             },
-            "baselines": baselines,
+            "baselines": {
+                "always_weak": {
+                    "mean_quality": float(test_quality[:, 0].mean()),
+                    "mean_cost": float(test_costs[:, 0].mean()),
+                },
+                "always_strong": {
+                    "mean_quality": float(test_quality[:, 1].mean()),
+                    "mean_cost": float(test_costs[:, 1].mean()),
+                },
+            },
         },
     }
     (args.run_dir / "comparison.json").write_text(json.dumps(results, indent=2))
