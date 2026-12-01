@@ -1,0 +1,1 @@
+"""Upstream project adapters."""
