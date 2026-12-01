@@ -20,7 +20,7 @@ python -m unittest discover -s tests -v
 
 ## Comparative evaluation status
 
-A direct FrugalGPT vs LLM Routing Engine quality/cost ranking is currently blocked on non-equivalent decision inputs and missing FrugalGPT scorer training in the adapter. See [the comparative evaluation gate](docs/COMPARATIVE-EVALUATION.md) for the no-leakage protocol and exact evidence required to reopen it.
+RouterBench 0-shot contains the prompts, model response text, quality outcomes, and costs needed for a shared offline evaluation. A valid head-to-head result is still blocked on implementing FrugalGPT scorer training/calibration without leakage and clarifying the dataset licence. Do not redistribute RouterBench-derived data or scorer artifacts while its licence is unresolved. See [the comparative evaluation gate](docs/COMPARATIVE-EVALUATION.md).
 
 ## Adapter contract
 
