@@ -38,7 +38,12 @@ The runner constrains FrugalGPT to the weak-then-strong chain order so that it i
 
 Use dedicated Python 3.11 environments with dependencies compatible with both pinned upstreams. The training run is compute-intensive: it trains two DistilBERT scorers plus the LRE router/verifier and may download model weights for Transformers and Sentence Transformers.
 
-Download the exact dataset revision:
+Install the Hugging Face CLI if needed, create the local checkout directory, and download the exact dataset revision:
+
+```bash
+python -m pip install -U huggingface_hub
+mkdir -p upstream
+```
 
 ```bash
 hf download withmartian/routerbench routerbench_0shot.pkl \
