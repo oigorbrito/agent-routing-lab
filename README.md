@@ -4,6 +4,10 @@
 
 We do not reimplement upstream algorithms or treat a project's headline score as proof that every internal module is independently best. Each module retains its source, revision, artifacts, license, benchmark context, and limitations.
 
+## Adapter foundation
+
+Adapter contracts follow [Haystack Components](https://docs.haystack.deepset.ai/docs/custom-components): typed inputs/outputs and a common `run()` interface. We reuse the adapter pattern, not Haystack's pipeline runtime. [Decision and rationale](docs/ADAPTER-FOUNDATION.md).
+
 ## Architecture
 
 The core cascade engine is independent of any provider or routing algorithm. Model adapters perform inference. Strategy adapters provide decision logic. The engine orchestrates both and owns the execution lifecycle.
