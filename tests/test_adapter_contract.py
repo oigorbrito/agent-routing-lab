@@ -39,7 +39,7 @@ class AdapterContractTests(unittest.TestCase):
     def test_protocol_mismatch_fails_closed(self):
         adapter = JsonProcessAdapter(
             AdapterManifest("test.bad", "test", "bad", "1"),
-            [sys.executable, "-c", "print(json.dumps({'protocol_version':'2','output':{}}))"],
+            [sys.executable, "-c", "import json; print(json.dumps({'protocol_version':'2','output':{}}))"],
             cwd=str(ROOT),
         )
         with self.assertRaises(AdapterExecutionError):
