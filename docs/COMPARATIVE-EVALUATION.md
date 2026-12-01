@@ -1,72 +1,65 @@
 # Comparative evaluation: FrugalGPT vs LLM Routing Engine
 
-**Decision: NO-GO for a head-to-head quality/cost ranking with the adapters as currently integrated.**
+**Current decision: NO-GO for publishing a comparative result; conditional GO for a local, non-redistributable prototype once dataset-use rights are clarified.**
 
-This is a methodological gate, not a failure of either adapter. Both native operations execute successfully against pinned upstream revisions, but their current integration contracts expose different decision inputs. Producing a ranking now would require substituting labels for predictions or silently changing what is being measured.
+The earlier methodological concern has been narrowed. A shared source with prompts, per-model response text, observed quality, and cost does exist: RouterBench 0-shot. The pinned LLM Routing Engine code already reads its weak-model `|model_response` column. The remaining work is no longer to find a common corpus; it is to build the FrugalGPT scorer/calibration path correctly and resolve the dataset's missing licence declaration before treating the benchmark as publishable or redistributing artifacts.
 
-## What is actually integrated
+## Evidence and scope
 
-| Dimension | FrugalGPT | LLM Routing Engine |
-|---|---|---|
-| Pinned upstream | `stanford-futuredata/FrugalGPT@2b23e6acbd4b39f71912816640dcc59e45aa4b5e` | `mangnit/llm-routing-engine@0e1bf796e1d9599d33776d5ae5d9f91931df5c88` |
-| Native decision operation | `LLMChain.predict(responses, scores)` | `RouterGate.decide(query_embedding)`; optionally `VerifierParams.score(query_embedding, weak_answer_embedding)` |
-| Decision signal | Per-model answer-quality scores, compared through a learned chain policy | Prompt embedding and (for weak-first cascade) prompt/answer embedding features |
-| Policy configuration | Ordered model chain and thresholds | Router alpha; cascade alpha and verifier tau |
-| Inputs currently supplied to adapter | Cached answer/cost maps and caller-provided scores | Caller-provided embeddings and pinned model artifacts |
-| Upstream training included in this adapter | No scorer training or chain optimization | No router/verifier training |
-| Provider/model calls | No | No |
+| Item | Evidence |
+|---|---|
+| Shared corpus | `withmartian/routerbench`, `routerbench_0shot.pkl`; described as 30k+ prompts, responses from 11 models, estimated costs, and performance scores |
+| Data fields used by LLM Routing Engine | `routing/data.py` reads `prompt`, model quality columns, and `<model>|total_cost`; `scripts/train_verifier.py::extract_weak_answers` reads `<model>|model_response` |
+| FrugalGPT scorer | Pinned `Score` implementation trains DistilBERT on query/answer text and binary labels; default training is 8 epochs, with an internal random train/validation split |
+| FrugalGPT chain | `LLMChain.predict` consumes per-model answer maps, costs, and predicted scores; its native optimizer uses loss, cumulative cost, and score-derived distance matrices |
+| Dataset rights | RouterBench's Hugging Face card does not declare a licence, and no top-level dataset licence file is listed. The MIT licence of the separate RouterBench *code* repository does not grant rights to the dataset or model responses. |
 
-These are different decision mechanisms. A common `EvaluationRequest` interface does not make their input semantics equivalent.
+Sources:
+- RouterBench dataset card: https://huggingface.co/datasets/withmartian/routerbench
+- RouterBench dataset files: https://huggingface.co/datasets/withmartian/routerbench/tree/main
+- RouterBench code repository: https://github.com/withmartian/routerbench
+- FrugalGPT pinned source: https://github.com/stanford-futuredata/FrugalGPT/tree/2b23e6acbd4b39f71912816640dcc59e45aa4b5e
+- LLM Routing Engine pinned source: https://github.com/mangnit/llm-routing-engine/tree/0e1bf796e1d9599d33776d5ae5d9f91931df5c88
 
-## Why a ranking would be invalid today
+## Corrected technical assessment
 
-1. **FrugalGPT scores are predictions, not ground-truth quality labels.** Its upstream `LLMCascade` trains a per-model text scorer (default DistilBERT) on query-plus-answer text and quality labels. `LLMChain.predict` consumes the resulting scores. The current adapter accepts those scores from its caller and does not train or validate their provenance.
-2. **RouterBench quality values cannot be passed as FrugalGPT scores.** They are observed outcomes used to score a policy. Substituting them as decision inputs leaks the answer into the policy and turns the comparison into an oracle-assisted result.
-3. **The LLM Routing Engine uses a different learned signal.** Its router consumes frozen MiniLM prompt embeddings; its cascade verifier consumes prompt and weak-answer embeddings. The committed artifacts were trained/calibrated using its own train/validation/test pipeline.
-4. **A fair comparison needs identical held-out outcomes.** Both policies must be evaluated against the same prompt IDs, weak/strong candidate answers, per-query costs, quality labels, and untouched test split. Cost accounting must charge weak+strong when a weak call is rejected and escalated.
-5. **Threshold selection must not touch the test split.** The benchmark must train score models on train, calibrate each policy on validation, freeze configurations, and evaluate once on test. It must report the same quality metric and the same model pair for both policies.
+The earlier statement that the shared corpus did not contain candidate answers was too broad. RouterBench 0-shot includes per-model response columns; the LLM Routing Engine's own verifier training code extracts them. The dataset therefore appears technically suitable for a shared offline evaluation of a fixed model pair.
 
-## Upstream evidence (context, not a lab result)
+The policies still require different *predicted* decision inputs, trained without access to held-out outcomes:
 
-The pinned LLM Routing Engine artifact configs report:
-- Router test AUC: `0.5715651121`.
-- Verifier test AUC: `0.6664362354`.
-- Configured model pair: `mistralai/mistral-7b-chat` and `gpt-4-1106-preview`.
-- Recorded split sizes: 26,275 train / 2,924 validation / 7,298 test.
+- **FrugalGPT:** train its native DistilBERT scorer on training-partition prompt/response pairs and binary acceptability labels derived from training-partition quality (predeclare the threshold, e.g. quality >= 0.5). Generate predicted probabilities for both candidate responses. On validation only, build the native optimizer matrices: loss = 1 - observed quality, cumulative cost = the actual sequential cost, and distance = 1 - predicted score. Calibrate chain order/thresholds with the pinned native optimizer, then execute the pinned `LLMChain.predict`. Do not call `LLMChain.train` unchanged: its `service.utils.evaluate_batch` expects FrugalGPT's task-specific answer/gold JSON format (including fields such as `answer` and `supporting_facts`), which is not RouterBench's numeric outcome schema.
+- **LLM Routing Engine:** train the router and verifier using the same train/validation/test row split. Its native router learns prompt-level preference; its verifier learns whether the weak answer is acceptable from prompt/answer embeddings. Calibrate joint (alpha, tau) on validation only.
+- **Evaluator:** evaluate both frozen policies on identical test row IDs and score the selected recorded responses against the same observed quality/cost columns. A cascade that escalates must pay for both weak and strong calls. Never feed observed test quality or cost into either policy's decision inputs.
 
-These are values recorded by the upstream project, not independently reproduced by this repository and not directly comparable with FrugalGPT metrics.
+A common dataset and common outcome metric make the *policy outcomes* comparable; they do not make the learned internal scores interchangeable. FrugalGPT's default scorer is a binary classifier, while the LLM Routing Engine verifier is trained against clipped soft quality targets. Record this distinction and report scorer discrimination/calibration separately from policy quality/cost.
 
-The pinned FrugalGPT source confirms that its default scoring path trains a DistilBERT sequence classifier over query-plus-answer text with correctness labels, then uses its predicted scores to drive the chain. The current FrugalGPT adapter deliberately stops at `LLMChain.predict`; it does not claim this training pipeline is integrated.
+## Required protocol
 
-## Defensible benchmark protocol
+1. Freeze the RouterBench 0-shot file revision and its SHA-256; record the source row identity and stable row IDs.
+2. Select one weak/strong model pair present with complete response, quality, and cost fields.
+3. Create one deterministic train/validation/test split, stratified by `eval_name`; publish the split manifest (IDs only) and seed.
+4. Train FrugalGPT scorer(s) and LLM Routing Engine router/verifier on train only. Any internal scorer validation must remain inside train.
+5. Generate out-of-sample validation predictions and calibrate FrugalGPT chain parameters and LLM Routing Engine's joint gates on validation only.
+6. Freeze and hash all checkpoints/configuration. Evaluate once on test.
+7. Report mean quality, mean cost/query, strong-tier fraction, escalation fraction, scorer AUC/calibration, and cost-quality Pareto points. Report latency separately; offline replay does not establish provider latency.
+8. Include always-weak, always-strong, random, and pair-oracle baselines. Oracle is an upper bound, not a deployable policy.
 
-Use one frozen RouterBench-derived corpus and one fixed weak/strong model pair. Preserve row IDs and model responses. Construct three disjoint, reproducible partitions:
+## Dataset/licensing gate
 
-- **Train:** fit FrugalGPT's per-model answer scorers; fit the LLM Routing Engine router and verifier.
-- **Validation:** generate out-of-sample scores/embeddings and calibrate FrugalGPT chain thresholds and LLM Routing Engine's joint (alpha, tau). Do not optimize either policy on test.
-- **Test:** generate decision inputs using frozen artifacts, execute both native policies, and score their selected outcomes against the exact same recorded quality/cost labels.
+**Do not commit RouterBench rows, model responses, derived response corpora, or trained scorer weights to this repository while the dataset licence is unresolved.** The public dataset card describes the contents but does not declare a licence. The separate RouterBench code repository's MIT licence is not evidence that the dataset itself is MIT-licensed. A local experiment is technically possible, but this repository should not imply permission to redistribute the data or derived artifacts.
 
-Minimum per-query test record:
+Before a reproducible public benchmark is released, obtain explicit dataset-use/redistribution terms from the dataset owner or replace RouterBench with a corpus whose prompts, responses, and labels have compatible documented licences. If proceeding locally before clarification, keep data and generated artifacts outside Git and clearly label the run as non-redistributable and licence-unverified.
 
-- immutable query ID and split;
-- prompt text;
-- weak and strong recorded answer text;
-- weak and strong observed quality and cost (outcomes only);
-- FrugalGPT predicted quality score for each candidate, with scorer checkpoint/provenance;
-- LLM Routing Engine prompt embedding and weak-answer embedding, with embedding model/revision;
-- frozen policy configuration and upstream commit for each adapter.
+## Remaining implementation gate
 
-Report, at minimum, mean quality, mean cost/query, strong-tier fraction, escalation fraction, and the cost-quality Pareto frontier. Report latency separately: cached replay cannot establish provider latency, and any simulated latency must be labeled as modeled rather than measured. Include always-weak, always-strong, random, and pair-oracle baselines. The oracle is an upper bound, never a deployable policy.
+A comparison becomes GO only after all of the following are demonstrated:
 
-## Gate to reopen the comparison
+- the dataset-use rights are documented for the intended use;
+- response extraction and quality/cost alignment are verified for every selected row and both models;
+- FrugalGPT's scorer is trained only on train rows and its predicted scores are used for decisions;
+- both native policies are calibrated on validation and frozen before test;
+- both execute on the exact same held-out row IDs;
+- the evaluator rejects outcome leakage and charges full cost on escalation;
+- split manifest, artifact hashes, upstream commits, environment, and results are reproducible.
 
-The NO-GO can become GO only when all of these are true:
-
-- a shared corpus contains both candidate response texts and observed quality/cost labels;
-- FrugalGPT score predictions are generated by a scorer trained without access to validation/test labels for those rows;
-- both policy artifacts are trained/calibrated on disjoint train/validation partitions;
-- both adapters execute on the exact same held-out query IDs;
-- the evaluator charges escalation correctly and rejects any decision input sourced from held-out outcome labels;
-- results, split manifest, artifact hashes, and exact upstream commits are stored for reproduction.
-
-Until then, compare integration surfaces and runtime dependencies, not claimed policy quality. The present evidence supports that both modules are technically adaptable behind the contract; it does not establish which routing policy is better.
+Until then, the defensible conclusion is **technical feasibility established, comparative result not yet established**. The current adapters prove the named native decision operations run; they do not establish a winner or production readiness.
