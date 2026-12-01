@@ -19,6 +19,13 @@ class PersonalBenchmarkScriptTests(unittest.TestCase):
         self.assertIn("verify_commit", source)
         self.assertNotIn("from FrugalGPT import", source)
 
+    def test_runner_validates_model_pair_before_expensive_training(self):
+        path = Path(__file__).resolve().parents[1] / "experiments" / "routerbench_personal_compare.py"
+        source = path.read_text(encoding="utf-8")
+        self.assertLess(source.index("resolve_preflight"), source.index('str(lre_root / "scripts" / "train_router.py")'))
+        self.assertIn("preflight_ds = build_dataset", source)
+        self.assertIn("args.weak = resolve_preflight", source)
+
     def test_runner_reserves_test_split_for_reporting(self):
         path = Path(__file__).resolve().parents[1] / "experiments" / "routerbench_personal_compare.py"
         source = path.read_text(encoding="utf-8")
