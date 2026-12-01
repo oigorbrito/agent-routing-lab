@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import importlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -275,10 +276,19 @@ def main() -> int:
         train_texts = [f"{prompts[i]}\n\n{answers[i]}" for i in train_idx]
         train_labels = (quality[train_idx, column] >= 0.5).astype(int).tolist()
         scorer = Score(test_size=0.2)
-        native_model = scorer.train(train_texts, train_labels)
-        native_model.eval()
         model_dir = args.run_dir / f"frugalgpt-scorer-{model.replace('/', '_')}"
-        scorer.save(str(model_dir))
+        model_dir.mkdir(parents=True, exist_ok=True)
+        # Upstream Score.train hard-codes relative Trainer output/log paths.
+        # Isolate those paths per scorer so a run cannot dirty the repo root
+        # or overwrite the other candidate's training logs/checkpoints.
+        previous_cwd = Path.cwd()
+        try:
+            os.chdir(model_dir)
+            native_model = scorer.train(train_texts, train_labels)
+        finally:
+            os.chdir(previous_cwd)
+        native_model.eval()
+        scorer.save(str(model_dir / "model"))
         scorer_dirs.append(model_dir)
         all_texts = [f"{prompts[i]}\n\n{answers[i]}" for i in range(len(prompts))]
         predicted[model] = batch_predict_score(scorer, native_model, all_texts)
