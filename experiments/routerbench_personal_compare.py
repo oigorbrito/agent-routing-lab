@@ -128,7 +128,7 @@ def main() -> int:
     sys.path.insert(0, str(ROOT))
     from routing.data import build_dataset, discover_schema, subset_dataset
     from routing.embeddings import embed_corpus, stratified_split
-    from routing.learned import MFParams
+    from routing.learned import MFParams, load_json_config
     from routing.verifier import VerifierParams
     from routing.cascade import evaluate_cascade
     from gateway.backends import _unwrap_response
@@ -219,6 +219,24 @@ def main() -> int:
     # Train FrugalGPT's native DistilBERT Score model separately for each
     # candidate. Its internal validation split is drawn from train_idx only.
     from transformers import set_seed
+    import torch
+    from sklearn.metrics import brier_score_loss, roc_auc_score
+
+    def batch_predict_score(scorer: Any, model: Any, texts: list[str], batch_size: int = 32) -> np.ndarray:
+        model.eval()
+        values: list[float] = []
+        for start in range(0, len(texts), batch_size):
+            batch = texts[start:start + batch_size]
+            encoded = scorer.tokenizer(
+                batch, return_tensors="pt", truncation=True, padding=True, max_length=512
+            )
+            encoded = {key: value.to(model.device) for key, value in encoded.items()}
+            with torch.no_grad():
+                logits = model(**encoded).logits
+                probabilities = torch.softmax(logits, dim=-1)[:, 1]
+            values.extend(probabilities.detach().cpu().tolist())
+        return np.asarray(values, dtype=float)
+
     predicted: dict[str, np.ndarray] = {}
     scorer_dirs: list[Path] = []
     for column, model, answers in (
@@ -235,7 +253,7 @@ def main() -> int:
         scorer.save(str(model_dir))
         scorer_dirs.append(model_dir)
         all_texts = [f"{prompts[i]}\n\n{answers[i]}" for i in range(len(prompts))]
-        predicted[model] = np.asarray(scorer.gen_score(native_model, all_texts), dtype=float)
+        predicted[model] = batch_predict_score(scorer, native_model, all_texts)
         if predicted[model].shape != (len(prompts),) or not np.isfinite(predicted[model]).all():
             raise RuntimeError(f"Invalid FrugalGPT score output for {model}")
         del train_texts, train_labels, all_texts, scorer, native_model
@@ -322,6 +340,7 @@ def main() -> int:
 
     # Execute LRE's pinned native artifacts on the exact same held-out IDs.
     router_params = MFParams.load(router_dir)
+    router_config = load_json_config(router_dir)
     verifier_params = VerifierParams.load(verifier_dir)
     if router_params.embed_model != verifier_params.embed_model:
         raise RuntimeError("LRE router and verifier artifacts use different embedding models")
@@ -342,6 +361,18 @@ def main() -> int:
     lre_point = evaluate_cascade(test_ds, router_probs, verifier_scores, alpha, tau)
 
     test_quality, test_costs = quality[test_idx], costs[test_idx]
+    scorer_diagnostics: dict[str, dict[str, float | None]] = {}
+    for column, model in enumerate((weak, strong)):
+        labels_test = (test_quality[:, column] >= 0.5).astype(int)
+        try:
+            auc = float(roc_auc_score(labels_test, predicted[model][test_idx]))
+        except ValueError:
+            auc = None
+        scorer_diagnostics[model] = {
+            "test_auc": auc,
+            "test_brier": float(brier_score_loss(labels_test, predicted[model][test_idx])),
+        }
+
     results = {
         "decision": "COMPARISON_EXECUTED",
         "dataset": {
@@ -366,6 +397,9 @@ def main() -> int:
         },
         "validation": {"frugalgpt_selected": chosen_val, "frugalgpt_budget_sweep": calibration},
         "test": {
+            "frugalgpt_scorer_diagnostics": scorer_diagnostics,
+            "lre_router_test_auc": float(router_config.get("test_auc", float("nan"))),
+            "lre_verifier_test_auc": float(verifier_config.get("test_auc", float("nan"))),
             "frugalgpt": frugal_metrics(frugal_test, test_idx),
             "llm_routing_engine": {
                 "mean_quality": float(lre_point.mean_quality),
