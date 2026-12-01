@@ -1,3 +1,4 @@
+import time
 import unittest
 
 from cascade import (
@@ -118,6 +119,37 @@ class CascadeEngineTests(unittest.TestCase):
         ).run(self.request())
         self.assertEqual(result.status, "failed")
         self.assertEqual(weak.calls + strong.calls, 0)
+
+    def test_actual_cost_overrun_is_reported_after_the_call(self):
+        weak = FakeModel(
+            "weak", ["accepted"], estimated_cost=0.01, actual_cost=0.08
+        )
+        strong = FakeModel("strong", ["unused"], estimated_cost=0.10)
+        engine = CascadeEngine(
+            {"weak": weak, "strong": strong},
+            WeakFirstStrategy(lambda task, answer: True),
+        )
+        result = engine.run(self.request(max_cost=0.05))
+        self.assertEqual(result.status, "budget_exhausted")
+        self.assertEqual(weak.calls, 1)
+        self.assertAlmostEqual(result.total_cost, 0.08)
+
+    def test_elapsed_budget_flags_synchronous_overrun_after_return(self):
+        class SlowModel(FakeModel):
+            def generate(self, task):
+                time.sleep(0.02)
+                return super().generate(task)
+
+        weak = SlowModel("weak", ["accepted"], estimated_cost=0.01)
+        strong = FakeModel("strong", ["unused"], estimated_cost=0.10)
+        engine = CascadeEngine(
+            {"weak": weak, "strong": strong},
+            WeakFirstStrategy(lambda task, answer: True),
+        )
+        result = engine.run(self.request(max_elapsed_ms=1))
+        self.assertEqual(result.status, "budget_exhausted")
+        self.assertEqual(weak.calls, 1)
+        self.assertIn("exceeded", result.reason)
 
     def test_invalid_request_rejected(self):
         with self.assertRaises(ValueError):
