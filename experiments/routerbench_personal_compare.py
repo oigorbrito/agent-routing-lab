@@ -341,8 +341,22 @@ def main() -> int:
     router_params = MFParams.load(router_dir)
     router_config = load_json_config(router_dir)
     verifier_params = VerifierParams.load(verifier_dir)
+    verifier_config = json.loads((verifier_dir / "config.json").read_text())
     if router_params.embed_model != verifier_params.embed_model:
         raise RuntimeError("LRE router and verifier artifacts use different embedding models")
+    expected_pair = (weak, strong)
+    for artifact_name, config in (("router", router_config), ("verifier", verifier_config)):
+        actual_pair = (config.get("weak_model"), config.get("strong_model"))
+        if actual_pair != expected_pair:
+            raise RuntimeError(
+                f"LRE {artifact_name} artifacts use model pair {actual_pair}, expected {expected_pair}"
+            )
+        expected_split = {"train": len(train_idx), "val": len(val_idx), "test": len(test_idx)}
+        if config.get("split") != expected_split:
+            raise RuntimeError(
+                f"LRE {artifact_name} split metadata {config.get('split')} "
+                f"does not match shared split {expected_split}"
+            )
     v_q = embed_corpus(
         prompts, model_name=router_params.embed_model,
         cache_dir=args.data_dir, tag="prompts"
@@ -351,7 +365,6 @@ def main() -> int:
         weak_answers, model_name=verifier_params.embed_model,
         cache_dir=args.data_dir, tag="weak_answers"
     )
-    verifier_config = json.loads((verifier_dir / "config.json").read_text())
     alpha = float(verifier_config["alpha_cascade_default"])
     tau = float(verifier_config["tau_default"])
     test_ds = subset_dataset(ds, test_idx)
