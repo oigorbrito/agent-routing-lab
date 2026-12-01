@@ -68,8 +68,6 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--val-frac", type=float, default=0.1)
     p.add_argument("--quality-retention", type=float, default=0.95)
     p.add_argument("--budgets", type=int, default=21)
-    p.add_argument("--skip-lre-training", action="store_true",
-                   help="reuse router/verifier artifacts already in run-dir")
     p.add_argument("--router-epochs", type=int, default=60)
     p.add_argument("--verifier-epochs", type=int, default=40)
     return p.parse_args()
@@ -77,6 +75,8 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    args.data_dir = args.data_dir.resolve()
+    args.run_dir = args.run_dir.resolve()
     data_path = args.data_dir / "routerbench_0shot.pkl"
     if not data_path.is_file():
         raise SystemExit(f"Dataset not found: {data_path}")
@@ -100,27 +100,26 @@ def main() -> int:
     verifier_dir = args.run_dir / "lre-verifier"
 
     # Run the pinned LRE trainers. Their two-stage split is reproduced below.
-    if not args.skip_lre_training:
-        common = [
-            "--data-dir", str(args.data_dir.resolve()),
-            "--weak", args.weak, "--strong", args.strong,
-            "--seed", str(args.seed), "--test-frac", str(args.test_frac),
-            "--val-frac", str(args.val_frac),
-            "--quality-retention", str(args.quality_retention),
-        ]
-        subprocess.run(
-            [sys.executable, str(lre_root / "scripts" / "train_router.py"),
-             *common, "--epochs", str(args.router_epochs),
-             "--artifacts-dir", str(router_dir)],
-            cwd=lre_root, check=True,
-        )
-        subprocess.run(
-            [sys.executable, str(lre_root / "scripts" / "train_verifier.py"),
-             *common, "--epochs", str(args.verifier_epochs),
-             "--router-dir", str(router_dir),
-             "--artifacts-dir", str(verifier_dir)],
-            cwd=lre_root, check=True,
-        )
+    common = [
+        "--data-dir", str(args.data_dir),
+        "--weak", args.weak, "--strong", args.strong,
+        "--seed", str(args.seed), "--test-frac", str(args.test_frac),
+        "--val-frac", str(args.val_frac),
+        "--quality-retention", str(args.quality_retention),
+    ]
+    subprocess.run(
+        [sys.executable, str(lre_root / "scripts" / "train_router.py"),
+         *common, "--epochs", str(args.router_epochs),
+         "--artifacts-dir", str(router_dir)],
+        cwd=lre_root, check=True,
+    )
+    subprocess.run(
+        [sys.executable, str(lre_root / "scripts" / "train_verifier.py"),
+         *common, "--epochs", str(args.verifier_epochs),
+         "--router-dir", str(router_dir),
+         "--artifacts-dir", str(verifier_dir)],
+        cwd=lre_root, check=True,
+    )
 
     # Use exact pinned upstream data, split, embedding, and policy code.
     sys.path.insert(0, str(lre_root))
