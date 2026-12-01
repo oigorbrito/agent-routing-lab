@@ -23,22 +23,21 @@ All built-in and external strategies must use this same execution path and accou
 
 ## Current baseline
 
-The repository currently provides an integration foundation, not the product workflow:
+The repository now contains its first native offline cascade vertical slice; hosted CI validation for this branch is the next acceptance gate.
 
 - [x] Generic adapter protocol and JSON-over-stdio process bridge.
 - [x] Adapter conformance and protocol tests.
 - [x] Partial FrugalGPT integration at its LLMChain decision boundary using precomputed responses/scores.
 - [x] Partial LLM Routing Engine integration at router/verifier decision boundaries using precomputed artifacts.
-- [x] Initial product/architecture documentation.
-- [ ] A first-class cascade run and execution loop.
-- [ ] A provider-neutral model invocation interface and registry.
-- [ ] A built-in policy and verifier usable without upstream projects.
-- [ ] Central execution limits, budgets, and failure semantics.
-- [ ] End-to-end traces and run-level metrics.
-- [ ] Dataset evaluator that executes complete cascades.
+- [x] Native run/model/action/trace/result contracts.
+- [x] Cascade engine with weak-first execution, verifier-driven acceptance/escalation, and deterministic FakeModel.
+- [x] Central call/depth/cost/elapsed-time checks and ordered run traces.
+- [x] Initial end-to-end tests for acceptance, escalation, retry, budget stops, invalid routing, and model failure.
+- [ ] Hard cancellation and per-call timeout for in-flight model requests.
+- [ ] Dataset evaluator that executes complete cascades and produces aggregate metrics.
 - [ ] RouterBench results produced through the common runtime.
 
-The existing FrugalGPT and LLM Routing Engine work does not yet execute a complete cascade. It must not be reported as end-to-end harness functionality.
+The existing FrugalGPT and LLM Routing Engine work still does not execute complete cascades. The new native engine is independent of both integrations.
 
 ---
 
@@ -63,14 +62,14 @@ The existing FrugalGPT and LLM Routing Engine work does not yet execute a comple
 
 Implement one vertical slice using deterministic fake models.
 
-- [ ] Define the run request: task, model tiers, policy, execution limits, metadata, and seed.
-- [ ] Define the normalized model call/result contract, including output, usage, duration, cost/provenance, and structured errors.
-- [ ] Define typed policy decisions: call a model, accept, retry, or abort, with a reason.
-- [ ] Implement a model registry and deterministic fake weak/strong models.
-- [ ] Implement the cascade engine as the sole owner of model invocation and run-state transitions.
-- [ ] Implement a built-in weak-first policy with a deterministic verifier signal.
-- [ ] Support the core path: weak answer accepted; weak answer rejected and strong model called; strong answer accepted.
-- [ ] Define explicit terminal states and behavior for invalid decisions and model errors.
+- [x] Define the run request: task, model tiers, execution limits, and metadata (seed remains future reproducibility work).
+- [x] Define the normalized model call/result contract, including output, usage, duration, cost/provenance, and structured errors at the model boundary.
+- [x] Define typed policy decisions: call a model, accept, retry, or abort, with a reason.
+- [x] Implement a model registry and deterministic fake weak/strong models.
+- [x] Implement the cascade engine as the sole owner of model invocation and run-state transitions.
+- [x] Implement a built-in weak-first policy with a deterministic verifier signal.
+- [x] Support weak acceptance and weak rejection followed by strong-model escalation.
+- [x] Define explicit terminal states and behavior for invalid decisions and model errors.
 
 **Acceptance criteria**
 - A single command/test can run a complete weak-to-strong cascade offline.
@@ -81,12 +80,13 @@ Implement one vertical slice using deterministic fake models.
 
 **Priority: P0 | Purpose: prevent runaway cascades and explain every run**
 
-- [ ] Enforce maximum model calls and cascade depth centrally before each call.
-- [ ] Enforce cost and elapsed-time budgets; define behavior when a cost is unknown.
-- [ ] Support timeout, retry policy, fallback, cancellation, and explicit failure outcomes.
-- [ ] Record an ordered event trace for decisions, calls, verifier results, retries, escalations, and termination.
-- [ ] Include per-call and aggregate usage/cost/latency with provenance.
-- [ ] Add tests for every budget boundary and failure/termination path.
+- [x] Enforce maximum model calls and cascade depth centrally before each call.
+- [x] Enforce estimated/actual cost accounting and elapsed-time checks; fail closed when a configured cost budget cannot be estimated.
+- [ ] Add hard per-call timeout and cancellation for in-flight calls; the current synchronous elapsed-time limit is best-effort only.
+- [x] Support explicit retry decisions, aborts, and model failure outcomes.
+- [x] Record an ordered event trace for decisions, calls, failures, budget stops, and termination.
+- [x] Include per-call usage/cost/latency and aggregate run cost with provenance.
+- [x] Add tests for call/depth/cost limits and key failure/termination paths.
 
 **Acceptance criteria**
 - No strategy can bypass engine-owned limits or invoke a model directly.
