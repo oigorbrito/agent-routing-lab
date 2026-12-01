@@ -72,9 +72,10 @@ Implement one vertical slice using deterministic fake models.
 - [x] Define explicit terminal states and behavior for invalid decisions and model errors.
 
 **Acceptance criteria**
-- A single command/test can run a complete weak-to-strong cascade offline.
-- Tests assert exact call order, final answer, decisions, and terminal state.
-- The core workflow does not import or require FrugalGPT, LLM Routing Engine, or provider SDKs.
+- [x] A single test runs a complete weak-to-strong cascade offline.
+- [x] Tests assert call order, final answer, decisions, and terminal state.
+- [x] The core workflow does not import or require upstream routing projects or provider SDKs.
+- [ ] GitHub Actions passes with the new engine tests on this branch.
 
 ## Milestone 2 — Make execution bounded and inspectable (P0)
 
