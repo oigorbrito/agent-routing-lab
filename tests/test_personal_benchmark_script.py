@@ -27,8 +27,8 @@ class PersonalBenchmarkScriptTests(unittest.TestCase):
         self.assertIn("val_idx", source)
         self.assertIn("test_idx", source)
         self.assertIn("split metadata", source)
-        self.assertIn("LRE router artifacts use model pair", source)
-        self.assertIn("LRE verifier artifacts use model pair", source)
+        self.assertIn("expected_pair", source)
+        self.assertIn("actual_pair", source)
 
 
 if __name__ == "__main__":
