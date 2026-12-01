@@ -8,6 +8,10 @@ This is not a new router research project. We select upstream modules by publish
 
 The native weak-first strategy is scaffolding, not the intended production policy. Published project metrics remain attributed to their original project and protocol until a common local evaluation is explicitly authorized and completed.
 
+## Adapter foundation
+
+Use Haystack's typed Component contract (declared input/output sockets and a common `run()` entry point) as the adapter shape. Do not adopt its pipeline runtime: the local cascade engine remains the orchestrator. Adapters only translate to/from original upstream APIs; they never implement routing or cascade logic. See [the decision and boundaries](ADAPTER-FOUNDATION.md).
+
 ## Core concepts
 
 ### 1. Cascade run
