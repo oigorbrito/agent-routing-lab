@@ -86,22 +86,32 @@ The current repository uses adapter_lab as its integration foundation. It can be
 
 ## Current implementation vs target
 
-Implemented today:
-- a generic adapter contract and JSON-over-stdio process bridge;
-- conformance and protocol tests;
-- a FrugalGPT strategy integration around LLMChain.predict with precomputed responses/scores;
-- an LLM Routing Engine strategy integration around native router/verifier gates with precomputed embeddings.
+Implemented in the native core:
+- cascade/contracts.py: immutable run, model response, action, decision context, trace, and result contracts;
+- cascade/engine.py: one execution loop that validates policy actions, invokes models, enforces call/depth/cost/time budgets, and finalizes runs;
+- cascade/strategies.py: weak-first policy with verifier-driven accept/escalate/abort behavior;
+- cascade/testing.py: deterministic offline FakeModel;
+- tests/test_cascade_engine.py: end-to-end coverage for weak acceptance, escalation, retry, budget stops, invalid routing, and provider failure.
 
-Not implemented yet:
-- first-class cascade run/state-machine;
-- provider-neutral model invocation interface and model registry;
-- built-in baseline cascade strategy;
-- centralized cost/latency/call/depth budgets;
-- end-to-end trace and run metrics;
-- dataset-driven evaluator that runs complete strategies through the same engine.
+Still outstanding:
+- provider implementations for live model APIs;
+- hard per-call timeout and cancellation of in-flight model calls (the current elapsed-time budget is checked before and after synchronous calls; it cannot interrupt a blocking call);
+- a richer policy/verifier API and additional built-in baselines;
+- dataset schema, offline evaluator, aggregate metrics, and leakage controls;
+- RouterBench import, split manifests, and end-to-end held-out benchmark;
+- CLI/API, persistence, concurrency, and operational observability.
 
-The current strategy integrations are partial decision components. They do not constitute end-to-end cascades.
+The original adapter integrations remain separate. The native cascade package does not import either upstream project.
+
+## Budget and trace semantics
+
+- Call count increments for every model invocation, including retries.
+- Cascade depth increments when moving to a different model tier; retrying the same model stays at the same depth.
+- A configured cost budget requires a per-model cost estimate. If no estimate exists, the engine refuses the call rather than silently running without a bound.
+- Actual returned cost is recorded and charged. If actual cost is unknown or exceeds the budget, the run terminates as budget-exhausted after that call; estimates cannot guarantee an exact provider charge.
+- Elapsed-time limits are best-effort for synchronous models. They stop subsequent calls and flag an overrun after a call returns, but cannot preempt an in-flight provider request.
+- Every run emits an ordered trace, including failed and budget-exhausted runs. Model output is included in traces, so callers must apply appropriate data-retention and redaction controls before persisting them.
 
 ## Development sequence
 
-Build the core engine against fake models first. Then add built-in strategies, traces and budget controls. Only after the engine contract is stable should external model providers and upstream routing strategies be connected.
+Build and validate the native engine against deterministic fake models first. Then add robust cancellation/timeouts, the offline evaluator, and benchmark reproducibility. Only after those gates should live providers and external routing policies be connected.
