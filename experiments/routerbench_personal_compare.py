@@ -216,8 +216,6 @@ def main() -> int:
         if predicted[model].shape != (len(prompts),) or not np.isfinite(predicted[model]).all():
             raise RuntimeError(f"Invalid FrugalGPT score output for {model}")
         del train_texts, train_labels, all_texts, scorer, native_model
-    del strong_answers
-
     def native_inputs(indices: np.ndarray) -> tuple[dict[str, Any], dict[str, Any]]:
         responses = {
             weak: {"answer": {row_ids[i]: weak_answers[i] for i in indices},
