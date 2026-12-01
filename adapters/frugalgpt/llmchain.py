@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
+import time
 
 from adapter_lab.contract import AdapterManifest, EvaluationRequest, EvaluationResult
 
@@ -32,6 +33,7 @@ class FrugalGPTLLMChainAdapter:
         return self._manifest
 
     def evaluate(self, request: EvaluationRequest) -> EvaluationResult:
+        started = time.monotonic()
         started_input = request.input
         responses = started_input.get("responses")
         scores = started_input.get("scores")
@@ -80,7 +82,7 @@ class FrugalGPTLLMChainAdapter:
         return EvaluationResult(
             output=result,
             adapter_id=self.manifest.adapter_id,
-            duration_ms=0.0,
+            duration_ms=(time.monotonic() - started) * 1000,
             metadata={
                 "upstream_commit": FRUGALGPT_COMMIT,
                 "upstream_operation": "LLMChain.predict",
