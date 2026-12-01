@@ -221,7 +221,7 @@ def main() -> int:
     import torch
     from sklearn.metrics import brier_score_loss, roc_auc_score
 
-    def batch_predict_score(scorer: Any, model: Any, texts: list[str], batch_size: int = 32) -> np.ndarray:
+    def batch_predict_score(scorer: Any, model: Any, texts: list[str], batch_size: int = 16) -> np.ndarray:
         model.eval()
         values: list[float] = []
         for start in range(0, len(texts), batch_size):
