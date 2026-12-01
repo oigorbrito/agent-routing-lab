@@ -1,141 +1,162 @@
-# Roadmap — Agent Routing Lab
+# Roadmap — Model Cascade Harness
 
-## Objetivo
+## Product objective
 
-Evoluir o Agent Routing Lab de um harness de adapters isolados para uma plataforma reproduzível de avaliação comparativa de políticas de roteamento de LLMs.
+Build a reliable harness for executing, controlling, tracing, and evaluating cascades of language models. A cascade starts with a low-cost/low-latency model and can accept its answer, retry, or escalate to a stronger model based on a strategy and explicit constraints.
 
-O roadmap prioriza validade experimental, evidência executável e rastreabilidade. Não tratar integração técnica como prova de superioridade de uma política.
+**The product is the cascade runtime and evaluation system. Adapters are replaceable integration points, not the project objective.**
 
-## Estado atual
+## Product definition and boundaries
 
-- [x] Contrato comum de adapters e validação de conformidade.
-- [x] Bridge JSON sobre stdio com processo isolado por avaliação.
-- [x] Adapter FrugalGPT para a operação nativa `LLMChain.predict`, sobre respostas e scores pré-computados.
-- [x] Adapter LLM Routing Engine para os gates nativos de router e verifier, sobre embeddings pré-computados.
-- [x] Revisões documentadas dos limites de cada integração e dos commits upstream fixados.
-- [x] Gate metodológico documentado em [Comparative evaluation](docs/COMPARATIVE-EVALUATION.md).
-- [ ] Benchmark head-to-head válido: bloqueado até existir pipeline de treino/calibração e entradas de decisão comparáveis.
-- [ ] Execução RouterBench completa, com métricas medidas pelo harness e artefatos reproduzíveis.
+The harness owns:
+- the end-to-end cascade state machine;
+- model registry and normalized model invocation contract;
+- strategy contract and built-in baseline strategies;
+- verification hooks and stop/escalation decisions;
+- budgets for cost, latency, calls, and cascade depth;
+- retries, fallback, cancellation, and error semantics;
+- complete per-run traces and aggregate metrics;
+- offline datasets, baselines, and evaluation reports.
 
-## Princípios de execução
+Two adapter categories must remain distinct:
+- **Model adapters:** invoke one model and report output, usage, duration, and cost provenance.
+- **Strategy adapters:** decide the next action using request/context/history/signals/budgets. They never invoke models or own orchestration.
 
-1. **Sem vazamento de dados:** labels e custos observados são resultados para avaliação, nunca entradas de decisão no split de teste.
-2. **Mesmo teste para todos:** todas as políticas comparadas recebem os mesmos IDs, respostas candidatas e resultados observados.
-3. **Separação de dados:** treino, validação e teste são disjuntos; thresholds são congelados antes do teste.
-4. **Evidência antes de alegações:** distinguir métricas upstream, testes de integração, replay simulado e medições reais.
-5. **Reprodutibilidade:** registrar commits upstream, versões, seeds, manifestos de split, hashes de artefatos e configurações.
-6. **Escopo explícito:** não alegar integração de runtime, treinamento ou chamadas a provedores quando o adapter executa somente o ponto de decisão.
+The cascade engine is the only owner of execution control flow.
 
-## Fase 1 — Estabilizar a fundação
+## Current state — honest baseline
 
-**Objetivo:** garantir que o harness e os adapters sejam confiáveis antes de ampliar o benchmark.
+- [x] Generic adapter protocol and JSON-over-stdio process bridge.
+- [x] Adapter conformance and protocol tests.
+- [x] FrugalGPT strategy integration at the native LLMChain.predict decision boundary (precomputed responses/scores).
+- [x] LLM Routing Engine strategy integration at native router/verifier gates (precomputed embeddings and pinned artifacts).
+- [x] Documentation of integration limits and upstream revisions.
+- [ ] First-class cascade runtime and state machine.
+- [ ] Provider-neutral model interface and registry.
+- [ ] Built-in baseline strategy and verifier hook.
+- [ ] Central budget enforcement and full execution trace.
+- [ ] End-to-end dataset evaluation through the same cascade engine.
 
-- [ ] Manter contrato e testes de conformidade como gate obrigatório para todo adapter.
-- [ ] Validar isolamento de processo, timeout, encerramento e tratamento de saída inválida.
-- [ ] Tornar explícitos no manifesto os capabilities, limitações e dependências de cada adapter.
-- [ ] Fixar versões de Python e dependências de CI; instalar as dependências upstream exigidas por cada teste de integração.
-- [ ] Garantir que CI execute testes locais e integrações nativas pinadas sem credenciais de provedores.
-- [ ] Documentar comandos locais equivalentes aos jobs de CI.
+The two existing upstream integrations are not end-to-end cascades: they do not own model invocation, complete training pipelines, or the run lifecycle.
 
-**Critérios de saída**
-- Suite local e todos os jobs obrigatórios de CI passam em um commit limpo.
-- Falhas de dependência são detectadas antes da execução do benchmark.
-- Cada adapter declara precisamente o que executa e o que não executa.
+## Phase 1 — Define the cascade domain and contracts (P0)
 
-## Fase 2 — Construir o dataset comparável
+**Goal:** specify the product around a run, not around an adapter.
 
-**Objetivo:** criar uma única fonte de verdade para a avaliação das políticas.
+- [ ] Define CascadeRunRequest: task/input, model tiers, strategy, execution policy, metadata, and deterministic seed.
+- [ ] Define ModelRequest and ModelResult: model ID, messages/input, output, usage, duration, cost, cost provenance, and errors.
+- [ ] Define typed strategy actions: CALL, ACCEPT, RETRY, and ABORT, including a machine-readable reason.
+- [ ] Define run states and terminal statuses: pending, running, completed, rejected, budget-exhausted, failed, and cancelled.
+- [ ] Define trace events for every decision, model call, verifier result, retry, escalation, and termination.
+- [ ] Define budget dimensions: max calls, max depth, max cost, max elapsed time, and optional per-model limits.
+- [ ] Define the separation between decision-time signals and offline evaluation labels.
 
-- [ ] Definir schema versionado para query, ID imutável, split, respostas weak/strong, qualidade observada e custo observado.
-- [ ] Importar ou preparar corpus RouterBench sem perder IDs nem proveniência.
-- [ ] Criar manifesto determinístico de train/validation/test, com seed e hashes.
-- [ ] Validar ausência de duplicatas e interseção entre splits.
-- [ ] Criar validações que impeçam labels ou custos observados de entrarem nos campos de decisão.
-- [ ] Registrar proveniência e limitações dos dados, inclusive quando custos ou latências forem estimados.
+**Exit criteria**
+- Contracts express a complete run without referring to FrugalGPT, LLM Routing Engine, or any specific provider.
+- Invalid actions and budget overruns have deterministic semantics.
+- Contract tests cover serialization and validation.
 
-**Critérios de saída**
-- Dataset e splits reproduzíveis por comando.
-- Testes provam que os splits são disjuntos e que os IDs são estáveis.
-- Schema diferencia inequivocamente features de decisão e resultados observados.
+## Phase 2 — Implement the core cascade engine (P0)
 
-## Fase 3 — Completar os sinais de decisão de cada política
+**Goal:** make one complete cascade work locally with no external services.
 
-**Objetivo:** produzir features válidas para cada algoritmo sem usar resultados do teste.
+- [ ] Implement the model registry and model invocation protocol.
+- [ ] Implement the orchestration state machine; only the engine invokes models and mutates run state.
+- [ ] Implement central budget checks before each call.
+- [ ] Implement stop, retry, escalation, fallback, cancellation, and failure handling.
+- [ ] Implement deterministic fake models with configurable outputs, usage, latency, and failures.
+- [ ] Implement a built-in simple policy (for example, weak-first then escalate when a verifier rejects).
+- [ ] Emit a complete ordered trace for every run.
+- [ ] Add end-to-end tests for weak accepted, weak rejected then strong accepted, retry, provider error, timeout, cancellation, and each budget limit.
 
-### FrugalGPT
-- [ ] Integrar ou reproduzir de forma fiel o treinamento do scorer por modelo usando somente o split de treino.
-- [ ] Gerar scores preditivos para validation e test com checkpoints congelados.
-- [ ] Registrar checkpoint, tokenizer, versão upstream e proveniência dos scores.
-- [ ] Calibrar a cadeia e thresholds somente em validation.
+**Exit criteria**
+- A complete two-model cascade runs using only fake models.
+- Tests prove correct model-call order, terminal state, budget accounting, and trace contents.
+- No strategy or adapter can bypass engine enforcement.
 
-### LLM Routing Engine
-- [ ] Gerar embeddings de query e resposta fraca com modelo e revisão fixados.
-- [ ] Treinar router e verifier somente no split de treino, ou validar formalmente o uso dos artefatos upstream existentes.
-- [ ] Calibrar alpha e tau somente em validation.
-- [ ] Registrar hashes dos modelos de embedding e dos artefatos do router/verifier.
+## Phase 3 — Metrics, evaluation, and reproducibility (P1)
 
-**Critérios de saída**
-- Ambos os adapters recebem features geradas sem acesso aos resultados observados de validation/test.
-- Todos os artefatos e configurações são congelados antes da avaliação final.
-- Nenhum score de qualidade observado é usado como score preditivo do FrugalGPT.
+**Goal:** measure complete cascades rather than isolated routing functions.
 
-## Fase 4 — Implementar avaliação head-to-head
+- [ ] Define a versioned dataset schema with immutable task IDs, candidate/model outputs, reference outcomes, and cost provenance.
+- [ ] Create deterministic train/validation/test manifests where training/calibration is required.
+- [ ] Implement offline evaluator that replays the same tasks through the same engine for every strategy.
+- [ ] Measure quality, total cost per task, latency, model-call count, escalation rate, failure rate, and budget-exhaustion rate.
+- [ ] Include always-weak, always-strong, fixed-threshold, random, and oracle upper-bound baselines.
+- [ ] Calculate quality/cost Pareto frontiers and uncertainty intervals.
+- [ ] Enforce no-leakage: observed test labels/costs are evaluator-only, never strategy inputs.
+- [ ] Preserve raw traces, dataset hashes, strategy configs, model revisions, and environment metadata.
 
-**Objetivo:** comparar as políticas sobre exatamente as mesmas decisões e resultados.
+**Exit criteria**
+- Strategies are compared on identical task IDs and under identical model/budget settings.
+- Evaluator tests prove outcome labels cannot influence decision actions.
+- Results can be reconstructed from stored traces and manifests.
 
-- [ ] Implementar runner que execute os dois adapters sobre os mesmos IDs do split de teste.
-- [ ] Implementar contabilidade de custo por query, incluindo custo weak + strong quando houver escalonamento.
-- [ ] Medir qualidade média, custo médio por query, fração de chamadas strong e taxa de escalonamento.
-- [ ] Calcular fronteira de Pareto qualidade/custo.
-- [ ] Incluir baselines always-weak, always-strong, random e oracle; identificar oracle apenas como limite superior não implantável.
-- [ ] Rejeitar execução se IDs, respostas candidatas, labels, custos ou manifesto de split divergirem.
-- [ ] Separar latência medida de latência simulada; replay em cache não mede latência de provedores.
-- [ ] Exportar resultados brutos por query e resumo agregado em formatos versionados.
+## Phase 4 — Integrate real models and strategy adapters (P1)
 
-**Critérios de saída**
-- Avaliação usa o mesmo conjunto de teste e as mesmas observações para todas as políticas.
-- Testes automatizados cobrem vazamento, escalonamento e contabilidade de custo.
-- Relatório pode ser reconstruído a partir dos artefatos armazenados.
+**Goal:** connect external components to the working cascade runtime.
 
-## Fase 5 — Reprodutibilidade e publicação
+### Model integrations
+- [ ] Add one provider-neutral local/fake model implementation as the reference.
+- [ ] Add real model-provider adapters behind the Model interface.
+- [ ] Normalize token usage, cost, latency, rate limits, timeout, and provider errors.
+- [ ] Keep credentials outside repository files and logs.
 
-**Objetivo:** tornar resultados auditáveis e evitar regressões metodológicas.
+### Strategy integrations
+- [ ] Wrap FrugalGPT as a strategy that maps run context to engine actions; document unsupported upstream behavior.
+- [ ] Wrap LLM Routing Engine as a strategy that maps router/verifier output to engine actions.
+- [ ] Translate upstream decisions into typed engine actions; do not let upstream modules execute model calls.
+- [ ] Compare built-in and upstream strategies through the same engine and evaluator.
+- [ ] Add further routing algorithms only when they contribute a distinct, testable cascade policy.
 
-- [ ] Criar comando único para executar preparação, validação e avaliação.
-- [ ] Persistir manifesto, configurações, hashes, logs, resultados por query e resumo.
-- [ ] Publicar relatório com metodologia, limitações, intervalos de incerteza e resultados negativos.
-- [ ] Adicionar CI leve para fixtures determinísticas e validação de schema.
-- [ ] Manter benchmark completo como execução manual ou agendada, com limites explícitos de custo e tempo.
-- [ ] Definir política de atualização de commits upstream e revalidação dos adapters.
+**Exit criteria**
+- At least one complete cascade uses a real model adapter end-to-end.
+- Every strategy runs through the same engine, model registry, budgets, tracing, and evaluator.
+- Removing any upstream strategy adapter does not break the core product.
 
-**Critérios de saída**
-- Um terceiro consegue reproduzir o resultado seguindo apenas a documentação e usando os artefatos versionados.
-- Nenhuma métrica upstream é apresentada como resultado medido pelo laboratório.
-- Mudanças em dataset, split, scorer ou política invalidam explicitamente comparações anteriores.
+## Phase 5 — RouterBench and empirical benchmark (P1)
 
-## Ordem recomendada
+**Goal:** produce defensible measurements for cascade strategies.
 
-| Prioridade | Entrega | Bloqueia |
+- [ ] Inspect and select the RouterBench tasks/fields that support the chosen weak/strong model pair and evaluation metric.
+- [ ] Verify availability and provenance of both candidate outputs, quality outcomes, token/cost data, and task identifiers.
+- [ ] Build a versioned dataset importer and leakage-safe split manifest.
+- [ ] Train or load strategy-specific artifacts only from permitted training data.
+- [ ] Calibrate thresholds on validation; freeze configurations before test.
+- [ ] Execute full cascades through the core engine on held-out tasks.
+- [ ] Report quality, cost, latency, calls, escalation, failures, and Pareto frontier with uncertainty.
+- [ ] Distinguish recorded/replayed costs and latencies from live measured provider values.
+
+**Exit criteria**
+- Benchmark measures end-to-end cascade behavior, not only adapter calls or upstream-reported metrics.
+- All strategies share the same test tasks, model pair, execution limits, and accounting rules.
+- Artifacts and traces make results reproducible.
+
+## Phase 6 — Usability, operations, and extension (P2)
+
+- [ ] Provide a single CLI/API to configure and execute a cascade.
+- [ ] Add JSONL trace export and machine-readable aggregate reports.
+- [ ] Add optional persistence for runs and benchmark results.
+- [ ] Add concurrency controls, rate limiting, and safe cancellation.
+- [ ] Add observability hooks without coupling the engine to one telemetry vendor.
+- [ ] Document how to implement a model adapter versus a strategy adapter.
+- [ ] Define compatibility/versioning policy for core contracts.
+
+## Priority order
+
+| Priority | Deliverable | Why it comes first |
 |---|---|---|
-| P0 | Fundação e CI estáveis | Toda execução confiável |
-| P0 | Dataset e splits sem vazamento | Treino e avaliação |
-| P1 | Scorer FrugalGPT e features LRE | Comparação justa |
-| P1 | Calibração isolada em validation | Teste final |
-| P1 | Runner e métricas head-to-head | Ranking comparativo |
-| P2 | Relatórios e reprodução ponta a ponta | Publicação |
-| P2 | Novos adapters e políticas | Expansão do laboratório |
+| P0 | Cascade contracts and state machine | Defines the actual product |
+| P0 | Fake models and end-to-end cascade | Proves orchestration independently of providers |
+| P0 | Central budgets, stop/escalation, trace | Makes runs safe and inspectable |
+| P1 | Offline evaluator and baselines | Makes strategy comparisons meaningful |
+| P1 | Real model adapter | Enables real inference through the harness |
+| P1 | FrugalGPT and LRE strategy adapters | Adds alternative decision policies to the same runtime |
+| P1 | RouterBench end-to-end benchmark | Supplies empirical evidence |
+| P2 | CLI, persistence, concurrency, observability | Makes the harness practical to operate |
 
-## Gate de benchmark comparativo
+## Definition of done for the product
 
-O benchmark só pode ser declarado **GO** quando todas as condições abaixo forem verificadas:
+The project is a model-cascade harness only when a user can submit one task, select a weak/strong model pair and a strategy, set budgets, run a complete cascade, inspect every decision/model call, and retrieve final quality/cost/latency metrics — with the same lifecycle working across built-in and external strategies.
 
-- [ ] Dataset compartilhado contém as respostas candidatas e os resultados observados.
-- [ ] Features de decisão são produzidas por artefatos treinados sem labels de validation/test.
-- [ ] Treino, validação e teste são disjuntos e reproduzíveis.
-- [ ] Políticas e thresholds estão congelados antes do teste.
-- [ ] Ambas as políticas executam sobre os mesmos IDs de teste.
-- [ ] Custos de escalonamento são contabilizados corretamente.
-- [ ] Avaliador impede que labels/custos observados influenciem decisões.
-- [ ] Artefatos, hashes, commits e resultados por query são preservados.
-
-Até esse gate ser satisfeito, o status oficial permanece **NO-GO para ranking de qualidade/custo**. Isso não invalida os adapters já testados; limita apenas as conclusões que os dados atuais permitem.
+A passing adapter test alone is never a product milestone.
