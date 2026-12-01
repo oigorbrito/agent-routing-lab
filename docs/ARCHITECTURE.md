@@ -1,12 +1,12 @@
-# Architecture — Model Cascade Harness
+# Architecture — Empirical Cascade Assembly
 
-**Product:** a harness that executes multi-model cascades and measures their quality/cost/latency trade-offs.
+**Product:** an integration runtime composing original modules from independently benchmarked LLM routing projects.
 
 ## Product boundary
 
-The core product is the cascade runtime and evaluation harness. It receives a task, a set of available models, a routing strategy, and execution constraints. It invokes models, evaluates intermediate results, and decides whether to stop, retry, or escalate.
+This is not a new router research project. We select upstream modules by published evidence and connect their original implementations through thin adapters. The integration shell provides shared lifecycle, normalized contracts, traceability, and budget enforcement; it must not replace upstream algorithms with locally invented equivalents.
 
-The runtime must work with deterministic fake models and built-in policies without installing any upstream routing project. Provider integrations and upstream strategy integrations are optional adapters around the core.
+The native weak-first strategy is scaffolding, not the intended production policy. Published project metrics remain attributed to their original project and protocol until a common local evaluation is explicitly authorized and completed.
 
 ## Core concepts
 
@@ -60,17 +60,14 @@ Online verifier signals may guide a cascade decision. Offline evaluation scores 
 
 ## Component layout (target)
 
-- cascade/contract: run request, model result, strategy action, trace, metrics, and error types.
-- cascade/engine: deterministic orchestration state machine and budget enforcement.
-- cascade/models: model registry and normalized model interface.
-- cascade/strategies: built-in baseline policies and strategy protocol.
-- cascade/evaluation: datasets, split manifests, metrics, baselines, and reports.
-- adapters/models/*: provider/model integrations implementing the model interface.
-- adapters/strategies/*: upstream routing integrations implementing the strategy interface.
-- tests/: engine state-machine, budget, failure, and deterministic end-to-end tests.
-- integration_tests/: optional live provider/upstream integration tests.
-
-The current repository uses adapter_lab as its integration foundation. It can be retained or migrated behind these product-facing boundaries; do not let its current package names dictate the target architecture.
+- `cascade/engine`: minimal orchestration shell; invoke adapters and record state/trace only.
+- `adapters/router/`: predictive routing modules (LLM Routing Engine MF router; RouteLLM candidates).
+- `adapters/cascade/`: original sequential cascade policy (FrugalGPT LLMChain).
+- `adapters/verifier/`: original answer-quality scorer (LLM Routing Engine VerifierGate or FrugalGPT Score; compatible model/artifact bundle only).
+- `adapters/cache/`: optional upstream cache (LLM Routing Engine SemanticCache).
+- `adapters/models/`: replay/live model backends.
+- `provenance/`: upstream repository, commit, source paths, license, artifacts, and benchmark evidence.
+- `tests/`: adapter contracts and deterministic orchestration tests; no performance claims.
 
 ## Required invariants
 
@@ -114,4 +111,5 @@ The original adapter integrations remain separate. The native cascade package do
 
 ## Development sequence
 
-Build and validate the native engine against deterministic fake models first. Then add robust cancellation/timeouts, the offline evaluator, and benchmark reproducibility. Only after those gates should live providers and external routing policies be connected.
+Inventory and pin upstream modules first. Add thin adapters around their real APIs and artifacts. Compose the selected router, cascade policy, verifier, and optional cache through the minimal engine. Only after all selected modules are integrated—and after explicit approval—run a local comparative benchmark.
+
