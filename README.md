@@ -12,6 +12,10 @@ A language-agnostic experiment harness for testing modules from independent proj
 - A scoped LLM Routing Engine adapter for its native MF router and cascade-verifier decision gates over precomputed embeddings; see [the adapter evidence and limitations](docs/LLM-ROUTING-ENGINE-ADAPTER.md).
 - An opt-in local RouterBench comparison runner at [experiments/routerbench_personal_compare.py](experiments/routerbench_personal_compare.py). It trains native FrugalGPT scorers and LRE policies on aligned splits; it is excluded from CI and writes all data/artifacts locally.
 
+## Project roadmap
+
+See the [project roadmap](docs/ROADMAP.md) for phased implementation, measurable exit gates, benchmark requirements, composition milestones, and the recommended execution order.
+
 ## Verification
 
 ```bash
