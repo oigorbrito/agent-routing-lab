@@ -23,7 +23,7 @@ All built-in and external strategies must use this same execution path and accou
 
 ## Current baseline
 
-The repository now contains its first native offline cascade vertical slice; hosted CI validation for this branch is the next acceptance gate.
+The repository now contains its first native offline cascade vertical slice. GitHub Actions run [#151](https://github.com/oigorbrito/agent-routing-lab/actions/runs/46771609720) passed all three jobs, including the full repository test suite.
 
 - [x] Generic adapter protocol and JSON-over-stdio process bridge.
 - [x] Adapter conformance and protocol tests.
@@ -75,7 +75,7 @@ Implement one vertical slice using deterministic fake models.
 - [x] A single test runs a complete weak-to-strong cascade offline.
 - [x] Tests assert call order, final answer, decisions, and terminal state.
 - [x] The core workflow does not import or require upstream routing projects or provider SDKs.
-- [ ] GitHub Actions passes with the new engine tests on this branch.
+- [x] GitHub Actions passes with the new engine tests on this branch (run #151: 34 unit tests and all three jobs passed).
 
 ## Milestone 2 — Make execution bounded and inspectable (P0)
 
