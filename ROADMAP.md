@@ -17,6 +17,10 @@ Select per responsibility, not by one overall leaderboard:
 
 The source-level candidates and provisional role choices are in [Empirical Module Map](docs/EMPIRICAL-MODULE-MAP.md).
 
+## Adapter foundation
+
+Use the existing Haystack Component contract and integration conventions as the generic adapter base. Do not build or benchmark a separate adapter framework. See [Adapter Foundation Decision](docs/ADAPTER-FOUNDATION.md).
+
 ## Current baseline
 
 The repository contains an initial native cascade prototype and adapter experiments. The native weak-first policy is scaffolding only—not an empirical winner and not the intended production policy. Existing CI validates code contracts, not performance of imported modules.
