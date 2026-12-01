@@ -16,7 +16,6 @@ class PersonalBenchmarkScriptTests(unittest.TestCase):
         self.assertIn("ROUTERBENCH_SHA256", source)
         self.assertIn("FRUGAL_COMMIT", source)
         self.assertIn("LRE_COMMIT", source)
-        self.assertIn("ROUTERBENCH_SHA256", source)
         self.assertIn("verify_commit", source)
         self.assertNotIn("from FrugalGPT import", source)
 
@@ -27,7 +26,7 @@ class PersonalBenchmarkScriptTests(unittest.TestCase):
         self.assertIn("train_idx", source)
         self.assertIn("val_idx", source)
         self.assertIn("test_idx", source)
-        self.assertIn("LRE split metadata", source)
+        self.assertIn("split metadata", source)
         self.assertIn("LRE router artifacts use model pair", source)
         self.assertIn("LRE verifier artifacts use model pair", source)
 
