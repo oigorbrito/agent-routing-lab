@@ -23,7 +23,7 @@ The LLM Routing Engine's own verifier training code reads the weak model's `|mod
 
 `experiments/routerbench_personal_compare.py` is an opt-in, local-only experiment. It is not part of ordinary CI and does not commit data or artifacts.
 
-1. Verifies the dataset SHA-256 before unpickling the known RouterBench file.
+1. Verifies the dataset SHA-256 before unpickling the known RouterBench file, then validates the selected model pair and response columns before launching expensive upstream training. Invalid hints fail early instead of triggering LRE's silent fallback pair.
 2. Uses the pinned LRE data loader and pair filtering semantics; retains only the two selected response columns to reduce memory use.
 3. Reproduces the LRE's deterministic two-stage split stratified by `eval_name`, using the same seed for both upstream trainers. It writes row IDs to a local split manifest.
 4. Trains one native FrugalGPT DistilBERT `Score` classifier per candidate using only training rows. Its internal validation split is carved out of training rows. The acceptability target is fixed at observed quality >= 0.5, matching LRE's verifier binarization.
@@ -31,6 +31,8 @@ The LLM Routing Engine's own verifier training code reads the weak model's `|mod
 6. Calibrates FrugalGPT's native optimizer on validation outcomes, using predicted scores as decision inputs. It then executes native `LLMChain.predict` on validation and test.
 7. Executes LRE's native router/verifier artifacts and cascade evaluator on the exact same held-out test row IDs.
 8. Reports mean quality, mean cost/query, strong-tier fraction, escalation fraction, always-weak/always-strong baselines, a random 50/50 mixture, and a pair-oracle upper bound.
+
+FrugalGPT's upstream trainer writes to relative `scorer_location/` and `logs/` paths; the runner changes into a separate per-scorer run directory during training so these outputs do not pollute the repository or collide between candidates.
 
 The runner constrains FrugalGPT to the weak-then-strong chain order so that it is comparable to LRE's weak-first cascade. It does not claim to benchmark FrugalGPT's full permutation search or provider latency. FrugalGPT's task-specific `LLMChain.train` helper is not called unchanged because its evaluator expects task-specific QA gold JSON (including supporting-facts fields), not RouterBench's numeric outcome schema. Instead, the runner constructs the native optimizer's reward, cumulative-cost, and score-distance matrices from RouterBench, then uses the native optimizer and native chain prediction operation.
 
