@@ -8,6 +8,7 @@ A language-agnostic experiment harness for testing modules from independent proj
 - A JSON-over-stdio process bridge that runs each evaluation in a fresh process, without a shell.
 - Reusable adapter conformance checks.
 - Tests for round-trip execution, protocol validation, and manifest validation.
+- A scoped FrugalGPT adapter for the native `LLMChain.predict` policy over precomputed responses; see [the adapter evidence and limitations](docs/FRUGALGpt-LLMCHAIN-ADAPTER.md).
 
 ## Verification
 
@@ -26,4 +27,4 @@ Implement `adapter_lab.contract.Adapter` or wrap a command with `JsonProcessAdap
 
 ## Current integration status
 
-The contract and process bridge are implemented. No real upstream integration is claimed yet. FrugalGPT, LLM Routing Engine, Pi, Qwen Code, and Aider require separate, evidence-backed adapter implementations and execution tests before being marked integrated.
+The contract and process bridge are implemented. A first upstream adapter now targets FrugalGPT `LLMChain.predict` at a pinned commit, with explicit cached-response-only scope. Its adapter boundary has unit tests using a controlled test double; a live run against the pinned FrugalGPT runtime is still required. LLM Routing Engine, Pi, Qwen Code, and Aider are not integrated.
