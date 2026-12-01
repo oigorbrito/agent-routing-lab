@@ -7,14 +7,14 @@ from collections.abc import Mapping
 
 from .contracts import (
     Abort, Accept, Call, DecisionContext, Model, ModelCall, ModelResponse, Retry,
-    RunRequest, RunResult, TraceEvent,
+    RunRequest, RunResult, Strategy, TraceEvent,
 )
 
 
 class CascadeEngine:
     """Execute strategy decisions while retaining exclusive lifecycle control."""
 
-    def __init__(self, models: Mapping[str, Model], strategy) -> None:
+    def __init__(self, models: Mapping[str, Model], strategy: Strategy) -> None:
         if not models:
             raise ValueError("at least one model must be registered")
         if any(key != model.model_id for key, model in models.items()):
