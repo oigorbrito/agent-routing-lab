@@ -21,8 +21,7 @@ LLM_ROUTING_ENGINE_COMMIT = "0e1bf796e1d9599d33776d5ae5d9f91931df5c88"
 def _load_native_modules():
     """Load only the two native decision modules; no FastAPI/provider imports."""
     router_module = importlib.import_module("gateway.router")
-    verifier_module = importlib.import_module("routing.verifier")
-    return router_module.RouterGate, verifier_module.VerifierParams
+    return router_module.RouterGate
 
 
 def _embedding(value, name: str) -> tuple[float, ...]:
@@ -65,7 +64,7 @@ class LLMRoutingEngineAdapter:
         import numpy as np
 
         query_vector = np.asarray(query_vector, dtype=np.float32)
-        RouterGate, VerifierParams = _load_native_modules()
+        RouterGate = _load_native_modules()
         alpha = request.options.get("alpha")
         router = RouterGate.load(
             Path(router_dir),
@@ -91,6 +90,7 @@ class LLMRoutingEngineAdapter:
             if not isinstance(verifier_dir, str) or not verifier_dir:
                 raise ValueError("options.verifier_artifact_dir is required for cascade operation")
             answer_vector = np.asarray(answer_vector, dtype=np.float32)
+            VerifierParams = importlib.import_module("routing.verifier").VerifierParams
             verifier = VerifierParams.load(Path(verifier_dir))
             if verifier.feature_dim % 4 or query_vector.size != verifier.feature_dim // 4:
                 raise ValueError("query and answer embedding dimensions do not match verifier artifacts")
