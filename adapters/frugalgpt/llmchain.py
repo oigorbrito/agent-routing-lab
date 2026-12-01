@@ -7,13 +7,37 @@ scores, and an already selected chain/threshold strategy.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+import importlib
+import importlib.util
+import sys
 import time
+import types
 
 from adapter_lab.contract import AdapterManifest, EvaluationRequest, EvaluationResult
 
 
 FRUGALGPT_COMMIT = "2b23e6acbd4b39f71912816640dcc59e45aa4b5e"
+
+
+def _load_native_llmchain():
+    """Load only the LLMChain submodule, avoiding FrugalGPT's eager package init.
+
+    At the pinned revision, FrugalGPT/__init__.py imports LLMCascade, which in
+    turn imports the provider engine and its unrelated dependencies. This
+    adapter targets llmchain.py only, so executing that package initializer
+    would unnecessarily couple the adapter to provider integrations.
+    """
+    package = sys.modules.get("FrugalGPT")
+    if package is None:
+        package_spec = importlib.util.find_spec("FrugalGPT")
+        if package_spec is None or package_spec.submodule_search_locations is None:
+            raise ImportError("FrugalGPT package path is not available")
+        package = types.ModuleType("FrugalGPT")
+        package.__path__ = list(package_spec.submodule_search_locations)
+        package.__package__ = "FrugalGPT"
+        sys.modules["FrugalGPT"] = package
+    module = importlib.import_module("FrugalGPT.llmchain")
+    return module.LLMChain
 
 
 class FrugalGPTLLMChainAdapter:
@@ -61,11 +85,11 @@ class FrugalGPTLLMChainAdapter:
         # Import lazily so the lab and its other adapters do not require
         # FrugalGPT's heavyweight optional dependency stack.
         try:
-            from FrugalGPT.llmchain import LLMChain
+            LLMChain = _load_native_llmchain()
         except ImportError as exc:
             raise RuntimeError(
-                "FrugalGPT is not installed in the adapter environment; "
-                "install the pinned upstream revision and its dependencies"
+                "FrugalGPT LLMChain module is unavailable; "
+                "install the pinned upstream source and its policy dependencies"
             ) from exc
 
         chain = LLMChain(
