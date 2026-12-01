@@ -16,6 +16,9 @@ class PersonalBenchmarkScriptTests(unittest.TestCase):
         self.assertIn("ROUTERBENCH_SHA256", source)
         self.assertIn("FRUGAL_COMMIT", source)
         self.assertIn("LRE_COMMIT", source)
+        self.assertIn("ROUTERBENCH_SHA256", source)
+        self.assertIn("verify_commit", source)
+        self.assertNotIn("from FrugalGPT import", source)
 
     def test_runner_reserves_test_split_for_reporting(self):
         path = Path(__file__).resolve().parents[1] / "experiments" / "routerbench_personal_compare.py"
