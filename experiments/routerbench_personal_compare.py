@@ -34,6 +34,23 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def hash_tree(directory: Path) -> dict[str, str]:
+    return {
+        str(path.relative_to(directory)): sha256(path)
+        for path in sorted(directory.rglob("*")) if path.is_file()
+    }
+
+
+def verify_commit(repository: Path, expected: str) -> None:
+    actual = subprocess.check_output(
+        ["git", "-C", str(repository), "rev-parse", "HEAD"], text=True
+    ).strip()
+    if actual != expected:
+        raise RuntimeError(
+            f"Upstream checkout mismatch at {repository}: expected {expected}, got {actual}"
+        )
+
+
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--data-dir", type=Path, required=True,
@@ -74,6 +91,8 @@ def main() -> int:
         raise SystemExit(f"FrugalGPT source not found under {frugal_src}")
     if not (lre_root / "scripts" / "train_router.py").is_file():
         raise SystemExit(f"LLM Routing Engine source not found under {lre_root}")
+    verify_commit(frugal_src.parent, FRUGAL_COMMIT)
+    verify_commit(lre_root, LRE_COMMIT)
 
     args.run_dir.mkdir(parents=True, exist_ok=True)
     router_dir = args.run_dir / "lre-router"
@@ -199,6 +218,7 @@ def main() -> int:
     # candidate. Its internal validation split is drawn from train_idx only.
     from transformers import set_seed
     predicted: dict[str, np.ndarray] = {}
+    scorer_dirs: list[Path] = []
     for column, model, answers in (
         (0, weak, weak_answers), (1, strong, strong_answers)
     ):
@@ -211,6 +231,7 @@ def main() -> int:
         native_model.eval()
         model_dir = args.run_dir / f"frugalgpt-scorer-{model.replace('/', '_')}"
         scorer.save(str(model_dir))
+        scorer_dirs.append(model_dir)
         all_texts = [f"{prompts[i]}\n\n{answers[i]}" for i in range(len(prompts))]
         predicted[model] = np.asarray(scorer.gen_score(native_model, all_texts), dtype=float)
         if predicted[model].shape != (len(prompts),) or not np.isfinite(predicted[model]).all():
@@ -326,6 +347,13 @@ def main() -> int:
             "weak_model": weak, "strong_model": strong,
         },
         "upstream": {"frugalgpt_commit": FRUGAL_COMMIT, "llm_routing_engine_commit": LRE_COMMIT},
+        "artifacts_sha256": {
+            "frugalgpt_scorers": {
+                directory.name: hash_tree(directory) for directory in scorer_dirs
+            },
+            "lre_router": hash_tree(router_dir),
+            "lre_verifier": hash_tree(verifier_dir),
+        },
         "protocol": {
             "seed": args.seed, "test_frac": args.test_frac, "val_frac_of_trainval": args.val_frac,
             "quality_retention": args.quality_retention, "acceptability_label": "quality >= 0.5",
