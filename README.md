@@ -27,4 +27,4 @@ Implement `adapter_lab.contract.Adapter` or wrap a command with `JsonProcessAdap
 
 ## Current integration status
 
-The contract and process bridge are implemented. A first upstream adapter now targets FrugalGPT `LLMChain.predict` at a pinned commit, with explicit cached-response-only scope. Its adapter boundary has unit tests using a controlled test double; a live run against the pinned FrugalGPT runtime is still required. LLM Routing Engine, Pi, Qwen Code, and Aider are not integrated.
+The contract and process bridge are implemented. A first upstream adapter now targets FrugalGPT `LLMChain.predict` at a pinned commit, with explicit cached-response-only scope. Its base unit tests use a controlled test double, and a separate CI job runs a deterministic fixture against the actual pinned FrugalGPT `LLMChain.predict` implementation. LLM Routing Engine, Pi, Qwen Code, and Aider are not integrated.
