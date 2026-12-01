@@ -95,6 +95,35 @@ def main() -> int:
     verify_commit(frugal_src.parent, FRUGAL_COMMIT)
     verify_commit(lre_root, LRE_COMMIT)
 
+    # Fail before expensive upstream training if model hints or dataset schema
+    # are invalid. The upstream selector otherwise silently falls back to a
+    # different pair when a hint does not match.
+    sys.path.insert(0, str(lre_root))
+    from routing.data import build_dataset, discover_schema
+    preflight_frame = pd.read_pickle(data_path)
+    preflight_models = discover_schema(preflight_frame)
+    def resolve_preflight(hint: str) -> str:
+        hits = sorted(name for name in preflight_models if hint.lower() in name.lower())
+        if not hits:
+            raise SystemExit(
+                f"Model hint {hint!r} matched no model; available={sorted(preflight_models)}"
+            )
+        if len(hits) > 1:
+            print(f"[pair] ambiguous hint {hint!r} matched {hits}; selecting {hits[0]}")
+        return hits[0]
+    args.weak = resolve_preflight(args.weak)
+    args.strong = resolve_preflight(args.strong)
+    if args.weak == args.strong:
+        raise SystemExit("weak and strong model resolved to the same model")
+    preflight_ds = build_dataset(preflight_frame, preflight_models, args.weak, args.strong)
+    if preflight_ds.n == 0:
+        raise SystemExit("No rows have complete outcomes for the selected model pair")
+    for model in (args.weak, args.strong):
+        response_column = f"{model}|model_response"
+        if response_column not in preflight_frame.columns:
+            raise SystemExit(f"RouterBench schema missing response column: {response_column}")
+    del preflight_ds, preflight_frame
+
     args.run_dir.mkdir(parents=True, exist_ok=True)
     router_dir = args.run_dir / "lre-router"
     verifier_dir = args.run_dir / "lre-verifier"
