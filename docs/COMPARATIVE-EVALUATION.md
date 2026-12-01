@@ -1,6 +1,6 @@
 # Comparative evaluation: FrugalGPT vs LLM Routing Engine
 
-**Current decision: local personal benchmark is ready to run; no comparative result has been produced yet.**
+**Current decision: local personal benchmark runner implemented; end-to-end execution pending. No comparative result has been produced yet.**
 
 The user has authorized use of RouterBench for personal, local experimentation. This is an operational choice for this experiment, not a statement about the dataset's legal licence. Keep the dataset, checkpoints, embeddings, split manifest, and result files local; do not commit or redistribute them.
 
