@@ -78,7 +78,8 @@ Reference:
 - **Source:** Li et al., *LLMRouterBench: A Massive Benchmark and Unified Framework for LLM Routing* (Findings of ACL 2026).
 - **Scale:** over 400K instances, 21 datasets, 33 models, and 10 routing baselines; the paper reports both performance-oriented and performance-cost settings.
 - **Published findings:** model complementarity is confirmed, but many methods have similar performance under unified evaluation; several recent and commercial routers do not reliably outperform simple baselines. A substantial gap to the oracle remains, driven primarily by model-recall failures. Larger model ensembles show diminishing returns compared with careful model curation. The benchmark also supports latency-aware analysis.
-- **Harness implication:** make baseline policies first-class, keep model pools configurable and curated, and avoid assuming that a learned router or a larger ensemble is automatically better.
+- **Published performance-cost comparison against GPT-5:** Avengers-Pro reported +4.0% PerfGain and 31.7% CostSave; GraphRouter +2.8% PerfGain but -19.7% CostSave; RouteLLM +2.6% PerfGain and 11.4% CostSave. FrugalGPT (-9.5%), HybridLLM (-12.7%), and OpenRouter (-24.7%) did not match the Best Single accuracy, so the paper does not report cost savings for them. Avengers-Pro had the lowest reported ParetoDist (0.001) among the listed methods.
+- **Harness implication:** make baseline policies first-class, keep model pools configurable and curated, and avoid assuming that a learned router or a larger ensemble is automatically better. Treat cost savings as valid only when the policy meets the stated quality constraint; a lower cost with lower quality is not a cost-saving win.
 - **Limit:** aggregate benchmark findings do not establish a universally best model pair, threshold, or cascade policy for every workload.
 
 References:
