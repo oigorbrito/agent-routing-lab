@@ -53,7 +53,7 @@ jobs:
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install "numpy>=1.26,<3" "pandas>=2.2,<3" "matplotlib>=3.10,<4" \
             "sentence-transformers>=3,<6" "transformers>=4.40,<5" datasets \
-            scikit-learn scipy smart-open huggingface_hub redis
+            scikit-learn scipy smart-open huggingface_hub redis faiss-cpu
 
       - name: Download pinned RouterBench dataset
         working-directory: agent-routing-lab
