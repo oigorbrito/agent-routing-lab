@@ -62,6 +62,6 @@ The response is FrugalGPT's native `LLMChain.predict` result. Metadata records t
 
 ## Dependency and verification boundary
 
-Install FrugalGPT from the pinned upstream commit in an isolated adapter environment, including its own dependencies. The lab's base test suite does not install FrugalGPT or its heavyweight ML stack. The adapter tests currently verify argument validation, invocation of the native method boundary, and result mapping with a controlled test double; they are not evidence of a live upstream runtime execution.
+The base test suite does not install FrugalGPT or its heavyweight ML stack. It uses a controlled test double to verify argument validation and result mapping. A separate GitHub Actions job checks out the exact upstream commit and installs only the dependencies needed by the policy path (`numpy`, `scipy`, and `smart-open`). It then runs a deterministic fixture through the real `LLMChain.predict` implementation, without provider credentials or model API calls.
 
-A live integration gate remains: run this adapter against the pinned upstream package with a deterministic cached-response fixture and record the environment and result before treating FrugalGPT as runtime-verified.
+The live smoke test verifies the adapter against the upstream policy code path. It does not validate cascade training, scorer training, provider integrations, or end-to-end `LLMCascade.get_completion`.
