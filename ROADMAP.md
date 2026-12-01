@@ -1,162 +1,190 @@
 # Roadmap — Model Cascade Harness
 
-## Product objective
+## North star
 
-Build a reliable harness for executing, controlling, tracing, and evaluating cascades of language models. A cascade starts with a low-cost/low-latency model and can accept its answer, retry, or escalate to a stronger model based on a strategy and explicit constraints.
+Deliver a working, measurable model-cascade harness. A user submits a task, the harness calls an economical model first, evaluates the intermediate result, and then accepts, retries, or escalates to a stronger model under explicit constraints. Every run must be inspectable and comparable.
 
-**The product is the cascade runtime and evaluation system. Adapters are replaceable integration points, not the project objective.**
+**The runtime and its empirical evaluation are the product. Integrations are supporting infrastructure.** Work is not considered a milestone merely because an adapter, protocol, or upstream library works in isolation.
 
-## Product definition and boundaries
+## Product acceptance test
 
-The harness owns:
-- the end-to-end cascade state machine;
-- model registry and normalized model invocation contract;
-- strategy contract and built-in baseline strategies;
-- verification hooks and stop/escalation decisions;
-- budgets for cost, latency, calls, and cascade depth;
-- retries, fallback, cancellation, and error semantics;
-- complete per-run traces and aggregate metrics;
-- offline datasets, baselines, and evaluation reports.
+The project is not considered an operational cascade harness until this single workflow works end to end:
 
-Two adapter categories must remain distinct:
-- **Model adapters:** invoke one model and report output, usage, duration, and cost provenance.
-- **Strategy adapters:** decide the next action using request/context/history/signals/budgets. They never invoke models or own orchestration.
+1. Submit a task and choose a weak/strong model pair.
+2. Select a routing policy and configure call, depth, cost, and time limits.
+3. Execute the weak model.
+4. Evaluate its result using decision-time signals.
+5. Accept it or invoke retry/escalation according to the policy.
+6. Return a final result with a complete ordered trace.
+7. Score the result and report quality, cost, latency, calls, and escalation.
+8. Re-run the same task/configuration and reproduce the run where model determinism permits.
 
-The cascade engine is the only owner of execution control flow.
+All built-in and external strategies must use this same execution path and accounting.
 
-## Current state — honest baseline
+## Current baseline
+
+The repository currently provides an integration foundation, not the product workflow:
 
 - [x] Generic adapter protocol and JSON-over-stdio process bridge.
 - [x] Adapter conformance and protocol tests.
-- [x] FrugalGPT strategy integration at the native LLMChain.predict decision boundary (precomputed responses/scores).
-- [x] LLM Routing Engine strategy integration at native router/verifier gates (precomputed embeddings and pinned artifacts).
-- [x] Documentation of integration limits and upstream revisions.
-- [ ] First-class cascade runtime and state machine.
-- [ ] Provider-neutral model interface and registry.
-- [ ] Built-in baseline strategy and verifier hook.
-- [ ] Central budget enforcement and full execution trace.
-- [ ] End-to-end dataset evaluation through the same cascade engine.
+- [x] Partial FrugalGPT integration at its LLMChain decision boundary using precomputed responses/scores.
+- [x] Partial LLM Routing Engine integration at router/verifier decision boundaries using precomputed artifacts.
+- [x] Initial product/architecture documentation.
+- [ ] A first-class cascade run and execution loop.
+- [ ] A provider-neutral model invocation interface and registry.
+- [ ] A built-in policy and verifier usable without upstream projects.
+- [ ] Central execution limits, budgets, and failure semantics.
+- [ ] End-to-end traces and run-level metrics.
+- [ ] Dataset evaluator that executes complete cascades.
+- [ ] RouterBench results produced through the common runtime.
 
-The two existing upstream integrations are not end-to-end cascades: they do not own model invocation, complete training pipelines, or the run lifecycle.
+The existing FrugalGPT and LLM Routing Engine work does not yet execute a complete cascade. It must not be reported as end-to-end harness functionality.
 
-## Phase 1 — Define the cascade domain and contracts (P0)
+---
 
-**Goal:** specify the product around a run, not around an adapter.
+## Milestone 0 — Establish a reliable development gate
 
-- [ ] Define CascadeRunRequest: task/input, model tiers, strategy, execution policy, metadata, and deterministic seed.
-- [ ] Define ModelRequest and ModelResult: model ID, messages/input, output, usage, duration, cost, cost provenance, and errors.
-- [ ] Define typed strategy actions: CALL, ACCEPT, RETRY, and ABORT, including a machine-readable reason.
-- [ ] Define run states and terminal statuses: pending, running, completed, rejected, budget-exhausted, failed, and cancelled.
-- [ ] Define trace events for every decision, model call, verifier result, retry, escalation, and termination.
-- [ ] Define budget dimensions: max calls, max depth, max cost, max elapsed time, and optional per-model limits.
-- [ ] Define the separation between decision-time signals and offline evaluation labels.
+**Priority: P0 | Purpose: make every subsequent runtime change verifiable**
 
-**Exit criteria**
-- Contracts express a complete run without referring to FrugalGPT, LLM Routing Engine, or any specific provider.
-- Invalid actions and budget overruns have deterministic semantics.
-- Contract tests cover serialization and validation.
+- [ ] Make the default test command reliable and document the supported Python/runtime environment.
+- [ ] Ensure CI installs all required dependencies from declared project requirements.
+- [ ] Separate fast deterministic unit tests from optional integration/benchmark jobs.
+- [ ] Define a required CI gate for formatting/linting (if configured), unit tests, and type/static checks (if configured).
+- [ ] Record the exact commands used locally and in CI.
 
-## Phase 2 — Implement the core cascade engine (P0)
+**Acceptance criteria**
+- A clean checkout can install dependencies and run the required test suite.
+- CI failures identify the failing gate and are reproducible locally.
+- External credentials and network access are not required for the default test suite.
 
-**Goal:** make one complete cascade work locally with no external services.
+## Milestone 1 — Build the smallest complete cascade (P0)
 
-- [ ] Implement the model registry and model invocation protocol.
-- [ ] Implement the orchestration state machine; only the engine invokes models and mutates run state.
-- [ ] Implement central budget checks before each call.
-- [ ] Implement stop, retry, escalation, fallback, cancellation, and failure handling.
-- [ ] Implement deterministic fake models with configurable outputs, usage, latency, and failures.
-- [ ] Implement a built-in simple policy (for example, weak-first then escalate when a verifier rejects).
-- [ ] Emit a complete ordered trace for every run.
-- [ ] Add end-to-end tests for weak accepted, weak rejected then strong accepted, retry, provider error, timeout, cancellation, and each budget limit.
+**Priority: P0 | Purpose: prove the product's central behavior before adding providers**
 
-**Exit criteria**
-- A complete two-model cascade runs using only fake models.
-- Tests prove correct model-call order, terminal state, budget accounting, and trace contents.
-- No strategy or adapter can bypass engine enforcement.
+Implement one vertical slice using deterministic fake models.
 
-## Phase 3 — Metrics, evaluation, and reproducibility (P1)
+- [ ] Define the run request: task, model tiers, policy, execution limits, metadata, and seed.
+- [ ] Define the normalized model call/result contract, including output, usage, duration, cost/provenance, and structured errors.
+- [ ] Define typed policy decisions: call a model, accept, retry, or abort, with a reason.
+- [ ] Implement a model registry and deterministic fake weak/strong models.
+- [ ] Implement the cascade engine as the sole owner of model invocation and run-state transitions.
+- [ ] Implement a built-in weak-first policy with a deterministic verifier signal.
+- [ ] Support the core path: weak answer accepted; weak answer rejected and strong model called; strong answer accepted.
+- [ ] Define explicit terminal states and behavior for invalid decisions and model errors.
 
-**Goal:** measure complete cascades rather than isolated routing functions.
+**Acceptance criteria**
+- A single command/test can run a complete weak-to-strong cascade offline.
+- Tests assert exact call order, final answer, decisions, and terminal state.
+- The core workflow does not import or require FrugalGPT, LLM Routing Engine, or provider SDKs.
 
-- [ ] Define a versioned dataset schema with immutable task IDs, candidate/model outputs, reference outcomes, and cost provenance.
-- [ ] Create deterministic train/validation/test manifests where training/calibration is required.
-- [ ] Implement offline evaluator that replays the same tasks through the same engine for every strategy.
-- [ ] Measure quality, total cost per task, latency, model-call count, escalation rate, failure rate, and budget-exhaustion rate.
-- [ ] Include always-weak, always-strong, fixed-threshold, random, and oracle upper-bound baselines.
-- [ ] Calculate quality/cost Pareto frontiers and uncertainty intervals.
-- [ ] Enforce no-leakage: observed test labels/costs are evaluator-only, never strategy inputs.
-- [ ] Preserve raw traces, dataset hashes, strategy configs, model revisions, and environment metadata.
+## Milestone 2 — Make execution bounded and inspectable (P0)
 
-**Exit criteria**
-- Strategies are compared on identical task IDs and under identical model/budget settings.
-- Evaluator tests prove outcome labels cannot influence decision actions.
-- Results can be reconstructed from stored traces and manifests.
+**Priority: P0 | Purpose: prevent runaway cascades and explain every run**
 
-## Phase 4 — Integrate real models and strategy adapters (P1)
+- [ ] Enforce maximum model calls and cascade depth centrally before each call.
+- [ ] Enforce cost and elapsed-time budgets; define behavior when a cost is unknown.
+- [ ] Support timeout, retry policy, fallback, cancellation, and explicit failure outcomes.
+- [ ] Record an ordered event trace for decisions, calls, verifier results, retries, escalations, and termination.
+- [ ] Include per-call and aggregate usage/cost/latency with provenance.
+- [ ] Add tests for every budget boundary and failure/termination path.
 
-**Goal:** connect external components to the working cascade runtime.
+**Acceptance criteria**
+- No strategy can bypass engine-owned limits or invoke a model directly.
+- Every run, including failed and budget-exhausted runs, produces a valid final status and trace.
+- Accounting tests prove that calls rejected by a budget are not executed or charged.
 
-### Model integrations
-- [ ] Add one provider-neutral local/fake model implementation as the reference.
-- [ ] Add real model-provider adapters behind the Model interface.
-- [ ] Normalize token usage, cost, latency, rate limits, timeout, and provider errors.
-- [ ] Keep credentials outside repository files and logs.
+## Milestone 3 — Add a common evaluation system (P1)
 
-### Strategy integrations
-- [ ] Wrap FrugalGPT as a strategy that maps run context to engine actions; document unsupported upstream behavior.
-- [ ] Wrap LLM Routing Engine as a strategy that maps router/verifier output to engine actions.
-- [ ] Translate upstream decisions into typed engine actions; do not let upstream modules execute model calls.
-- [ ] Compare built-in and upstream strategies through the same engine and evaluator.
-- [ ] Add further routing algorithms only when they contribute a distinct, testable cascade policy.
+**Priority: P1 | Purpose: compare cascade behavior rather than isolated components**
 
-**Exit criteria**
-- At least one complete cascade uses a real model adapter end-to-end.
-- Every strategy runs through the same engine, model registry, budgets, tracing, and evaluator.
-- Removing any upstream strategy adapter does not break the core product.
+- [ ] Define a versioned task/dataset schema and immutable task identifiers.
+- [ ] Separate decision-time signals from evaluator-only reference labels.
+- [ ] Implement an evaluator that runs every policy through the same cascade engine.
+- [ ] Add baseline policies: always-weak, always-strong, weak-first with fixed verifier threshold, and random (seeded).
+- [ ] Measure task quality, cost/task, latency/task, calls/task, escalation rate, failure rate, and budget-exhaustion rate.
+- [ ] Report quality/cost trade-offs, Pareto frontier, and uncertainty intervals where sample size permits.
+- [ ] Persist dataset/configuration hashes, model revisions, seeds, environment metadata, and raw traces.
+- [ ] Add leakage tests proving reference outcomes cannot affect live policy decisions.
 
-## Phase 5 — RouterBench and empirical benchmark (P1)
+**Acceptance criteria**
+- Policies are compared on identical tasks, model choices, budgets, and accounting rules.
+- Results can be regenerated from versioned inputs and configuration.
+- Reports distinguish measured values from estimates or replayed dataset values.
 
-**Goal:** produce defensible measurements for cascade strategies.
+## Milestone 4 — Run RouterBench through the harness (P1)
 
-- [ ] Inspect and select the RouterBench tasks/fields that support the chosen weak/strong model pair and evaluation metric.
-- [ ] Verify availability and provenance of both candidate outputs, quality outcomes, token/cost data, and task identifiers.
-- [ ] Build a versioned dataset importer and leakage-safe split manifest.
-- [ ] Train or load strategy-specific artifacts only from permitted training data.
-- [ ] Calibrate thresholds on validation; freeze configurations before test.
-- [ ] Execute full cascades through the core engine on held-out tasks.
-- [ ] Report quality, cost, latency, calls, escalation, failures, and Pareto frontier with uncertainty.
-- [ ] Distinguish recorded/replayed costs and latencies from live measured provider values.
+**Priority: P1 | Purpose: produce the first defensible empirical benchmark**
 
-**Exit criteria**
-- Benchmark measures end-to-end cascade behavior, not only adapter calls or upstream-reported metrics.
-- All strategies share the same test tasks, model pair, execution limits, and accounting rules.
-- Artifacts and traces make results reproducible.
+RouterBench is a benchmark workload, not the runtime architecture. Its data and artifacts must enter through the evaluator while all policies execute through the same engine.
 
-## Phase 6 — Usability, operations, and extension (P2)
+- [ ] Inspect RouterBench schema and select tasks/fields appropriate to the chosen weak/strong model pair.
+- [ ] Verify provenance and availability of candidate outputs, quality labels, token/cost data, and task IDs.
+- [ ] Implement a versioned importer and leakage-safe train/validation/test manifests.
+- [ ] Train or load calibration artifacts only from permitted training data; calibrate on validation and freeze before test.
+- [ ] Execute complete cascades on held-out tasks through the common engine.
+- [ ] Compare built-in baselines and eligible research policies on the exact same test set.
+- [ ] Report quality, cost, latency, calls, escalation, failures, budget exhaustion, and Pareto frontier.
+- [ ] Label recorded/replayed costs and latencies separately from live measured provider values.
 
-- [ ] Provide a single CLI/API to configure and execute a cascade.
-- [ ] Add JSONL trace export and machine-readable aggregate reports.
-- [ ] Add optional persistence for runs and benchmark results.
+**Acceptance criteria**
+- Benchmark results represent end-to-end cascade runs, not adapter conformance or upstream-only routing scores.
+- Every policy uses the same task set, model pair, limits, and evaluator.
+- The report includes enough provenance to reproduce the experiment and inspect individual traces.
+
+## Milestone 5 — Connect live models and external policies (P1, after the core)
+
+**Priority: P1 | Purpose: extend a proven runtime without changing its semantics**
+
+- [ ] Add at least one real model provider behind the normalized model interface.
+- [ ] Normalize provider usage, pricing, latency, timeouts, rate limits, and errors.
+- [ ] Keep credentials out of source, fixtures, traces, and CI logs.
+- [ ] Integrate FrugalGPT only as a policy that returns typed engine decisions.
+- [ ] Integrate LLM Routing Engine only as a policy that returns typed engine decisions.
+- [ ] Ensure upstream components cannot invoke models or own retries, budgets, or run state.
+- [ ] Compare external policies against built-in baselines using the common evaluator.
+
+**Acceptance criteria**
+- At least one live-model cascade completes through the same engine used by fake models.
+- Removing either upstream integration does not affect core runtime or baseline evaluation.
+- External policies cannot bypass tracing, budget enforcement, or evaluator controls.
+
+## Milestone 6 — Make the harness usable and operable (P2)
+
+- [ ] Provide a stable CLI/API for configuring and executing runs.
+- [ ] Export JSONL traces and machine-readable aggregate reports.
+- [ ] Add optional run/result persistence.
 - [ ] Add concurrency controls, rate limiting, and safe cancellation.
-- [ ] Add observability hooks without coupling the engine to one telemetry vendor.
-- [ ] Document how to implement a model adapter versus a strategy adapter.
-- [ ] Define compatibility/versioning policy for core contracts.
+- [ ] Add vendor-neutral observability hooks.
+- [ ] Version public contracts and document compatibility guarantees.
 
-## Priority order
+**Acceptance criteria**
+- A user can configure, run, inspect, and compare cascades without editing internal code.
+- Operational features do not change core decision or accounting semantics.
 
-| Priority | Deliverable | Why it comes first |
+---
+
+## Explicit non-goals
+
+- Building an adapter-learning project or treating adapter count as progress.
+- Reproducing every upstream framework feature before a working native cascade exists.
+- Comparing routing algorithms using incompatible datasets, model pairs, budgets, or metrics.
+- Calling isolated adapter tests, mocked upstream gates, or a successful CI job an end-to-end benchmark.
+- Adding provider integrations before the fake-model cascade and its invariants are tested.
+
+## Execution order
+
+| Order | Deliverable | Gate |
 |---|---|---|
-| P0 | Cascade contracts and state machine | Defines the actual product |
-| P0 | Fake models and end-to-end cascade | Proves orchestration independently of providers |
-| P0 | Central budgets, stop/escalation, trace | Makes runs safe and inspectable |
-| P1 | Offline evaluator and baselines | Makes strategy comparisons meaningful |
-| P1 | Real model adapter | Enables real inference through the harness |
-| P1 | FrugalGPT and LRE strategy adapters | Adds alternative decision policies to the same runtime |
-| P1 | RouterBench end-to-end benchmark | Supplies empirical evidence |
-| P2 | CLI, persistence, concurrency, observability | Makes the harness practical to operate |
+| 1 | Reliable CI and deterministic test baseline | Clean checkout passes required tests |
+| 2 | Minimal weak-first/strong-fallback cascade | Offline end-to-end test passes |
+| 3 | Budgets, failures, cancellation, and traces | Invariant and boundary tests pass |
+| 4 | Common evaluator and baseline policies | Same tasks/configs produce comparable reports |
+| 5 | RouterBench end-to-end experiment | Held-out benchmark is reproducible |
+| 6 | Live model and external policy integrations | All integrations use the common runtime |
+| 7 | CLI, persistence, concurrency, observability | Usable operational workflow |
 
-## Definition of done for the product
+**Rule for prioritization:** choose the next task that closes the earliest unmet acceptance gate above. Do not prioritize work merely because an upstream adapter or integration is available.
 
-The project is a model-cascade harness only when a user can submit one task, select a weak/strong model pair and a strategy, set budgets, run a complete cascade, inspect every decision/model call, and retrieve final quality/cost/latency metrics — with the same lifecycle working across built-in and external strategies.
+## Definition of done
 
-A passing adapter test alone is never a product milestone.
+The harness is delivered when a user can submit a task, select weak/strong models and a policy, set execution budgets, run a complete cascade, inspect every decision and model call, and obtain reproducible quality/cost/latency metrics. RouterBench must exercise that same runtime on held-out data. Adapter conformance is supporting evidence only, never the definition of product completion.
