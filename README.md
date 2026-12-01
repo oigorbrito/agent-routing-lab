@@ -1,19 +1,8 @@
 # Agent Routing Lab
 
-**Agent Routing Lab is a model-cascade harness.** Its purpose is to execute and evaluate multi-model inference strategies: start with an economical model, inspect the result, and decide whether to accept it, retry, or escalate to a stronger model under explicit quality, cost, latency, and budget constraints.
+**Agent Routing Lab assembles an empirical LLM cascade from original modules in benchmarked projects.** It selects evidence-backed components for routing, cascade policy, verification, and optional caching, then connects them through thin adapters.
 
-Adapters are implementation details at the boundary. They connect model providers and routing strategies to the harness; they are not the product and must not define its architecture.
-
-## Product responsibilities
-
-The harness owns:
-
-- Cascade orchestration: model invocation order, transitions, retries, stop conditions, and escalation.
-- A normalized model interface for invoking models and collecting outputs, usage, latency, and cost.
-- A strategy interface for deciding the next action from the request, prior outputs, verifier signals, and remaining budgets.
-- Execution policies: maximum calls/depth, cost and latency budgets, fallback behavior, and cancellation.
-- End-to-end traces explaining every model call and routing decision.
-- Offline evaluation and live-run metrics for quality, cost, latency, and escalation behavior.
+We do not reimplement upstream algorithms or treat a project's headline score as proof that every internal module is independently best. Each module retains its source, revision, artifacts, license, benchmark context, and limitations.
 
 ## Architecture
 
@@ -23,15 +12,9 @@ See [the architecture](docs/ARCHITECTURE.md), [the engine contract and limits](d
 
 ## Current implementation status
 
-The first native cascade vertical slice now exists in the cascade package:
+The repository has an initial orchestration prototype and adapter experiments. The native weak-first policy is scaffolding, not the intended production algorithm. Next: complete upstream module inventory, select per-role candidates from published evidence, pin source revisions, and integrate original modules through thin adapters.
 
-- Provider-neutral run, model-response, strategy-action, trace, and result contracts.
-- A CascadeEngine that owns model invocation, state transitions, budget checks, and finalization.
-- A weak-first built-in policy with verifier-driven acceptance or escalation.
-- Deterministic FakeModel fixtures that run without network access or provider credentials.
-- End-to-end tests for acceptance, escalation, retry, call/depth/cost limits, invalid routing, and provider failure.
-
-This is an offline core-runtime milestone, not the finished harness. Live model providers, hard cancellation/timeouts, a dataset evaluator, reproducible RouterBench execution, and end-to-end quality/cost/latency reports remain outstanding. FrugalGPT and LLM Routing Engine remain optional strategy integrations; they are not required by the core package.
+See [the empirical module map](docs/EMPIRICAL-MODULE-MAP.md). No local performance benchmark is part of the integration phase.
 
 ## Development
 
