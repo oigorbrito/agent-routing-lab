@@ -1,0 +1,91 @@
+name: RouterBench personal comparison
+
+on:
+  push:
+    branches:
+      - docs/routerbench-shared-benchmark-gate
+    paths:
+      - ".github/workflows/routerbench-personal.yml"
+      - "experiments/routerbench_personal_compare.py"
+      - "adapters/**"
+      - "docs/COMPARATIVE-EVALUATION.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: routerbench-personal-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          path: agent-routing-lab
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: stanford-futuredata/FrugalGPT
+          ref: 2b23e6acbd4b39f71912816640dcc59e45aa4b5e
+          path: agent-routing-lab/upstream/FrugalGPT
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: mangnit/llm-routing-engine
+          ref: 0e1bf796e1d9599d33776d5ae5d9f91931df5c88
+          path: agent-routing-lab/upstream/llm-routing-engine
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install CPU training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "numpy>=1.26,<3" "pandas>=2.2,<3" "matplotlib>=3.10,<4" \
+            "sentence-transformers>=3,<6" "transformers>=4.40,<5" datasets \
+            scikit-learn scipy smart-open huggingface_hub
+
+      - name: Download pinned RouterBench dataset
+        working-directory: agent-routing-lab
+        run: |
+          mkdir -p data
+          hf download withmartian/routerbench routerbench_0shot.pkl \
+            --repo-type dataset \
+            --revision a5cc682e4a49d53186b0e3a89ba1d2b629d4f250 \
+            --local-dir data
+          echo "Dataset SHA-256:"
+          sha256sum data/routerbench_0shot.pkl
+
+      - name: Run complete FrugalGPT vs LRE comparison
+        working-directory: agent-routing-lab
+        env:
+          PYTHONPATH: upstream/llm-routing-engine:upstream/FrugalGPT/src:.
+          TOKENIZERS_PARALLELISM: "false"
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
+        run: |
+          python experiments/routerbench_personal_compare.py \
+            --data-dir data \
+            --frugalgpt-src upstream/FrugalGPT/src \
+            --lre-root upstream/llm-routing-engine \
+            --weak mistral-7b \
+            --strong gpt-4 \
+            --run-dir runs/routerbench-personal
+
+      - name: Upload comparison outputs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: routerbench-personal-results
+          path: |
+            agent-routing-lab/runs/routerbench-personal/
+            agent-routing-lab/data/*.log
+          if-no-files-found: warn
+          retention-days: 14
