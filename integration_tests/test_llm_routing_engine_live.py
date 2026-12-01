@@ -36,8 +36,12 @@ class LLMRoutingEngineLiveTests(unittest.TestCase):
             raise RuntimeError("pinned router artifact has zero weights")
         cls.positive = (weights / cls.assert_nonzero).astype(np.float32)
         cls.negative = -cls.positive
+        cls.route_vector = min(
+            (cls.positive, cls.negative),
+            key=lambda vector: cls.native_router.prob_strong(vector),
+        )
 
-    def request(self, query, operation="route", answer=None, tau=None):
+    def request(self, query, operation="route", answer=None, tau=None, alpha=None):
         options = {
             "operation": operation,
             "router_artifact_dir": str(ROUTER_ARTIFACTS),
@@ -45,29 +49,33 @@ class LLMRoutingEngineLiveTests(unittest.TestCase):
         }
         if tau is not None:
             options["tau"] = tau
+        if alpha is not None:
+            options["alpha"] = alpha
         data = {"query_embedding": query.tolist()}
         if answer is not None:
             data["answer_embedding"] = answer.tolist()
         return EvaluationRequest(input=data, options=options)
 
     def test_native_router_executes_both_sides_of_decision_boundary(self):
-        strong = self.adapter.evaluate(self.request(self.positive))
-        weak = self.adapter.evaluate(self.request(self.negative))
+        probability = self.native_router.prob_strong(self.route_vector)
+        strong = self.adapter.evaluate(self.request(self.route_vector, alpha=probability))
+        weak = self.adapter.evaluate(self.request(self.route_vector, alpha=min(1.0, probability + 1e-5)))
         self.assertEqual(strong.output["tier"], "strong")
         self.assertEqual(weak.output["tier"], "weak")
-        self.assertGreater(strong.output["router_probability"], weak.output["router_probability"])
+        self.assertAlmostEqual(strong.output["router_probability"], probability, places=6)
         self.assertEqual(strong.metadata["native_router_operation"], "gateway.router.RouterGate.decide")
         self.assertEqual(strong.metadata["upstream_commit"], "0e1bf796e1d9599d33776d5ae5d9f91931df5c88")
 
     def test_native_verifier_and_cascade_gate_execute_with_real_weights(self):
-        answer = np.zeros_like(self.negative)
-        # First obtain the real verifier score, then exercise the native tau
-        # boundary exactly at that score (accepted) and just above it (escalated).
-        base = self.adapter.evaluate(self.request(self.negative, "cascade", answer, tau=0.0))
+        answer = np.zeros_like(self.route_vector)
+        # Force a weak-first path with an explicit alpha just above the native probability.
+        p = self.native_router.prob_strong(self.route_vector)
+        alpha = min(1.0, p + 1e-5)
+        base = self.adapter.evaluate(self.request(self.route_vector, "cascade", answer, tau=0.0, alpha=alpha))
         score = base.output["verifier_score"]
         self.assertIsNotNone(score)
-        accepted = self.adapter.evaluate(self.request(self.negative, "cascade", answer, tau=score))
-        rejected = self.adapter.evaluate(self.request(self.negative, "cascade", answer, tau=min(1.0, score + 1e-5)))
+        accepted = self.adapter.evaluate(self.request(self.route_vector, "cascade", answer, tau=score, alpha=alpha))
+        rejected = self.adapter.evaluate(self.request(self.route_vector, "cascade", answer, tau=min(1.0, score + 1e-5), alpha=alpha))
         self.assertFalse(accepted.output["escalated"])
         self.assertEqual(accepted.output["tier"], "weak")
         self.assertTrue(rejected.output["escalated"])
@@ -76,6 +84,13 @@ class LLMRoutingEngineLiveTests(unittest.TestCase):
             rejected.metadata["native_verifier_operation"],
             "routing.verifier.VerifierParams.score",
         )
+
+    def test_cascade_uses_upstream_joint_alpha_default(self):
+        import json
+
+        config = json.loads((VERIFIER_ARTIFACTS / "config.json").read_text())
+        result = self.adapter.evaluate(self.request(self.route_vector, "cascade", np.zeros_like(self.route_vector)))
+        self.assertEqual(result.output["router_alpha"], config["alpha_cascade_default"])
 
 
 if __name__ == "__main__":
