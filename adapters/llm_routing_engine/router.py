@@ -66,6 +66,16 @@ class LLMRoutingEngineAdapter:
         query_vector = np.asarray(query_vector, dtype=np.float32)
         RouterGate = _load_native_modules()
         alpha = request.options.get("alpha")
+        verifier_dir = request.options.get("verifier_artifact_dir")
+        verifier_config = None
+        if operation == "cascade":
+            if not isinstance(verifier_dir, str) or not verifier_dir:
+                raise ValueError("options.verifier_artifact_dir is required for cascade operation")
+            verifier_config = __import__("json").loads((Path(verifier_dir) / "config.json").read_text())
+            # Match gateway.app._build_gates: joint cascade alpha takes
+            # precedence over router-only alpha when the cascade is enabled.
+            if alpha is None:
+                alpha = verifier_config.get("alpha_cascade_default")
         router = RouterGate.load(
             Path(router_dir),
             alpha=float(alpha) if alpha is not None else None,
@@ -80,15 +90,14 @@ class LLMRoutingEngineAdapter:
             "tier": routed_tier,
             "selected_model": selected_model,
             "router_probability": probability,
+            "router_alpha": router.alpha,
             "verifier_score": None,
+            "verifier_tau": None,
             "escalated": False,
         }
 
         if operation == "cascade" and routed_tier == "weak":
             answer_vector = _embedding(request.input.get("answer_embedding"), "answer_embedding")
-            verifier_dir = request.options.get("verifier_artifact_dir")
-            if not isinstance(verifier_dir, str) or not verifier_dir:
-                raise ValueError("options.verifier_artifact_dir is required for cascade operation")
             answer_vector = np.asarray(answer_vector, dtype=np.float32)
             VerifierParams = importlib.import_module("routing.verifier").VerifierParams
             verifier = VerifierParams.load(Path(verifier_dir))
@@ -97,8 +106,8 @@ class LLMRoutingEngineAdapter:
             if answer_vector.size != query_vector.size:
                 raise ValueError("query_embedding and answer_embedding dimensions must match")
             score = float(verifier.score(query_vector, answer_vector)[0])
-            verifier_config = __import__("json").loads((Path(verifier_dir) / "config.json").read_text())
             tau = float(request.options.get("tau", verifier_config["tau_default"]))
+            output["verifier_tau"] = tau
             escalated = score < tau
             output.update({
                 "tier": "strong" if escalated else "weak",
