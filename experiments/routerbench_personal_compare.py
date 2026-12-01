@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import json
 import subprocess
 import sys
@@ -131,9 +132,10 @@ def main() -> int:
     from routing.verifier import VerifierParams
     from routing.cascade import evaluate_cascade
     from gateway.backends import _unwrap_response
-    from FrugalGPT.scoring import Score
-    from FrugalGPT import optimizer as fg_optimizer
     from adapters.frugalgpt.llmchain import _load_native_llmchain
+    LLMChain = _load_native_llmchain()
+    Score = importlib.import_module("FrugalGPT.scoring").Score
+    fg_optimizer = importlib.import_module("FrugalGPT.optimizer")
 
     # The official RouterBench pickle is the only pickle this script accepts.
     # Never use pandas.read_pickle on arbitrary user-provided files.
@@ -252,7 +254,7 @@ def main() -> int:
 
     def run_frugal(indices: np.ndarray, thresholds: list[float]) -> dict[str, Any]:
         responses, score_map = native_inputs(indices)
-        chain = _load_native_llmchain()(metric="em", L_max=2)
+        chain = LLMChain(metric="em", L_max=2)
         chain.model_ids = [weak, strong]
         chain.thres = list(thresholds)
         return chain.predict(responses, score_map)
