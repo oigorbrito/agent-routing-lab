@@ -6,12 +6,11 @@ or execute the upstream cache.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
 from pathlib import Path
 import importlib
+import math
 import time
-
-import numpy as np
+from numbers import Real
 
 from adapter_lab.contract import AdapterManifest, EvaluationRequest, EvaluationResult
 
@@ -26,16 +25,12 @@ def _load_native_modules():
     return router_module.RouterGate, verifier_module.VerifierParams
 
 
-def _embedding(value, name: str) -> np.ndarray:
-    try:
-        vector = np.asarray(value, dtype=np.float32)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"input.{name} must be a numeric embedding") from exc
-    if vector.ndim != 1 or vector.size == 0:
+def _embedding(value, name: str) -> tuple[float, ...]:
+    if not isinstance(value, (list, tuple)) or not value:
         raise ValueError(f"input.{name} must be a non-empty one-dimensional embedding")
-    if not np.isfinite(vector).all():
-        raise ValueError(f"input.{name} must contain only finite values")
-    return vector
+    if not all(isinstance(item, Real) and math.isfinite(float(item)) for item in value):
+        raise ValueError(f"input.{name} must contain only finite numeric values")
+    return tuple(float(item) for item in value)
 
 
 class LLMRoutingEngineAdapter:
@@ -65,6 +60,11 @@ class LLMRoutingEngineAdapter:
         if not isinstance(router_dir, str) or not router_dir:
             raise ValueError("options.router_artifact_dir must identify the upstream router artifacts")
 
+        # NumPy is an upstream runtime dependency; keep manifest/validation-only
+        # use of this adapter free from optional numerical packages.
+        import numpy as np
+
+        query_vector = np.asarray(query_vector, dtype=np.float32)
         RouterGate, VerifierParams = _load_native_modules()
         alpha = request.options.get("alpha")
         router = RouterGate.load(
@@ -90,6 +90,7 @@ class LLMRoutingEngineAdapter:
             verifier_dir = request.options.get("verifier_artifact_dir")
             if not isinstance(verifier_dir, str) or not verifier_dir:
                 raise ValueError("options.verifier_artifact_dir is required for cascade operation")
+            answer_vector = np.asarray(answer_vector, dtype=np.float32)
             verifier = VerifierParams.load(Path(verifier_dir))
             if verifier.feature_dim % 4 or query_vector.size != verifier.feature_dim // 4:
                 raise ValueError("query and answer embedding dimensions do not match verifier artifacts")
