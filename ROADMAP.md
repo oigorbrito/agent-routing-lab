@@ -94,43 +94,42 @@ Implement one vertical slice using deterministic fake models.
 - Every run, including failed and budget-exhausted runs, produces a valid final status and trace.
 - Accounting tests prove that calls rejected by a budget are not executed or charged.
 
-## Milestone 3 — Add a common evaluation system (P1)
+## Milestone 3 — Translate external benchmark evidence into harness capabilities (P1)
 
-**Priority: P1 | Purpose: compare cascade behavior rather than isolated components**
+**Priority: P1 | Purpose: build from published evidence without launching a new benchmark**
 
-- [ ] Define a versioned task/dataset schema and immutable task identifiers.
-- [ ] Separate decision-time signals from evaluator-only reference labels.
-- [ ] Implement an evaluator that runs every policy through the same cascade engine.
-- [ ] Add baseline policies: always-weak, always-strong, weak-first with fixed verifier threshold, and random (seeded).
-- [ ] Measure task quality, cost/task, latency/task, calls/task, escalation rate, failure rate, and budget-exhaustion rate.
-- [ ] Report quality/cost trade-offs, Pareto frontier, and uncertainty intervals where sample size permits.
-- [ ] Persist dataset/configuration hashes, model revisions, seeds, environment metadata, and raw traces.
-- [ ] Add leakage tests proving reference outcomes cannot affect live policy decisions.
+The research synthesis is recorded in [External Benchmark Evidence](docs/EXTERNAL-BENCHMARK-EVIDENCE.md). Its results are design inputs, not results produced by this repository.
 
-**Acceptance criteria**
-- Policies are compared on identical tasks, model choices, budgets, and accounting rules.
-- Results can be regenerated from versioned inputs and configuration.
-- Reports distinguish measured values from estimates or replayed dataset values.
-
-## Milestone 4 — Run RouterBench through the harness (P1)
-
-**Priority: P1 | Purpose: produce the first defensible empirical benchmark**
-
-RouterBench is a benchmark workload, not the runtime architecture. Its data and artifacts must enter through the evaluator while all policies execute through the same engine.
-
-- [ ] Inspect RouterBench schema and select tasks/fields appropriate to the chosen weak/strong model pair.
-- [ ] Verify provenance and availability of candidate outputs, quality labels, token/cost data, and task IDs.
-- [ ] Implement a versioned importer and leakage-safe train/validation/test manifests.
-- [ ] Train or load calibration artifacts only from permitted training data; calibrate on validation and freeze before test.
-- [ ] Execute complete cascades on held-out tasks through the common engine.
-- [ ] Compare built-in baselines and eligible research policies on the exact same test set.
-- [ ] Report quality, cost, latency, calls, escalation, failures, budget exhaustion, and Pareto frontier.
-- [ ] Label recorded/replayed costs and latencies separately from live measured provider values.
+- [x] Review RouterBench, FrugalGPT, RouteLLM, LLM Routing Engine, and LLMRouterBench evidence and document methodology/limitations.
+- [ ] Add a pre-generation routing strategy contract (choose weak or strong before any model call).
+- [ ] Add a post-generation verifier contract (score the actual weak answer and accept/escalate).
+- [ ] Keep predictive routing and answer verification as separate composable stages.
+- [ ] Add baseline policy implementations: always-weak, always-strong, fixed weak-first, and seeded random.
+- [ ] Add configuration profiles for model tiers, policy thresholds, call/depth/cost/time budgets; do not copy historical paper thresholds as universal defaults.
+- [ ] Preserve provenance for imported research claims and for every runtime cost/latency value.
+- [ ] Keep cache support optional and outside the minimum cascade path.
 
 **Acceptance criteria**
-- Benchmark results represent end-to-end cascade runs, not adapter conformance or upstream-only routing scores.
-- Every policy uses the same task set, model pair, limits, and evaluator.
-- The report includes enough provenance to reproduce the experiment and inspect individual traces.
+- The engine can host predictive routing and verifier-based cascading without changing its orchestration contract.
+- Baseline strategies are available as ordinary policies, not special cases in the engine.
+- No external benchmark number is represented as a measurement of this repository.
+
+## Milestone 4 — External benchmark compatibility (P2; explicitly deferred)
+
+**Priority: P2 | Purpose: make future replay possible, without running it now**
+
+This milestone is intentionally deferred. No benchmark execution, dataset download, training, or new performance measurement is authorized by the current plan.
+
+- [ ] Define versioned import contracts for RouterBench and LLMRouterBench artifacts.
+- [ ] Preserve dataset/task IDs, model-pair identity, split metadata, labels, cost fields, and source hashes.
+- [ ] Support recorded-response replay through the same model interface while marking cost and latency as replayed/simulated/unknown.
+- [ ] Keep train/validation/test labels unavailable to decision-time strategies.
+- [ ] Document a future approval gate before any benchmark execution or training.
+
+**Acceptance criteria**
+- External artifacts can be represented without silently changing their meaning or provenance.
+- Replay mode cannot be mistaken for live provider execution.
+- This milestone remains inactive until explicitly approved.
 
 ## Milestone 5 — Connect live models and external policies (P1, after the core)
 
@@ -184,8 +183,8 @@ RouterBench is a benchmark workload, not the runtime architecture. Its data and 
 | 6 | Live model and external policy integrations | All integrations use the common runtime |
 | 7 | CLI, persistence, concurrency, observability | Usable operational workflow |
 
-**Rule for prioritization:** choose the next task that closes the earliest unmet acceptance gate above. Do not prioritize work merely because an upstream adapter or integration is available.
+**Rule for prioritization:** choose the next task that closes the earliest unmet acceptance gate above. Use published external benchmark evidence as the current empirical foundation. Do not run benchmarks, download datasets, train routers, or collect new performance measurements unless explicitly approved.
 
 ## Definition of done
 
-The harness is delivered when a user can submit a task, select weak/strong models and a policy, set execution budgets, run a complete cascade, inspect every decision and model call, and obtain reproducible quality/cost/latency metrics. RouterBench must exercise that same runtime on held-out data. Adapter conformance is supporting evidence only, never the definition of product completion.
+The runtime harness is delivered when a user can submit a task, select weak/strong models and a policy, set execution budgets, run a complete cascade, and inspect every decision and model call. External benchmark results provide the initial research evidence. Running local benchmark workloads and producing new comparative metrics is a separate optional phase, deferred until explicitly approved. Adapter conformance is supporting evidence only, never the definition of product completion.
