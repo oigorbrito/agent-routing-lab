@@ -9,6 +9,7 @@ A language-agnostic experiment harness for testing modules from independent proj
 - Reusable adapter conformance checks.
 - Tests for round-trip execution, protocol validation, and manifest validation.
 - A scoped FrugalGPT adapter for the native `LLMChain.predict` policy over precomputed responses; see [the adapter evidence and limitations](docs/FRUGALGpt-LLMCHAIN-ADAPTER.md).
+- A scoped LLM Routing Engine adapter for its native MF router and cascade-verifier decision gates over precomputed embeddings; see [the adapter evidence and limitations](docs/LLM-ROUTING-ENGINE-ADAPTER.md).
 
 ## Verification
 
@@ -27,4 +28,4 @@ Implement `adapter_lab.contract.Adapter` or wrap a command with `JsonProcessAdap
 
 ## Current integration status
 
-The contract and process bridge are implemented. A first upstream adapter now targets FrugalGPT `LLMChain.predict` at a pinned commit, with explicit cached-response-only scope. Its base unit tests use a controlled test double, and a separate CI job runs a deterministic fixture against the actual pinned FrugalGPT `LLMChain.predict` implementation. LLM Routing Engine, Pi, Qwen Code, and Aider are not integrated.
+The common contract and process bridge are implemented. FrugalGPT's native `LLMChain.predict` is exercised against pinned upstream source in CI. LLM Routing Engine's native `RouterGate.decide` and `VerifierParams.score` are exercised against its pinned source and committed artifacts in a separate CI job. Both adapters accept precomputed inputs and do not call model providers. Neither integration claims to wrap the upstream's full gateway/runtime.
