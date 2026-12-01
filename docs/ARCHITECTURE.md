@@ -1,45 +1,107 @@
-# Architecture
+# Architecture — Model Cascade Harness
 
-**STATUS: IMPLEMENTED BASELINE — UPSTREAM ADAPTERS NOT YET INTEGRATED**
+**Product:** a harness that executes multi-model cascades and measures their quality/cost/latency trade-offs.
 
-## Purpose
+## Product boundary
 
-Run comparable experiments against individual modules from independent upstream projects without adopting or forking those projects as a whole.
+The core product is the cascade runtime and evaluation harness. It receives a task, a set of available models, a routing strategy, and execution constraints. It invokes models, evaluates intermediate results, and decides whether to stop, retry, or escalate.
 
-## System boundary
+The runtime must work with deterministic fake models and built-in policies without installing any upstream routing project. Provider integrations and upstream strategy integrations are optional adapters around the core.
 
-This repository owns the adapter contract, experiment invocation boundary, process isolation, conformance checks, and normalized result envelope. Upstream repositories own their implementation, release cadence, and native semantics.
+## Core concepts
 
-## Components
+### 1. Cascade run
 
-- `adapter_lab.contract`: manifest, request/result data structures, and the adapter protocol.
-- `adapter_lab.process.JsonProcessAdapter`: one-shot JSON-over-stdio subprocess bridge.
-- `adapter_lab.conformance`: reusable checks that every adapter must satisfy.
-- `tests/test_adapter_contract.py`: executable tests for the common contract and process bridge.
+A run is one end-to-end attempt to solve a task. It owns:
+- run ID and input;
+- selected strategy and model registry;
+- execution limits and remaining budgets;
+- ordered model-call and decision trace;
+- final answer, terminal status, and aggregate usage.
 
-## External interfaces
+### 2. Model interface
 
-The process bridge accepts one JSON object on stdin and emits one JSON object on stdout. Diagnostics are written to stderr. The request and response include a protocol version. Commands are argv arrays and execute with `shell=False`.
+A model adapter performs one inference call. Its normalized result should include:
+- model ID and tier;
+- output and structured error, if any;
+- input/output token usage when available;
+- measured duration;
+- cost and cost provenance (provider-reported, calculated from token usage, configured estimate, or unknown).
 
-## Data flow
+A model adapter must not choose the next model or manage the cascade lifecycle.
 
-Experiment input → adapter request → isolated adapter process → structured response → normalized `EvaluationResult` containing output, elapsed time, usage, and metadata.
+### 3. Strategy interface
 
-## Trust boundaries
+A strategy receives the task, available model metadata, prior model outputs, verifier/evaluator signals, and remaining budgets. It returns a typed action such as:
+- CALL(model_id, reason);
+- ACCEPT(output, reason);
+- RETRY(model_id, reason);
+- ABORT(reason).
 
-Each upstream adapter is an external executable boundary. It receives only the input and environment explicitly supplied by the caller. It runs with the current process user's OS permissions; this is process isolation, **not** a security sandbox. Do not execute untrusted adapters or upstream code without OS/container-level restrictions.
+A strategy adapter must not invoke providers. The engine validates every action and remains responsible for enforcing limits and executing it.
 
-## Invariants
+### 4. Cascade engine
 
-- No upstream project is copied into this repository by default.
-- Adapter capabilities are explicit and must be backed by tests.
-- Errors, timeouts, malformed output, and protocol mismatches fail closed.
-- No hidden retries or silent semantic substitutions.
-- An adapter can be removed without modifying other adapters.
-- Contract conformance does not establish upstream quality or semantic equivalence.
+The engine owns the state machine:
+1. Validate the request and execution policy.
+2. Ask the strategy for the next action.
+3. Validate that action against registered models and remaining budgets.
+4. Invoke the selected model through its model adapter.
+5. Record output, usage, cost, latency, and errors.
+6. Run configured verification/evaluation hooks.
+7. Return to the strategy or terminate on accept, abort, failure, or limit.
+8. Emit a complete trace and aggregate metrics.
 
-## Decision log
+The engine, not a strategy adapter, owns retries, escalation, stop conditions, cancellation, budget enforcement, and finalization.
 
-- Use a minimal, language-neutral JSON-over-stdio boundary for external modules, with a Python protocol for in-process adapters.
-- Start each evaluation in a fresh process to prevent accidental state carry-over between experiments.
-- Defer real upstream integrations until each exact module/API has been inspected and can be tested with a real execution.
+### 5. Evaluator
+
+Online verifier signals may guide a cascade decision. Offline evaluation scores completed runs against reference outcomes. Keep these roles separate: test labels and observed final quality/cost must never leak into live strategy decisions.
+
+## Component layout (target)
+
+- cascade/contract: run request, model result, strategy action, trace, metrics, and error types.
+- cascade/engine: deterministic orchestration state machine and budget enforcement.
+- cascade/models: model registry and normalized model interface.
+- cascade/strategies: built-in baseline policies and strategy protocol.
+- cascade/evaluation: datasets, split manifests, metrics, baselines, and reports.
+- adapters/models/*: provider/model integrations implementing the model interface.
+- adapters/strategies/*: upstream routing integrations implementing the strategy interface.
+- tests/: engine state-machine, budget, failure, and deterministic end-to-end tests.
+- integration_tests/: optional live provider/upstream integration tests.
+
+The current repository uses adapter_lab as its integration foundation. It can be retained or migrated behind these product-facing boundaries; do not let its current package names dictate the target architecture.
+
+## Required invariants
+
+- A cascade run is reproducible from its input, model registry, strategy/configuration, seed, and execution policy where the underlying models permit it.
+- The engine is the only component that invokes model adapters and changes run state.
+- Strategy decisions are typed, validated, and recorded with reasons.
+- Budgets are enforced centrally before each model call.
+- Every call and decision is traceable; failures are explicit, never silently converted to success.
+- Costs and latencies include provenance and distinguish measured values from estimates.
+- Deterministic fake models make the full lifecycle testable without network access or provider credentials.
+- Upstream strategy adapters can be added, replaced, or removed without changing the engine.
+- Offline labels are evaluation-only and cannot become decision-time features accidentally.
+
+## Current implementation vs target
+
+Implemented today:
+- a generic adapter contract and JSON-over-stdio process bridge;
+- conformance and protocol tests;
+- a FrugalGPT strategy integration around LLMChain.predict with precomputed responses/scores;
+- an LLM Routing Engine strategy integration around native router/verifier gates with precomputed embeddings.
+
+Not implemented yet:
+- first-class cascade run/state-machine;
+- provider-neutral model invocation interface and model registry;
+- built-in baseline cascade strategy;
+- centralized cost/latency/call/depth budgets;
+- end-to-end trace and run metrics;
+- dataset-driven evaluator that runs complete strategies through the same engine.
+
+The current strategy integrations are partial decision components. They do not constitute end-to-end cascades.
+
+## Development sequence
+
+Build the core engine against fake models first. Then add built-in strategies, traces and budget controls. Only after the engine contract is stable should external model providers and upstream routing strategies be connected.
