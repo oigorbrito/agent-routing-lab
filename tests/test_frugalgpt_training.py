@@ -40,7 +40,10 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
             optimizer=fake_optimizer,
         )
         self.assertEqual(len(seen), 2)
-        self.assertEqual(result["model_ids"], ["strong", "weak"])
+        # The fake optimizer ties on quality; the adapter then prefers the
+        # lower expected-cost order. Weak-first costs less for this fixture.
+        self.assertEqual(result["model_ids"], ["weak", "strong"])
+        self.assertAlmostEqual(result["expected_cost"], 0.014333333333333334)
         self.assertEqual(result["budget"], 0.05)
 
     def test_rejects_misaligned_vectors(self):
