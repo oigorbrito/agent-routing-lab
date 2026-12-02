@@ -6,8 +6,22 @@
 
 Google's official [Jules Turndown announcement](https://jules.google/docs/changelog/2026-10-29) states that Jules became read-only on 2026-11-11 and will wind down on 2026-12-31. The repository's API smoke check authenticated successfully but did not find `oigorbrito/agent-routing-lab` among connected sources ([Actions run 46901491699](https://github.com/oigorbrito/agent-routing-lab/actions/runs/46901491699)). The [Sources API](https://jules.google/docs/api/reference/sources/) only lists/reads sources; repositories are connected through the Jules web interface.
 
-Therefore, the previously selected Jules schedule is **not a currently verified or viable path for new training work**. Do not assume that a pre-existing scheduled task will still execute; inspect its status and outputs directly if one exists. Do not create or substitute another training workflow without a separate user decision. Phase 2 remains pending until compatible artifacts are delivered and validated.
+Therefore, the previously selected Jules schedule is **not a currently verified or viable path for new training work**. Do not assume that a pre-existing scheduled task will still execute; inspect its status and outputs directly if one exists. The user has now authorized a second, fresh-training track alongside the artifact-reuse audit. Do not silently incur paid compute or provider inference costs without an explicit budget/provider confirmation. Phase 2 remains pending until compatible artifacts are delivered and validated.
 
+
+## Parallel artifact-reuse and training tracks (user-approved, 2026-12-02)
+
+The user has authorized **both** tracks to proceed in parallel:
+
+1. **Reuse audit:** search for existing trained artifacts and accept them only after exact task, model-pair, upstream revision, input-feature, embedding revision, train/validation split, configuration and hash compatibility is proven.
+2. **Fresh training:** prepare and execute a separate train-only workflow for any missing RouterBench-specific artifacts, using only the frozen train/validation partitions and manifest. Preserve native upstream training APIs and emit complete provenance and hashes.
+
+The initial public-artifact search found candidates, but none is currently cleared for reuse:
+- The pinned LRE upstream bundle is integration-compatible, but its recorded split counts differ from the frozen project split and its embedding config lacks the immutable revision used by this project; classify as integration-only.
+- Public RouteLLM pretrained routers are trained for the GPT-4-1106-preview / Mixtral-8x7B pair, not this frozen model pair; classify as integration/reference only.
+- Public LLMRouterBench reproduction results use a different benchmark workload and model pool; they are methodological references, not RouterBench Phase 2 artifacts.
+
+Jules is read-only during its announced sunset period and is not the fresh-training execution route. The user has authorized the second track, but has not selected a paid provider or spending limit. Prepare a portable, reproducible train-only handoff and keep execution within already available, non-paid resources until a concrete execution environment is available. Do not start paid compute, provider inference, or training that incurs charges without an explicit budget/provider confirmation. Never use test rows for training or calibration. Phase 3 held-out evaluation remains separately gated.
 
 ## Decision order
 
