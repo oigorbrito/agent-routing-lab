@@ -24,7 +24,8 @@ class PersonalBenchmarkScriptTests(unittest.TestCase):
                  if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)]
         self.assertIn("print", calls)
         self.assertNotIn("parse_args", calls)
-        self.assertNotIn("subprocess", self.source[ast.get_source_segment(self.source, main).find("def main"):])
+        main_source = ast.get_source_segment(self.source, main)
+        self.assertNotIn("subprocess", main_source)
         self.assertIn("REFUSED:", self.source)
 
 
