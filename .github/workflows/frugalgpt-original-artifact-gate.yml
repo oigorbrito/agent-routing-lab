@@ -47,9 +47,11 @@ jobs:
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
 
-          matches = list(Path("$RUNNER_TEMP/frugalgpt").rglob("cascade_strategy.json"))
+          work = Path(os.environ["RUNNER_TEMP"]) / "frugalgpt"
+          matches = list(work.rglob("cascade_strategy.json"))
           if len(matches) != 1:
               raise SystemExit(f"expected exactly one cascade_strategy.json, found {len(matches)}")
           artifact = matches[0].parent
@@ -68,9 +70,9 @@ jobs:
               }
               for index, name in enumerate(model_ids)
           }
-          output = Path("$RUNNER_TEMP/frugalgpt/providers.fixture.json")
+          output = work / "providers.fixture.json"
           output.write_text(json.dumps(fixtures, indent=2))
-          Path("$RUNNER_TEMP/frugalgpt/gate.env").write_text(
+          (work / "gate.env").write_text(
               f"ARTIFACT_DIR={artifact}\nBUDGET={budget}\nPROVIDERS_JSON={output}\n"
           )
           print(json.dumps({
@@ -89,7 +91,7 @@ jobs:
           TOKENIZERS_PARALLELISM: "false"
           OMP_NUM_THREADS: "2"
         run: |
-          python scripts/frugalgpt_native_cascade_smoke.py             --upstream-src upstream/FrugalGPT/src             --artifact-dir "$ARTIFACT_DIR"             --providers-json "$PROVIDERS_JSON"             --budget "$BUDGET"             --query "What is the capital of France?"
+          python scripts/frugalgpt_native_cascade_smoke.py             --upstream-src upstream/FrugalGPT/src             --artifact-dir "$ARTIFACT_DIR"             --providers-json "$PROVIDERS_JSON"             --budget "$BUDGET"             --query "What is the capital of France?" | tee "$RUNNER_TEMP/frugalgpt/gate-result.json"
 
       - name: Upload gate diagnostics
         if: always()
@@ -97,7 +99,8 @@ jobs:
         with:
           name: frugalgpt-original-artifact-gate
           path: |
-            ${{ runner.temp }}/frugalgpt/
-            ${{ runner.temp }}/huggingface/
+            ${{ runner.temp }}/frugalgpt/gate.env
+            ${{ runner.temp }}/frugalgpt/providers.fixture.json
+            ${{ runner.temp }}/frugalgpt/gate-result.json
           if-no-files-found: warn
           retention-days: 7
