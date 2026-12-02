@@ -85,14 +85,15 @@ Each adapter manifest records stable adapter ID, upstream repository/module, exa
 - [x] Disable the legacy combined runner so it cannot accidentally cross from training/calibration into held-out evaluation.
 - [x] Review the automatic CI gate for the partition writer, fail-closed input validator and train-only entry point (merged PR #8 CI run `46818711169`, all three jobs passed).
 - [x] Audit candidate responses in the pinned RouterBench artifact; exclude the three immutable train rows with empty weak-model answers, record their IDs/reasons in the full audit manifest, and fail closed on any changed exclusion set. Validation/test rows remain unchanged.
-- [ ] Regenerate LRE router and verifier artifacts using the frozen training partition and exact pinned embedding snapshot.
-- [ ] Train FrugalGPT Score models on training rows only; preserve the native Score interface.
-- [ ] Calibrate native policy thresholds/chain configuration on validation data only.
+- [ ] Audit external LRE router/verifier artifacts for exact RouterBench row/split and MiniLM provenance; reuse only if proven compatible, otherwise mark them as integration-only.
+- [ ] Audit external FrugalGPT artifacts for RouterBench task/model-pool compatibility; the existing HEADLINES bundle is not reusable for RouterBench.
+- [ ] If compatible RouterBench artifacts are unavailable, produce only the missing artifacts through the user-scheduled Jules train-only workflow; preserve native upstream algorithms and interfaces.
+- [ ] Calibrate native policy thresholds/chain configuration on validation data only, as part of the externally scheduled Phase 2 artifact job.
 - [ ] Store artifact provenance: source commits, model IDs, embedding/scorer versions, training row manifest, configuration and hashes.
 - [ ] Keep test outcomes isolated from training and calibration.
 - [ ] Inject the resulting artifacts into the harness configuration without changing upstream algorithms.
 
-**Execution rule:** code and CI may establish the Phase 2 safety boundary, but no training or calibration is run until the preparation gate is accepted. The benchmark remains Phase 3 and is not authorized.
+**External-artifact-first execution rule:** first audit already-trained external artifacts for exact task/model-pair/upstream/embedding/split provenance and reuse only those proven compatible. Existing LRE upstream weights remain integration-compatible but are not yet proven to match this frozen RouterBench split and MiniLM revision; the official FrugalGPT HEADLINES bundle is task-specific and is not a RouterBench scorer. If compatible RouterBench artifacts are not available, the user-selected Jules (Google) schedule is the external execution path for the dedicated train-only entry point; repository CI must not trigger training. See [External Artifact Reuse](docs/EXTERNAL-ARTIFACT-REUSE.md). Keep test inputs physically unavailable to training. Phase 3 remains separate and requires explicit authorization.
 
 **Exit:** every selected module can be initialized from explicit, reproducible artifacts and the harness configuration points to those artifacts. No comparative benchmark is implied by successful training.
 
@@ -115,7 +116,7 @@ Each adapter manifest records stable adapter ID, upstream repository/module, exa
 - RouterBench provisioning now emits separate train/validation/test partitions, a train/validation-only manifest and a test-only manifest; Phase 2 input validation does not accept a test path. The full manifest remains an audit artifact, not a training input. The pinned corpus audit found three empty weak-model answers in train only; those rows are excluded by immutable ID, and the final retained split counts are 26,266 train / 2,925 validation / 7,303 test.
 - `experiments/routerbench_train_only.py` is the dedicated Phase 2 entry point. It calls native LRE lower-level trainers and native FrugalGPT scorer/optimizer APIs; it has not been executed. The provisioner removes only the three pinned incomplete training rows; the train-only validator and entry point independently reject any remaining missing/placeholder candidate response. The entry point requires the pinned local embedding snapshot.
 - The legacy `experiments/routerbench_personal_compare.py` combined runner is disabled and fails closed. A separate Phase 3 evaluator remains to be implemented; no test evaluation has been run.
-- No training or calibration has been performed. The Phase 2 preparation gate is merged and its automatic CI passed; training remains blocked until the user explicitly authorizes Phase 2 execution.
+- No RouterBench training or calibration has been performed in this repository. The user selected an external Jules (Google) schedule for any missing RouterBench-specific artifact production; first preference is reuse of externally trained artifacts only when exact provenance and compatibility are proven. The Jules schedule is not invoked by repository CI.
 - No comparative benchmark is authorized or running.
 - The LRE trace includes engine decisions and model calls. FrugalGPT trace scope is explicitly limited to native provider/model calls; score/stop internals remain upstream-owned and are a deferred observability enhancement, not fabricated by the adapter.
 - Remaining non-blocking observability follow-up: FrugalGPT's internal score/stop decisions are not exposed by the current pinned API; retain the honest `native_model_calls_only` trace scope until a semantics-preserving source is available.
