@@ -23,9 +23,9 @@
 4. **Sequential cascade policy:** FrugalGPT `LLMChain` / `LLMCascade` is the leading alternative cascade controller. Do not stack two independent accept/escalate controllers blindly.
 5. **Cache:** LRE `SemanticCache`, optional and outside the first end-to-end path.
 
-**Integration status:** the lab now has two distinct FrugalGPT surfaces: `LLMChain.predict` for cached-response policy evaluation and `LLMCascade.get_completion` for native sequential generation with injected providers. The latter requires an initialized upstream cascade and real trained scorer/strategy artifacts; unit tests do not establish upstream live compatibility.
+**Integration status:** a real composition gate now runs the pinned LLM Routing Engine RouterGate and VerifierParams inside the generic CascadeEngine, using deterministic model-call fixtures. It exercises both weak-answer acceptance and escalation, and checks call order and accumulated cost. This validates a cross-module composition, not model quality or production embeddings. The lab also has two distinct FrugalGPT surfaces: `LLMChain.predict` for cached-response policy evaluation and `LLMCascade.get_completion` for native sequential generation with injected providers. The latter requires an initialized upstream cascade and real trained scorer/strategy artifacts; unit tests do not establish upstream live compatibility.
 
-**Composition constraint:** LRE already combines predictive routing and verifier-driven escalation in its reported system. FrugalGPT also combines cascade ordering and scoring. Initial integration should treat FrugalGPT as an alternative owner of the cascade decision boundary unless a clean composition contract is proven. Preserve each upstream decision algorithm intact.
+**Composition constraint:** LRE's native router/verifier pair now composes with the generic engine through a thin strategy; the engine retains model lifecycle and budget enforcement. FrugalGPT still combines cascade ordering and scoring, so treat it as an alternative owner of the cascade decision boundary unless a clean composition contract is proven. Preserve each upstream decision algorithm intact.
 
 ## What “winner” means
 
