@@ -1,41 +1,32 @@
-"""Static checks for the opt-in personal benchmark runner."""
+"""Static checks for the retired combined runner."""
 import ast
 from pathlib import Path
 import unittest
 
 
 class PersonalBenchmarkScriptTests(unittest.TestCase):
-    def test_runner_is_valid_python_without_importing_training_dependencies(self):
-        path = Path(__file__).resolve().parents[1] / "experiments" / "routerbench_personal_compare.py"
-        source = path.read_text(encoding="utf-8")
-        ast.parse(source, filename=str(path))
+    def setUp(self):
+        self.path = Path(__file__).resolve().parents[1] / "experiments" / "routerbench_personal_compare.py"
+        self.source = self.path.read_text(encoding="utf-8")
+        self.tree = ast.parse(self.source, filename=str(self.path))
 
-    def test_runner_pins_data_and_upstream_revisions(self):
-        path = Path(__file__).resolve().parents[1] / "experiments" / "routerbench_personal_compare.py"
-        source = path.read_text(encoding="utf-8")
-        self.assertIn("ROUTERBENCH_SHA256", source)
-        self.assertIn("FRUGAL_COMMIT", source)
-        self.assertIn("LRE_COMMIT", source)
-        self.assertIn("verify_commit", source)
-        self.assertNotIn("from FrugalGPT import", source)
+    def test_legacy_runner_is_valid_python_without_importing_training_dependencies(self):
+        self.assertIsNotNone(self.tree)
 
-    def test_runner_validates_model_pair_before_expensive_training(self):
-        path = Path(__file__).resolve().parents[1] / "experiments" / "routerbench_personal_compare.py"
-        source = path.read_text(encoding="utf-8")
-        self.assertLess(source.index("resolve_preflight"), source.index('str(lre_root / "scripts" / "train_router.py")'))
-        self.assertIn("preflight_ds = build_dataset", source)
-        self.assertIn("args.weak = resolve_preflight", source)
+    def test_runner_pins_historical_upstream_revisions_for_audit(self):
+        self.assertIn("ROUTERBENCH_SHA256", self.source)
+        self.assertIn("FRUGAL_COMMIT", self.source)
+        self.assertIn("LRE_COMMIT", self.source)
 
-    def test_runner_reserves_test_split_for_reporting(self):
-        path = Path(__file__).resolve().parents[1] / "experiments" / "routerbench_personal_compare.py"
-        source = path.read_text(encoding="utf-8")
-        self.assertIn('"test_touched_for_calibration": False', source)
-        self.assertIn("train_idx", source)
-        self.assertIn("val_idx", source)
-        self.assertIn("test_idx", source)
-        self.assertIn("split metadata", source)
-        self.assertIn("expected_pair", source)
-        self.assertIn("actual_pair", source)
+    def test_main_fails_closed_before_parsing_arguments_or_loading_data(self):
+        main = next(node for node in self.tree.body if isinstance(node, ast.FunctionDef) and node.name == "main")
+        calls = [node.func.id for node in ast.walk(main)
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)]
+        self.assertIn("print", calls)
+        self.assertNotIn("parse_args", calls)
+        main_source = ast.get_source_segment(self.source, main)
+        self.assertNotIn("subprocess", main_source)
+        self.assertIn("REFUSED:", self.source)
 
 
 if __name__ == "__main__":

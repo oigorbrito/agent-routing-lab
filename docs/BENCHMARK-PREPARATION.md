@@ -11,7 +11,8 @@ Use the official RouterBench **0-shot** artifact as the common candidate corpus:
 - File: `routerbench_0shot.pkl`
 - Size: 99,567,659 bytes
 - SHA-256: `ba4f77f19517610a707c374e99322d7750c30fc4ae7ff5527888595a1e65d36d`
-- Expected rows from the pinned LRE training artifacts: 36,497
+- Source rows with complete numeric outcomes for the pinned model pair: 36,497
+- Complete candidate-response rows retained after the pinned data-quality exclusions: 36,494
 - Candidate pair, matching the pinned LRE artifacts: weak `mistralai/mistral-7b-chat`; strong `gpt-4-1106-preview`
 
 The dataset card describes prompts, 11 model responses, estimated response costs, and per-response performance scores. The 0-shot file is materially smaller than the raw 1.2 GB or 5-shot 171 MB variants. Do not silently switch dataset variants.
@@ -25,7 +26,8 @@ Reuse the pinned LRE split algorithm, not a newly invented random split:
 1. Group by `eval_name`.
 2. Seed 42; hold out 20% per group for test.
 3. From the remaining rows, seed 43; hold out 10% per group for validation.
-4. Expected counts from the LRE artifacts: train 26,275; validation 2,924; test 7,298.
+4. The original split before duplicate-prompt co-location produced 26,275 train; 2,924 validation; 7,298 test. Duplicate-prompt grouping moves six rows to keep identical prompts in one partition, yielding 26,269 train; 2,925 validation; 7,303 test before response-quality exclusions.
+5. The pinned artifact contains exactly three empty weak-model responses, all in train. Exclude those three rows from the normalized paired corpus (do not fabricate answers); retain all validation/test rows unchanged. The final complete corpus is train 26,266; validation 2,925; test 7,303. The provisioner pins the exact excluded query IDs and fails closed if the exclusion set or split changes.
 
 Generate and persist immutable row IDs from the dataset SHA-256, original row index, and prompt hash. Persist the exact row IDs for each split. Reject duplicate normalized prompts crossing splits; if found, deduplicate/group before splitting and **retrain LRE** rather than reusing weights trained on a different partition.
 
@@ -57,7 +59,7 @@ Both policies must receive the same immutable test query IDs, prompt, weak/stron
 - FrugalGPT: predicted weak/strong answer-quality scores from train-only scorers.
 - LRE: query and weak-answer embeddings from one pinned embedding model.
 
-The new validator `scripts/validate_benchmark_corpus.py` enforces this normalized shape, model-pair consistency, finite score/cost/quality values, vector dimensions, unique IDs, prompt split isolation, and train/validation provenance declarations. It is a structural guard; it cannot prove that a feature was honestly generated, so artifact hashes and training logs remain required.
+The new validator `scripts/validate_benchmark_corpus.py` enforces this normalized shape, non-empty candidate answers, model-pair consistency, finite score/cost/quality values, vector dimensions, unique IDs, prompt split isolation, and train/validation provenance declarations. It is a structural guard; it cannot prove that a feature was honestly generated, so artifact hashes and training logs remain required.
 
 Report at minimum:
 - mean quality and cost per query;
@@ -75,11 +77,16 @@ Charge weak + strong cost whenever a policy escalates after the weak call. Do no
 - [x] Native policy training/calibration path identified without provider calls.
 - [x] Normalized corpus validator and leakage checks added.
 - [x] Isolated dataset download, SHA verification, and safe deserialization completed (Actions run 46798514201).
-- [x] Row IDs and exact train/validation/test manifests generated with duplicate prompt groups co-located (train 26,269; validation 2,925; test 7,303).
+- [x] Row IDs and exact train/validation/test manifests generated with duplicate prompt groups co-located (before response-quality exclusions: train 26,269; validation 2,925; test 7,303).
+- [x] Three empty weak-model answers identified in train, excluded by immutable query ID, and recorded in the full audit manifest; no validation/test rows excluded (final: train 26,266; validation 2,925; test 7,303).
 - [x] Candidate MiniLM snapshot pinned for this experiment: `119db08db89d1ebea18d6ca349f22ef21052e0d5`.
 - [ ] LRE artifacts regenerated with that snapshot (or old artifact row/snapshot provenance independently proven).
 - [ ] FrugalGPT train-only scorers trained and validation-only chain calibrated.
 - [ ] Both frozen policies produce features for the same held-out test IDs.
 - [ ] Validator passes on the real normalized corpus and all artifact hashes are recorded.
 
-**Decision:** benchmark is still **NO-GO** until the unchecked gates pass. The repository contains the validator, pinned provisioning pipeline, and split protocol. The normalized corpus and row-ID manifest are retained as the Actions artifact (not committed to Git); RouterBench-trained FrugalGPT scorers, regenerated LRE artifacts, shared test features, and comparative results do not yet exist.
+**Decision:** benchmark is still **NO-GO** until the unchecked gates pass. The repository contains the validator, pinned provisioning pipeline, and split protocol. The provisioner now emits physically separate `routerbench-train.jsonl`, `routerbench-validation.jsonl`, and `routerbench-test.jsonl` files, each with a SHA-256 recorded in the corresponding manifests. Phase 2 receives only the train and validation paths plus `routerbench-train-validation-manifest.json`; that manifest contains no test row IDs, test file path or test outcomes. The test-only manifest is reserved for the future evaluator.
+
+The train-only validator checks the two file hashes, row IDs, split labels, disjointness and counts. The corpus provisioner excludes only the three pinned train rows with empty weak-model answers; it fails closed if any other missing/placeholder response appears or if the exclusions move outside train. The full audit manifest records each excluded ID and reason, while the train/validation manifest contains only retained train/validation rows. `experiments/routerbench_train_only.py` calls the pinned lower-level LRE trainers and native FrugalGPT scorer/optimizer interfaces; it refuses missing candidate answers and does not accept a test path. The former combined runner is disabled.
+
+The full split manifest and partition files are retained as provisioning artifacts (not committed to Git). The three excluded training rows remain listed in the full audit manifest, not in any training or evaluation partition. RouterBench-trained FrugalGPT scorers, regenerated LRE artifacts and comparative results do not yet exist. No training, calibration or test evaluation has been run.

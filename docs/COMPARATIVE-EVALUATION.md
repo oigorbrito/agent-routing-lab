@@ -87,6 +87,20 @@ For FrugalGPT, retain the pinned native `Score.train` implementation. Its intern
 
 This constraint is based on source inspection at the pinned commits; no upstream training function was executed.
 
+## Implemented Phase 2 isolation boundary
+
+The repository now provisions three physically separate row files: `routerbench-train.jsonl`, `routerbench-validation.jsonl`, and `routerbench-test.jsonl`. It also writes:
+- `routerbench-train-validation-manifest.json`, containing only train/validation row IDs and hashes for those two files;
+- `routerbench-test-manifest.json`, containing only the held-out test IDs and test-file hash;
+- the complete split manifest for audit only.
+
+The Phase 2 validator accepts exactly the train file, validation file and train/validation-only manifest. It checks file hashes, split labels, row IDs, disjointness and counts; it has no test-path argument or test loader. The pinned source audit found exactly three empty weak-model answers, all in train; the provisioner excludes those immutable query IDs, records them in the full audit manifest, and fails closed if the exclusion set changes. Retained counts are 26,266 train / 2,925 validation / 7,303 test; validation and test rows are unchanged. Both the corpus validator and Phase 2 input validator reject any remaining empty or placeholder candidate answer.
+This is an enforced entry-point/input boundary, not an OS sandbox: for a production training run, mount only the train and validation files plus their manifest into the training container. Do not mount the test partition or full audit manifest into that container.
+
+`experiments/routerbench_train_only.py` is the dedicated Phase 2 entry point. It validates the train/validation-only inputs before loading training stacks, calls `routing.learned.train_mf` and `routing.verifier.train_verifier_head` directly, and retains FrugalGPT's native `Score.train`, optimizer and `LLMChain` configuration. FrugalGPT scorer inference is limited to validation rows for calibration. It records artifact provenance without test-derived fields and refuses missing/placeholder candidate answers. The required embedding input is a local snapshot at the pinned MiniLM revision.
+
+The old combined `experiments/routerbench_personal_compare.py` entry point is disabled and exits before loading data or invoking training. A separate Phase 3 evaluator is not yet implemented. **No training, calibration, held-out inference, or benchmark has been run.** Automatic CI is the only validation being used at this stage.
+
 ## Gate to reopen the comparison
 
 The NO-GO can become GO only when all of these are true:
