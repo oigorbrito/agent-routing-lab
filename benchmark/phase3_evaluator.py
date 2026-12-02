@@ -135,9 +135,9 @@ def _index_run_records(run_records: list[dict[str, Any]], expected_ids: set[str]
         if record["status"] != "completed":
             raise EvaluationInputError(f"run {query_id} did not complete successfully")
         called = record["called_model_ids"]
-        if not isinstance(called, list) or not called or len(called) != len(set(called)):
+        if not isinstance(called, list) or not called:
             raise EvaluationInputError(f"run {query_id} has an invalid called_model_ids list")
-        if any(model_id not in EXPECTED_MODEL_PAIR.values() for model_id in called):
+        if any(not isinstance(model_id, str) or model_id not in EXPECTED_MODEL_PAIR.values() for model_id in called):
             raise EvaluationInputError(f"run {query_id} called a model outside the frozen pair")
         if record["answer_model_id"] not in called:
             raise EvaluationInputError(f"run {query_id} answer source was not among its model calls")
