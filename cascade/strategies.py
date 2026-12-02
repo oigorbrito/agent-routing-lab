@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+import json
+from pathlib import Path
 
 from .contracts import Accept, Abort, Call, DecisionContext
 
@@ -60,8 +62,15 @@ class LLMRoutingEngineStrategy:
             "weak_model": weak_model,
             "strong_model": strong_model,
         }
-        if alpha is not None:
-            self._options["alpha"] = alpha
+        if alpha is None:
+            # The native LRE adapter uses a different default alpha for
+            # route-only and joint cascade operations. Pin the joint cascade
+            # threshold for both calls so the route is not silently changed
+            # between the initial decision and the verifier off-ramp.
+            config_path = Path(verifier_artifact_dir) / "config.json"
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            alpha = float(config["alpha_cascade_default"])
+        self._options["alpha"] = float(alpha)
         if tau is not None:
             self._options["tau"] = tau
         self._weak_model = weak_model
