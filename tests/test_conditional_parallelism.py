@@ -116,9 +116,6 @@ class ConditionalParallelismTests(unittest.TestCase):
                 choose_execution_mode(**values)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
     def test_independent_work_units_pass_dependency_and_resource_gate(self):
         from harness.parallelism import (
@@ -234,3 +231,7 @@ if __name__ == "__main__":
                 ParallelWorkUnit("a", writes=("",)),
                 ParallelWorkUnit("b"),
             ))
+
+
+if __name__ == "__main__":
+    unittest.main()
