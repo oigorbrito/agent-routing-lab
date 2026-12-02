@@ -7,7 +7,7 @@ import importlib.util
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("harness", ROOT / "scripts" / "harness.py")
+spec = importlib.util.spec_from_file_location("_repository_harness_adapter", ROOT / "scripts" / "harness.py")
 h = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = h
 spec.loader.exec_module(h)
