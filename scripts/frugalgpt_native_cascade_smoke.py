@@ -103,10 +103,8 @@ def validate_artifact_layout(artifact_dir: Path, strategy: dict, budget: float) 
                     f"active scorer {service_id!r} has model_type={config.get('model_type')!r}; "
                     "pinned upstream Score() defaults to a DistilBERT tokenizer"
                 )
-            if config.get("num_labels") != 2:
-                raise SystemExit(
-                    f"active scorer {service_id!r} must have num_labels=2 because native get_score() reads probability index 1"
-                )
+            # Validate the instantiated classifier head after from_pretrained();
+            # config.json may omit num_labels while Transformers infers it.
     return list(model_ids)
 
 
@@ -184,6 +182,15 @@ def main() -> int:
     native.load(loadpath=str(artifact_dir) + os.sep, budget=args.budget)
     native.prefix = ""
     native.score_noise_injection = False
+
+    for service_id in expected_model_ids:
+        scorer_model = native.MyScores[service_id].get_model()
+        num_labels = getattr(scorer_model.config, "num_labels", None)
+        if num_labels != 2:
+            raise SystemExit(
+                f"active scorer {service_id!r} loaded with num_labels={num_labels!r}; "
+                "native get_score() reads probability index 1"
+            )
 
     model_ids = list(native.LLMChain.model_ids)
     if model_ids != expected_model_ids:
