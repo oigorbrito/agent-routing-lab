@@ -26,7 +26,11 @@ sys.modules["FrugalGPT.llmvanilla"] = legacy
 # Only the type is imported by llmcascade.py; provider/service implementations
 # are deliberately outside this control-flow test.
 modelservice = types.ModuleType("service.modelservice")
-modelservice.GenerationParameter = object
+class GenerationParameterFixture:
+    def __init__(self, *args, **kwargs):
+        pass
+
+modelservice.GenerationParameter = GenerationParameterFixture
 sys.modules["service.modelservice"] = modelservice
 
 # scoring.py imports the full Transformers training stack. This gate isolates
