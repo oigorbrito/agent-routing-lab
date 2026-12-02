@@ -98,6 +98,7 @@ jobs:
           OMP_NUM_THREADS: "2"
         run: |
           set -o pipefail
+          export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
           python scripts/frugalgpt_native_cascade_smoke.py \
             --upstream-src upstream/FrugalGPT/src \
             --artifact-dir "$ARTIFACT_DIR" \
