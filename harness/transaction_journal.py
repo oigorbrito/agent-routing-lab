@@ -112,10 +112,14 @@ def assess_transaction_observation(
             )
 
     delegated_unresolved = tuple(
-        item.resource for item in observation.delegated_writes
+        item.resource if isinstance(item, DelegatedWrite) and isinstance(item.resource, str)
+        else "<unknown-resource>"
+        for item in observation.delegated_writes
         if not isinstance(item, DelegatedWrite)
-        or not item.resource or not item.actor
-        or not item.owner_verified or not item.registered
+        or not isinstance(item.resource, str) or not item.resource.strip()
+        or not isinstance(item.actor, str) or not item.actor.strip()
+        or type(item.owner_verified) is not bool or not item.owner_verified
+        or type(item.registered) is not bool or not item.registered
     )
     if delegated_unresolved:
         return RecoveryAssessment(
@@ -134,8 +138,11 @@ def assess_transaction_observation(
 
     if (
         observation.expected_post_write_version is not None
-        and observation.current_version is not None
-        and observation.current_version != observation.expected_post_write_version
+        and (
+            not isinstance(observation.current_version, str)
+            or not observation.current_version.strip()
+            or observation.current_version != observation.expected_post_write_version
+        )
     ):
         return RecoveryAssessment(
             observation.operation_id, "ownership_conflict", False, True,
