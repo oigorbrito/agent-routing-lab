@@ -44,9 +44,11 @@ class Phase3EvaluatorTests(unittest.TestCase):
         self._write_manifest()
         self.runs = [
             {"query_id": self.rows[0]["query_id"], "status": "completed",
-             "called_model_ids": [EXPECTED_MODEL_PAIR["weak"]], "answer_model_id": EXPECTED_MODEL_PAIR["weak"]},
+             "calls": [{"model_id": EXPECTED_MODEL_PAIR["weak"], "actual_cost": 0.01}],
+             "answer_model_id": EXPECTED_MODEL_PAIR["weak"]},
             {"query_id": self.rows[1]["query_id"], "status": "completed",
-             "called_model_ids": [EXPECTED_MODEL_PAIR["weak"], EXPECTED_MODEL_PAIR["strong"]],
+             "calls": [{"model_id": EXPECTED_MODEL_PAIR["weak"], "actual_cost": 0.01},
+                       {"model_id": EXPECTED_MODEL_PAIR["strong"], "actual_cost": 0.04}],
              "answer_model_id": EXPECTED_MODEL_PAIR["strong"]},
         ]
 
@@ -92,9 +94,12 @@ class Phase3EvaluatorTests(unittest.TestCase):
            return_value={"status": "valid", "artifact_hashes_verified": True})
     def test_counts_repeated_model_calls_in_cumulative_cost(self, _validator):
         runs = [dict(item) for item in self.runs]
-        runs[0]["called_model_ids"] = [EXPECTED_MODEL_PAIR["weak"], EXPECTED_MODEL_PAIR["weak"]]
+        runs[0]["calls"] = [
+            {"model_id": EXPECTED_MODEL_PAIR["weak"], "actual_cost": 0.012},
+            {"model_id": EXPECTED_MODEL_PAIR["weak"], "actual_cost": 0.013},
+        ]
         result = evaluate_held_out(self.artifacts, self.manifest_path, runs)
-        self.assertAlmostEqual(result["metrics"]["mean_cost"], 0.035)
+        self.assertAlmostEqual(result["metrics"]["mean_cost"], 0.0375)
 
     @patch("benchmark.phase3_evaluator.validate_phase2_artifacts",
            return_value={"status": "valid", "artifact_hashes_verified": True})
