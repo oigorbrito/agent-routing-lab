@@ -1,6 +1,7 @@
 name: FrugalGPT original artifact gate
 
 # The branch-scoped push trigger permits this opt-in heavyweight gate before PR merge.
+# Active classifier-head dimensions are asserted after native from_pretrained() loading.
 on:
   workflow_dispatch:
   push:
