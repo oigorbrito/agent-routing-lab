@@ -17,6 +17,8 @@ jobs:
           python-version: '3.x'
       - name: Run repository harness
         run: python scripts/harness.py
+      - name: Compile opt-in native artifact harness
+        run: python -m py_compile scripts/frugalgpt_native_cascade_smoke.py
       - name: Run harness tests
         run: python -m unittest discover -s tests -v
 
