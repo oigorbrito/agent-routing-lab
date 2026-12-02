@@ -68,9 +68,12 @@ A second adapter, `adapters/frugalgpt/llmcascade.py`, wraps the pinned
 generation loop: it advances the native chain, calls the native scorer for each
 candidate response, and stops according to FrugalGPT's trained thresholds.
 
-The wrapper accepts an already initialized upstream `LLMCascade` instance.
-Its `LLMChain` and `MyScores` must come from the genuine strategy and trained
-scorer artifacts. It replaces only `MyLLMEngine` with a narrow provider bridge.
+The wrapper accepts an upstream `LLMCascade` instance after its genuine
+strategy and trained scorer artifacts have been loaded. Its `LLMChain` and
+`MyScores` must come from those native artifacts. The upstream `load()` method
+does not initialize `prefix` (it is normally assigned by `train()`, whose
+default is the empty string); the adapter supplies that exact empty default
+when absent so artifact-loaded inference does not require rerunning training. It replaces only `MyLLMEngine` with a narrow provider bridge.
 Each provider is keyed by the exact service name in the native strategy and
 must return `(generated_text, actual_cost)`. Missing or invalid costs are
 rejected rather than silently reported as zero.
