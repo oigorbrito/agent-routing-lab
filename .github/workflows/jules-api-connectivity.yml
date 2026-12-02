@@ -1,0 +1,54 @@
+name: Jules API connectivity
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-jules-api:
+    name: Verify Jules API access
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate API key and repository source
+        env:
+          JULES_API_KEY: ${{ secrets.JULES_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${JULES_API_KEY:-}" ]]; then
+            echo "::error::Missing repository secret JULES_API_KEY."
+            exit 1
+          fi
+
+          response="$(curl --silent --show-error --fail \
+            --header "X-Goog-Api-Key: ${JULES_API_KEY}" \
+            "https://jules.googleapis.com/v1alpha/sources?pageSize=100")"
+
+          if ! jq -e '.sources | type == "array"' >/dev/null <<<"$response"; then
+            echo "::error::Jules API returned an unexpected sources response."
+            exit 1
+          fi
+
+          source_name="$(jq -r '
+            .sources[]
+            | select(.githubRepo.owner == "oigorbrito" and .githubRepo.repo == "agent-routing-lab")
+            | .name
+          ' <<<"$response" | head -n 1)"
+
+          if [[ -z "$source_name" ]]; then
+            echo "::error::Jules API key is valid, but agent-routing-lab is not available as a Jules source. Install/authorize the Jules GitHub app for this repository, then retry."
+            exit 1
+          fi
+
+          {
+            echo "### Jules API connectivity"
+            echo "- API authentication: successful"
+            echo "- Repository source: `$source_name`"
+            echo "- No Jules session was created; no training, inference, or paid task was started."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Jules API authentication and repository source lookup succeeded."
