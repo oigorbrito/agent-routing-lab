@@ -163,3 +163,19 @@ This is an executable opt-in gate, not yet a passing integration result: the
 large trained artifact bundle and its compatible model/tokenizer runtime have
 not been provisioned in CI. The normal workflow therefore continues to avoid
 downloading or fabricating those artifacts.
+
+
+### Reproducible artifact provisioning
+
+The pinned upstream README explicitly instructs users to download `HEADLINES.zip` from the official `lchen001/DataHolder` release `v0.0.1` and extract it under `strategy/`. The release metadata identifies the asset as **988,008,509 bytes**: [official release asset](https://github.com/lchen001/DataHolder/releases/download/v0.0.1/HEADLINES.zip).
+
+The repository now provides `scripts/provision_frugalgpt_artifact.py` to perform that exact opt-in provisioning. It checks the published byte size, ZIP CRCs, safe member paths, absence of symlinks, and the presence of exactly one native `cascade_strategy.json`; it refuses to overwrite an existing artifact directory. It does not silently choose the newer 2024 bundles, which are different release artifacts and have not been established as compatible with this pinned source revision.
+
+**Integrity limitation:** GitHub's release metadata publishes no SHA-256 digest for this asset. The provisioner therefore verifies size and ZIP integrity, not cryptographic authenticity. The original bundle is about 942 MiB and is deliberately not downloaded in routine CI.
+
+```bash
+python scripts/provision_frugalgpt_artifact.py --output-dir strategy
+# Then pass strategy/HEADLINES (or the printed artifact path) to the native smoke script.
+```
+
+A fixture test covers safe extraction and overwrite refusal without downloading the upstream bundle. A successful provisioning run is still not the real-scorer gate: that gate requires running the native smoke script with the downloaded artifact and compatible Transformers/PyTorch/tokenizer runtime.
