@@ -7,14 +7,18 @@ already owns its own cascade lifecycle and must not be stacked with CascadeEngin
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Literal
 
-from adapter_lab.contract import Adapter
+from adapter_lab.contract import Adapter, EvaluationResult
 from adapters.llm_routing_engine.router import LLMRoutingEngineAdapter
-from cascade.contracts import Model, ModelResponse, RunRequest, RunResult
+from cascade.contracts import ModelResponse, RunRequest, RunResult
 from cascade.engine import CascadeEngine
 from cascade.strategies import LLMRoutingEngineStrategy
+
+ExecutionPath = Literal["lre", "frugalgpt"]
+HarnessResult = RunResult | EvaluationResult
 
 
 @dataclass(frozen=True)
@@ -68,27 +72,43 @@ class NativeFrugalGPTBinding:
 class HarnessRuntime:
     """Compose the frozen module adapters into explicit execution paths.
 
-    No training, evaluation dataset, benchmark, or implicit provider bootstrap
-    occurs in this class. Dependencies and artifacts are injected by the caller.
+    Set execution_path to "lre" or "frugalgpt" to use the unified run() entry
+    point. The lower-level run_lre()/run_frugalgpt() methods remain available
+    for callers that deliberately dispatch outside the runtime.
+
+    No training, dataset evaluation, benchmark, or implicit provider bootstrap
+    occurs here. Dependencies and artifacts are injected by the caller.
     """
+
     def __init__(
         self,
         *,
         models: Mapping[str, ModelBinding],
         lre: LREBindings | None = None,
         frugalgpt: NativeFrugalGPTBinding | None = None,
+        execution_path: ExecutionPath | None = None,
     ) -> None:
+        if execution_path not in (None, "lre", "frugalgpt"):
+            raise ValueError("execution_path must be 'lre' or 'frugalgpt'")
+        if execution_path == "lre" and lre is None:
+            raise ValueError("execution_path='lre' requires LRE bindings")
+        if execution_path == "frugalgpt" and frugalgpt is None:
+            raise ValueError("execution_path='frugalgpt' requires FrugalGPT bindings")
         if not models and lre is not None:
             raise ValueError("LRE execution requires at least one model binding")
+
         self._models = {
             model_id: CallableModel(binding)
             for model_id, binding in models.items()
         }
         if any(model_id != binding.model_id for model_id, binding in models.items()):
             raise ValueError("model registry key must match ModelBinding.model_id")
+
         self._lre = lre
         self._frugalgpt = frugalgpt
+        self._execution_path = execution_path
         self._lre_adapter = LLMRoutingEngineAdapter() if lre is not None else None
+        self._closed = False
 
         if lre is not None:
             required = {lre.weak_model_id, lre.strong_model_id}
@@ -99,9 +119,36 @@ class HarnessRuntime:
                 raise TypeError("LRE answer_embedder must be callable")
             if not lre.query_embedding:
                 raise ValueError("LRE query_embedding must not be empty")
+            if not lre.router_artifact_dir or not lre.verifier_artifact_dir:
+                raise ValueError("LRE router and verifier artifact paths are required")
+
+    @property
+    def execution_path(self) -> ExecutionPath | None:
+        return self._execution_path
+
+    def run(self, request: RunRequest | Mapping[str, Any]) -> HarnessResult:
+        """Dispatch through the explicitly configured native execution path.
+
+        LRE returns the generic RunResult, including the engine-owned trace.
+        FrugalGPT returns its native adapter EvaluationResult; no synthetic
+        per-call trace is fabricated where the upstream API exposes none.
+        """
+        self._ensure_open()
+        if self._execution_path is None:
+            raise RuntimeError(
+                "configure execution_path='lre' or 'frugalgpt' before calling run()"
+            )
+        if self._execution_path == "lre":
+            if not isinstance(request, RunRequest):
+                raise TypeError("the LRE path requires cascade.RunRequest")
+            return self.run_lre(request)
+        if not isinstance(request, Mapping):
+            raise TypeError("the FrugalGPT path requires a mapping with query")
+        return self.run_frugalgpt(request)
 
     def run_lre(self, request: RunRequest) -> RunResult:
         """Run the LRE RouterGate/VerifierParams strategy inside CascadeEngine."""
+        self._ensure_open()
         if self._lre is None or self._lre_adapter is None:
             raise RuntimeError("LRE path was not configured")
         strategy = LLMRoutingEngineStrategy(
@@ -117,14 +164,15 @@ class HarnessRuntime:
         )
         return CascadeEngine(self._models, strategy).run(request)
 
-    def run_frugalgpt(self, request):
+    def run_frugalgpt(self, request: Mapping[str, Any]) -> EvaluationResult:
         """Run FrugalGPT's own LLMCascade; do not wrap it in CascadeEngine."""
+        self._ensure_open()
         if self._frugalgpt is None:
             raise RuntimeError("native FrugalGPT path was not configured")
         from adapter_lab.contract import EvaluationRequest
 
-        query = request.get("query") if isinstance(request, Mapping) else None
-        request_id = request.get("request_id", "") if isinstance(request, Mapping) else ""
+        query = request.get("query")
+        request_id = request.get("request_id", "")
         if not isinstance(query, str) or not query.strip():
             raise ValueError("FrugalGPT request must contain a non-empty query")
         return self._frugalgpt.adapter.evaluate(EvaluationRequest(
@@ -133,9 +181,23 @@ class HarnessRuntime:
             request_id=request_id,
         ))
 
+    def _ensure_open(self) -> None:
+        if self._closed:
+            raise RuntimeError("harness runtime is closed")
+
     def close(self) -> None:
         """Release adapter-owned resources; provider lifecycle stays caller-owned."""
+        if self._closed:
+            return
         if self._lre_adapter is not None:
             self._lre_adapter.close()
         if self._frugalgpt is not None:
             self._frugalgpt.adapter.close()
+        self._closed = True
+
+    def __enter__(self) -> "HarnessRuntime":
+        self._ensure_open()
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        self.close()
