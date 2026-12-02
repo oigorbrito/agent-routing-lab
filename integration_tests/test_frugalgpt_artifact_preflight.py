@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +14,7 @@ class FrugalGPTArtifactPreflightTests(unittest.TestCase):
         for service in ("cheap/model", "strong/model"):
             scorer = root / service
             scorer.mkdir(parents=True)
-            (scorer / "config.json").write_text("{}", encoding="utf-8")
+            (scorer / "config.json").write_text(json.dumps({"model_type": "distilbert", "num_labels": 2}), encoding="utf-8")
             (scorer / "model.safetensors").write_bytes(b"fixture")
         strategy = {
             "budget": {
@@ -58,6 +59,40 @@ class FrugalGPTArtifactPreflightTests(unittest.TestCase):
             strategy = self._fixture(root)
             strategy["budget"]["0.01"]["thres_list"] = [0.2]
             with self.assertRaisesRegex(SystemExit, "one threshold per model"):
+                validate_artifact_layout(root, strategy, 0.01)
+
+    def test_rejects_non_distilbert_scorer(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            strategy = self._fixture(root)
+            config = root / "cheap/model/config.json"
+            config.write_text(json.dumps({"model_type": "bert", "num_labels": 2}), encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "defaults to a DistilBERT tokenizer"):
+                validate_artifact_layout(root, strategy, 0.01)
+
+    def test_rejects_non_binary_scorer(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            strategy = self._fixture(root)
+            config = root / "cheap/model/config.json"
+            config.write_text(json.dumps({"model_type": "distilbert", "num_labels": 3}), encoding="utf-8")
+            with self.assertRaisesRegex(SystemExit, "num_labels=2"):
+                validate_artifact_layout(root, strategy, 0.01)
+
+    def test_rejects_path_traversal_service_id(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            strategy = self._fixture(root)
+            strategy["budget"]["0.01"]["model_list"][0] = "../outside"
+            with self.assertRaisesRegex(SystemExit, "unsafe scorer service ID"):
+                validate_artifact_layout(root, strategy, 0.01)
+
+    def test_rejects_non_finite_threshold(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            strategy = self._fixture(root)
+            strategy["budget"]["0.01"]["thres_list"][0] = float("nan")
+            with self.assertRaisesRegex(SystemExit, "finite numeric threshold"):
                 validate_artifact_layout(root, strategy, 0.01)
 
 
