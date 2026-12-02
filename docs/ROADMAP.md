@@ -61,6 +61,20 @@ Consequently, do not treat a new Jules train-only schedule as an available execu
 
 Official references: [Jules Turndown announcement](https://jules.google/docs/changelog/2026-10-29) · [Jules Sources API](https://jules.google/docs/api/reference/sources/).
 
+## Parallel artifact-reuse and training tracks (user-approved, 2026-12-02)
+
+The user has authorized **both** tracks to proceed in parallel:
+
+1. **Reuse audit:** search for existing trained artifacts and accept them only after exact task, model-pair, upstream revision, input-feature, embedding revision, train/validation split, configuration and hash compatibility is proven.
+2. **Fresh training:** prepare and execute a separate train-only workflow for any missing RouterBench-specific artifacts, using only the frozen train/validation partitions and manifest. Preserve native upstream training APIs and emit complete provenance and hashes.
+
+The initial public-artifact search found candidates, but none is currently cleared for reuse:
+- The pinned LRE upstream bundle is integration-compatible, but its recorded split counts differ from the frozen project split and its embedding config lacks the immutable revision used by this project; classify as integration-only.
+- Public RouteLLM pretrained routers are trained for the GPT-4-1106-preview / Mixtral-8x7B pair, not this frozen model pair; classify as integration/reference only.
+- Public LLMRouterBench reproduction results use a different benchmark workload and model pool; they are methodological references, not RouterBench Phase 2 artifacts.
+
+Jules is read-only during its announced sunset period and is not the fresh-training execution route. The user has authorized the second track, but has not selected a paid provider or spending limit. Prepare a portable, reproducible train-only handoff and keep execution within already available, non-paid resources until a concrete execution environment is available. Do not start paid compute, provider inference, or training that incurs charges without an explicit budget/provider confirmation. Never use test rows for training or calibration. Phase 3 held-out evaluation remains separately gated.
+
 ## Delivery sequence — fixed order
 
 ### Phase 1 — assemble the harness (COMPLETE FOR INITIAL SCOPE)
