@@ -122,6 +122,14 @@ class Phase2ArtifactGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ArtifactValidationError, "embedding model ID/revision"):
             validate_phase2_artifacts(self.root)
 
+    def test_rejects_config_alpha_differing_from_calibration(self):
+        config = json.loads((self.root / "lre-verifier/config.json").read_text(encoding="utf-8"))
+        config["alpha_cascade_default"] = 0.9
+        self._write("lre-verifier/config.json", config)
+        self._refresh_hashes()
+        with self.assertRaisesRegex(ArtifactValidationError, "calibrated provenance"):
+            validate_phase2_artifacts(self.root)
+
     def test_rejects_strategy_policy_mismatch(self):
         self._write("frugalgpt-strategy.json", {
             "budget": {"0.02": {"model_list": list(EXPECTED_MODEL_PAIR.values()),
