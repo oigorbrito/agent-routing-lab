@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 FRUGAL_COMMIT = "2b23e6acbd4b39f71912816640dcc59e45aa4b5e"
 LRE_COMMIT = "0e1bf796e1d9599d33776d5ae5d9f91931df5c88"
 EMBED_MODEL_ID = "sentence-transformers/all-MiniLM-L6-v2"
@@ -117,6 +118,14 @@ def arrays(rows: list[dict[str, Any]], expected_pair: tuple[str, str]):
         raise ValueError("cost outcomes must be finite and non-negative")
     if any(not prompt.strip() for prompt in prompts):
         raise ValueError("empty prompt in training input")
+    for row in rows:
+        for tier in ("weak", "strong"):
+            answer = str(row["candidates"][tier]["answer"])
+            if not answer.strip() or answer.strip().casefold() == "nan":
+                raise ValueError(
+                    f"missing {tier} candidate answer at query_id={row['query_id']}; "
+                    "resolve response completeness before training"
+                )
     return prompts, groups, quality, costs
 
 
@@ -209,6 +218,8 @@ def main() -> int:
         raise SystemExit("LRE router train and validation partitions each require both preference classes")
     if len(np.unique(verifier_val_binary)) < 2:
         raise SystemExit("LRE verifier validation partition requires both binary quality classes")
+    if len(np.unique(train_quality[:, 0] >= 0.5)) < 2:
+        raise SystemExit("LRE verifier training partition requires both binary quality classes")
 
     args.artifacts_dir.mkdir(parents=True, exist_ok=True)
     cache_dir = args.artifacts_dir / "embedding-cache"
