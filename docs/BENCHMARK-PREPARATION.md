@@ -48,7 +48,7 @@ The LRE source/config records the model ID but not a model revision or row-ID ma
 - Do **not** call `LLMCascade.train()` for this offline comparison: its upstream path invokes model providers to regenerate answers and performs its own random split. The common corpus already contains the recorded answers and outcomes.
 - Do not reuse the HEADLINES-trained FrugalGPT scorers/strategy for RouterBench. They are task/model-pool-specific and would not be a fair RouterBench policy artifact.
 
-This uses the native FrugalGPT scorer, optimizer, and prediction path; the adapter only translates RouterBench's precomputed continuous outcomes into the optimizer's input matrices. It is distinct from the already-passed HEADLINES `LLMCascade.get_completion()` artifact/inference smoke gate.
+The matrix adapter is implemented in `benchmark/frugalgpt_training.py` and covered by unit tests. It uses the native FrugalGPT scorer, optimizer, and prediction path; the adapter only translates RouterBench's precomputed continuous outcomes into the optimizer's input matrices. It is distinct from the already-passed HEADLINES `LLMCascade.get_completion()` artifact/inference smoke gate. Scorer training and validation calibration have **not** yet been run.
 
 ## Common test protocol
 
