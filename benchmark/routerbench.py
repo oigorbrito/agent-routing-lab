@@ -190,6 +190,103 @@ def prepare_rows(frame: pd.DataFrame):
     }
     return rows, manifest
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
+    with path.open("w", encoding="utf-8") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+
+def write_partition_artifacts(
+    rows: list[dict[str, Any]], manifest: dict[str, Any], output_dir: str | Path
+) -> dict[str, str]:
+    """Persist physically separate train, validation and test inputs.
+
+    The Phase 2 manifest intentionally contains no test row IDs, outcomes,
+    test file path or test file hash. The evaluator receives a separate
+    test-only manifest. The complete manifest remains available for audit,
+    but is not an input to the train-only process.
+    """
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    expected = manifest.get("rows", {})
+    if set(expected) != {"train", "validation", "test"}:
+        raise RouterBenchPreflightError("full split manifest must contain train, validation and test rows")
+
+    partition_paths: dict[str, Path] = {}
+    partition_hashes: dict[str, str] = {}
+    partition_counts: dict[str, int] = {}
+    for split_name in ("train", "validation", "test"):
+        partition = [row for row in rows if row.get("split") == split_name]
+        actual_ids = [str(row.get("query_id", "")) for row in partition]
+        expected_ids = [str(item["query_id"]) for item in expected[split_name]]
+        if not actual_ids or len(actual_ids) != len(set(actual_ids)):
+            raise RouterBenchPreflightError(f"{split_name} partition is empty or has duplicate query IDs")
+        if set(actual_ids) != set(expected_ids) or len(actual_ids) != len(expected_ids):
+            raise RouterBenchPreflightError(f"{split_name} partition does not match the frozen split manifest")
+        path = output_dir / f"routerbench-{split_name}.jsonl"
+        _write_jsonl(path, partition)
+        partition_paths[split_name] = path
+        partition_hashes[split_name] = _sha256_file(path)
+        partition_counts[split_name] = len(partition)
+
+    train_validation = {
+        "schema_version": "routerbench-train-validation-input-v1",
+        "dataset": manifest["dataset"],
+        "upstream_lre_commit": manifest["upstream_lre_commit"],
+        "model_pair": manifest["model_pair"],
+        "split": {
+            "method": manifest["split"]["method"],
+            "seed": manifest["split"]["seed"],
+            "validation_seed": manifest["split"]["validation_seed"],
+            "validation_fraction_of_train": manifest["split"]["validation_fraction_of_train"],
+            "prompt_cross_split_duplicates": manifest["split"]["prompt_cross_split_duplicates"],
+            "counts": {"train": partition_counts["train"], "validation": partition_counts["validation"]},
+        },
+        "partition_scope": "train_validation_only",
+        "partition_files": {
+            name: {"file": partition_paths[name].name, "sha256": partition_hashes[name],
+                   "rows": partition_counts[name]}
+            for name in ("train", "validation")
+        },
+        "rows": {name: expected[name] for name in ("train", "validation")},
+    }
+    train_validation_path = output_dir / "routerbench-train-validation-manifest.json"
+    train_validation_path.write_text(json.dumps(train_validation, indent=2), encoding="utf-8")
+    train_validation_hash = _sha256_file(train_validation_path)
+
+    test_manifest = {
+        "schema_version": "routerbench-test-input-v1",
+        "dataset": manifest["dataset"],
+        "upstream_lre_commit": manifest["upstream_lre_commit"],
+        "model_pair": manifest["model_pair"],
+        "partition_scope": "test_only",
+        "partition_file": {"file": partition_paths["test"].name, "sha256": partition_hashes["test"],
+                           "rows": partition_counts["test"]},
+        "train_validation_manifest_sha256": train_validation_hash,
+        "rows": expected["test"],
+    }
+    test_manifest_path = output_dir / "routerbench-test-manifest.json"
+    test_manifest_path.write_text(json.dumps(test_manifest, indent=2), encoding="utf-8")
+    return {
+        "train_rows_path": str(partition_paths["train"]),
+        "validation_rows_path": str(partition_paths["validation"]),
+        "test_rows_path": str(partition_paths["test"]),
+        "train_validation_manifest_path": str(train_validation_path),
+        "test_manifest_path": str(test_manifest_path),
+        "train_sha256": partition_hashes["train"],
+        "validation_sha256": partition_hashes["validation"],
+        "test_sha256": partition_hashes["test"],
+    }
+
+
 def provision(input_path: str | Path, output_dir: str | Path):
     input_path, output_dir = Path(input_path), Path(output_dir)
     digest = hashlib.sha256(input_path.read_bytes()).hexdigest()
@@ -206,11 +303,10 @@ def provision(input_path: str | Path, output_dir: str | Path):
     rows, manifest = prepare_rows(frame)
     output_dir.mkdir(parents=True, exist_ok=True)
     rows_path = output_dir / "routerbench-0shot-normalized.jsonl"
-    with rows_path.open("w", encoding="utf-8") as handle:
-        for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+    _write_jsonl(rows_path, rows)
     manifest_path = output_dir / "routerbench-split-manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    partitions = write_partition_artifacts(rows, manifest, output_dir)
     return {"status": "provisioned", "source_rows": len(frame), "normalized_rows": len(rows),
             "split_counts": manifest["split"]["counts"], "rows_path": str(rows_path),
-            "manifest_path": str(manifest_path), "dataset_sha256": digest}
+            "manifest_path": str(manifest_path), "dataset_sha256": digest, **partitions}
