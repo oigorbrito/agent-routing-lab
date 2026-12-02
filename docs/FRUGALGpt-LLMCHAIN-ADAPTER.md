@@ -87,6 +87,23 @@ through this wrapper. The wrapper's unit tests use a controlled native-shaped
 test double and prove delegation/normalization only; they are not an upstream
 live integration test or a quality benchmark.
 
+### Artifact layout preflight
+
+Before importing the heavyweight ML stack, the opt-in smoke script now checks
+the artifact tree against the exact behavior of the pinned upstream
+`LLMCascade.loadmodelnames()`: every leaf directory must map one-to-one to a
+service ID in the selected strategy, with no missing or unexpected scorer
+directories. Each scorer directory must contain a Transformers
+`config.json` and either `model.safetensors` or `pytorch_model.bin`.
+The selected strategy must also provide one threshold per model in its chain.
+These checks prevent an expensive load attempt against a structurally
+incompatible or incomplete bundle; they do not establish that weights are
+semantically compatible or that inference quality is correct.
+
+Four fixture tests cover valid layout, extra scorer directories, missing
+weights, and threshold/model-chain drift. They run in routine CI without
+downloading model artifacts.
+
 ## Dependency and verification boundary
 
 The base test suite does not install FrugalGPT or its heavyweight ML stack. It uses a controlled test double to verify argument validation and result mapping. A separate GitHub Actions job checks out the exact upstream commit and installs only the dependencies needed by the policy path (`numpy`, `scipy`, and `smart-open`). It then runs a deterministic fixture through the real `LLMChain.predict` implementation, without provider credentials or model API calls.
