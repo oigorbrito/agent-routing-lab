@@ -29,13 +29,24 @@ class _ProviderBridge:
             raise ValueError("at least one FrugalGPT provider must be supplied")
         self._providers = dict(providers)
         self._cost = 0.0
+        self._calls: list[dict[str, Any]] = []
+
+    def reset(self) -> None:
+        self._cost = 0.0
+        self._calls.clear()
+
+    @property
+    def trace(self) -> tuple[dict[str, Any], ...]:
+        return tuple(dict(item) for item in self._calls)
 
     def get_completion(self, query: str, service_name: str, genparams: Any) -> str:
         try:
             provider = self._providers[service_name]
         except KeyError as exc:
             raise ValueError(f"no provider registered for FrugalGPT service {service_name!r}") from exc
+        started = time.monotonic()
         result = provider(query, genparams)
+        duration_ms = (time.monotonic() - started) * 1000
         if not isinstance(result, tuple) or len(result) != 2:
             raise TypeError(
                 f"provider {service_name!r} must return (text, actual_cost)"
@@ -46,6 +57,14 @@ class _ProviderBridge:
         if not isinstance(cost, (int, float)) or not math.isfinite(float(cost)) or cost < 0:
             raise ValueError(f"provider {service_name!r} must report a non-negative actual cost")
         self._cost = float(cost)
+        self._calls.append({
+            "sequence": len(self._calls) + 1,
+            "event": "model_call",
+            "model_id": service_name,
+            "duration_ms": duration_ms,
+            "cost": self._cost,
+            "cost_source": "provider-reported",
+        })
         return text
 
     def get_cost(self) -> float:
@@ -80,6 +99,7 @@ class FrugalGPTLLMCascadeAdapter:
         if not hasattr(self._native, "prefix"):
             self._native.prefix = ""
         self._bridge = _ProviderBridge(providers)
+        self._last_trace: tuple[dict[str, Any], ...] = ()
         self._native.MyLLMEngine = self._bridge
         self._genparams = genparams
         self._manifest = AdapterManifest(
@@ -94,14 +114,23 @@ class FrugalGPTLLMCascadeAdapter:
     def manifest(self) -> AdapterManifest:
         return self._manifest
 
+    @property
+    def trace(self) -> tuple[dict[str, Any], ...]:
+        """Observed provider-call trace; native score/decision events are not exposed."""
+        return self._last_trace
+
     def evaluate(self, request: EvaluationRequest) -> EvaluationResult:
         query = request.input.get("query")
         if not isinstance(query, str) or not query.strip():
             raise ValueError("input.query must be a non-empty string")
         started = time.monotonic()
+        self._bridge.reset()
         # This is the upstream method itself: it advances LLMChain, invokes
         # MyScores, and stops on FrugalGPT's native score threshold.
-        answer = self._native.get_completion(query=query, genparams=self._genparams)
+        try:
+            answer = self._native.get_completion(query=query, genparams=self._genparams)
+        finally:
+            self._last_trace = self._bridge.trace
         duration_ms = (time.monotonic() - started) * 1000
         cost = self._native.get_cost() if hasattr(self._native, "get_cost") else None
         return EvaluationResult(
@@ -115,6 +144,8 @@ class FrugalGPTLLMCascadeAdapter:
                 "decision_owner": "FrugalGPT native LLMChain and Score objects",
                 "provider_injection": "provider callables supplied by harness",
                 "artifact_requirement": "native cascade strategy and trained scorer objects",
+                "provider_call_trace": self._last_trace,
+                "trace_scope": "native_model_calls_only; score/decision events remain upstream-owned",
             },
         )
 

@@ -1,6 +1,7 @@
 """Configuration-driven assembly harness for native agent modules."""
 from .runtime import (
     CallableModel,
+    HarnessResponse,
     HarnessRuntime,
     LREBindings,
     ModelBinding,
@@ -9,6 +10,7 @@ from .runtime import (
 
 __all__ = [
     "CallableModel",
+    "HarnessResponse",
     "HarnessRuntime",
     "LREBindings",
     "ModelBinding",

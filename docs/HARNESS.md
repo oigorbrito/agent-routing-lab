@@ -84,10 +84,13 @@ and scorer artifacts, and wrap it in `FrugalGPTLLMCascadeAdapter` with provider
 callables keyed by the exact native service names. Inject that adapter through
 `NativeFrugalGPTBinding` and select `execution_path="frugalgpt"`.
 
-The FrugalGPT adapter returns the native normalized `EvaluationResult`.
-The current upstream call surface does not expose the same per-call event trace
-as the generic engine; the harness does not invent one or claim equivalent
-trace depth across the two native paths.
+The unified `run()` method returns a `HarnessResponse` for both paths. The
+FrugalGPT adapter records provider/model invocations (service ID, elapsed time
+and provider-reported cost), but the current upstream call surface does not
+expose native score-gate decisions. Its `trace_scope` is therefore
+`native_model_calls_only`; the LRE path reports
+`engine_decisions_and_model_calls`. The harness does not invent missing native
+decision events or claim equivalent trace depth across the two paths.
 
 ## Deliberate exclusions in this phase
 
@@ -101,3 +104,17 @@ trace depth across the two native paths.
 The remaining harness gate is a consistent request/response/trace envelope and
 a runnable deployment entry point that preserves the native FrugalGPT trace
 limitation honestly. Training is a separate next phase.
+
+## Deployment entry point
+
+Create an importable Python factory that constructs the runtime with explicit
+provider clients, embeddings, artifacts, and `execution_path`, then returns
+`(runtime, request)`. Run it with:
+
+```bash
+PYTHONPATH=.:./deployment python scripts/run_harness.py --factory deployment.config:build_run
+```
+
+The CLI emits one JSON `HarnessResponse` and closes adapter-owned resources.
+The factory owns provider initialization and secrets. The CLI performs no
+credential discovery, training, artifact download, or benchmark execution.

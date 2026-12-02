@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+import time
 from typing import Any, Callable, Literal
 
 from adapter_lab.contract import Adapter, EvaluationResult
@@ -18,7 +19,18 @@ from cascade.engine import CascadeEngine
 from cascade.strategies import LLMRoutingEngineStrategy
 
 ExecutionPath = Literal["lre", "frugalgpt"]
-HarnessResult = RunResult | EvaluationResult
+@dataclass(frozen=True)
+class HarnessResponse:
+    """Stable outer response; trace_scope describes native trace completeness."""
+    execution_path: ExecutionPath
+    request_id: str
+    status: str
+    final_answer: str | None
+    total_cost: float | None
+    elapsed_ms: float
+    reason: str
+    trace: tuple[Mapping[str, Any], ...]
+    trace_scope: str
 
 
 @dataclass(frozen=True)
@@ -126,7 +138,7 @@ class HarnessRuntime:
     def execution_path(self) -> ExecutionPath | None:
         return self._execution_path
 
-    def run(self, request: RunRequest | Mapping[str, Any]) -> HarnessResult:
+    def run(self, request: RunRequest | Mapping[str, Any]) -> HarnessResponse:
         """Dispatch through the explicitly configured native execution path.
 
         LRE returns the generic RunResult, including the engine-owned trace.
@@ -141,10 +153,44 @@ class HarnessRuntime:
         if self._execution_path == "lre":
             if not isinstance(request, RunRequest):
                 raise TypeError("the LRE path requires cascade.RunRequest")
-            return self.run_lre(request)
+            result = self.run_lre(request)
+            from dataclasses import asdict
+            return HarnessResponse(
+                execution_path="lre", request_id=result.request_id,
+                status=result.status, final_answer=result.final_answer,
+                total_cost=result.total_cost, elapsed_ms=result.elapsed_ms,
+                reason=result.reason,
+                trace=tuple(asdict(event) for event in result.trace),
+                trace_scope="engine_decisions_and_model_calls",
+            )
         if not isinstance(request, Mapping):
             raise TypeError("the FrugalGPT path requires a mapping with query")
-        return self.run_frugalgpt(request)
+        request_id = request.get("request_id", "")
+        if not isinstance(request_id, str):
+            raise TypeError("FrugalGPT request_id must be a string")
+        started = time.monotonic()
+        try:
+            result = self.run_frugalgpt(request)
+        except Exception as exc:
+            adapter_trace = getattr(self._frugalgpt.adapter, "trace", ())
+            return HarnessResponse(
+                execution_path="frugalgpt", request_id=request_id,
+                status="failed", final_answer=None, total_cost=None,
+                elapsed_ms=(time.monotonic() - started) * 1000,
+                reason=f"{type(exc).__name__}: {exc}",
+                trace=tuple(adapter_trace), trace_scope="native_model_calls_only",
+            )
+        output = result.output if isinstance(result.output, Mapping) else {}
+        raw_cost = output.get("cost")
+        cost = float(raw_cost) if isinstance(raw_cost, (int, float)) else None
+        adapter_trace = result.metadata.get("provider_call_trace", ())
+        return HarnessResponse(
+            execution_path="frugalgpt", request_id=request_id,
+            status="completed", final_answer=output.get("answer"),
+            total_cost=cost, elapsed_ms=(time.monotonic() - started) * 1000,
+            reason="native FrugalGPT cascade completed",
+            trace=tuple(adapter_trace), trace_scope="native_model_calls_only",
+        )
 
     def run_lre(self, request: RunRequest) -> RunResult:
         """Run the LRE RouterGate/VerifierParams strategy inside CascadeEngine."""
