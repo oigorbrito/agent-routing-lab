@@ -1,40 +1,43 @@
 # Agent Routing Lab
 
-A language-agnostic experiment harness for testing modules from independent projects through small adapters. Upstream projects remain separate; this repository does not vendor or fork their runtimes.
+**Agent Routing Lab is a model-cascade harness.** Its purpose is to execute and evaluate multi-model inference strategies: start with an economical model, inspect the result, and decide whether to accept it, retry, or escalate to a stronger model under explicit quality, cost, latency, and budget constraints.
 
-## What exists
+Adapters are replaceable integration boundaries. They connect model providers and routing strategies to the harness; they are not the product and must not define its architecture.
 
-- A stable Python adapter contract: manifest, declared capabilities, evaluate, close.
-- A JSON-over-stdio process bridge that runs each evaluation in a fresh process, without a shell.
+## Product responsibilities
+
+The harness owns cascade orchestration, model invocation contracts, strategy decisions, execution budgets, retries and stop conditions, complete traces, and end-to-end evaluation.
+
+## Architecture and roadmap
+
+See [the architecture](docs/ARCHITECTURE.md) and [the project roadmap](docs/ROADMAP.md).
+
+## Current implementation status
+
+The repository is an early integration foundation. It has a language-neutral adapter contract, a JSON-over-stdio process bridge, conformance checks, and scoped FrugalGPT and LLM Routing Engine strategy integrations. These integrations operate at specific native decision boundaries using precomputed inputs; they do not constitute a complete cascade runtime.
+
+The first product milestone is a working offline cascade using deterministic fake models and a built-in policy. A provider-neutral model interface, central orchestration loop, budgets, traces, and end-to-end evaluation remain roadmap work.
+
+## Existing adapter foundation
+
+- Common Python adapter contract: manifest, declared capabilities, evaluate, close.
+- JSON-over-stdio process bridge with a fresh process per evaluation.
 - Reusable adapter conformance checks.
-- Tests for round-trip execution, protocol validation, and manifest validation.
-- A scoped FrugalGPT adapter for the native `LLMChain.predict` policy over precomputed responses; see [the adapter evidence and limitations](docs/FRUGALGpt-LLMCHAIN-ADAPTER.md).
-- A scoped LLM Routing Engine adapter for its native MF router and cascade-verifier decision gates over precomputed embeddings; see [the adapter evidence and limitations](docs/LLM-ROUTING-ENGINE-ADAPTER.md).
-- An opt-in local RouterBench comparison runner at [experiments/routerbench_personal_compare.py](experiments/routerbench_personal_compare.py). It trains native FrugalGPT scorers and LRE policies on aligned splits; it is excluded from CI and writes all data/artifacts locally.
+- Scoped FrugalGPT integration around native `LLMChain.predict`; see [adapter evidence and limitations](docs/FRUGALGpt-LLMCHAIN-ADAPTER.md).
+- Scoped LLM Routing Engine integration around native router/verifier gates; see [adapter evidence and limitations](docs/LLM-ROUTING-ENGINE-ADAPTER.md).
+- Local RouterBench comparison runner at [experiments/routerbench_personal_compare.py](experiments/routerbench_personal_compare.py). It is opt-in and excluded from normal CI; no benchmark result is implied by the runner's existence. See the [comparative evaluation protocol](docs/COMPARATIVE-EVALUATION.md).
 
-## Project roadmap
-
-See the [project roadmap](docs/ROADMAP.md) for phased implementation, measurable exit gates, benchmark requirements, composition milestones, and the recommended execution order.
-
-## Verification
+## Development
 
 ```bash
 python scripts/harness.py
 python -m unittest discover -s tests -v
 ```
 
-## Comparative evaluation status
+## Adapter principles
 
-A local personal benchmark pipeline is implemented, but no head-to-head result has been produced yet. It uses the pinned RouterBench 0-shot file, train-only FrugalGPT scorers, the pinned LRE training scripts, validation-only calibration, and one shared held-out test split. See [the comparative evaluation protocol and run instructions](docs/COMPARATIVE-EVALUATION.md).
-
-## Adapter contract
-
-See [docs/ADAPTER-CONTRACT.md](docs/ADAPTER-CONTRACT.md).
-
-## Adding an upstream module
-
-Implement `adapter_lab.contract.Adapter` or wrap a command with `JsonProcessAdapter`. Pin the upstream revision, declare only tested capabilities, and add a dedicated conformance test. Keep each upstream integration independent so it can be tested, replaced, or removed without changing other adapters.
-
-## Current integration status
-
-The common contract and process bridge are implemented. FrugalGPT's native `LLMChain.predict` is exercised against pinned upstream source in CI. LLM Routing Engine's native `RouterGate.decide` and `VerifierParams.score` are exercised against its pinned source and committed artifacts in a separate CI job. Both adapters accept precomputed inputs and do not call model providers. Neither integration claims to wrap the upstream's full gateway/runtime.
+- Model adapters invoke a model and return a normalized result; they do not own cascade control flow.
+- Strategy adapters decide or recommend the next action; they do not invoke providers or own the run lifecycle.
+- The core engine validates decisions, enforces budgets, records traces, and handles failures.
+- Preserve upstream algorithms and native semantics; adapters translate interfaces and manage lifecycle only.
+- Keep upstream integrations optional and independently replaceable.
