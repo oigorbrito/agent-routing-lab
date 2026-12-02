@@ -1,0 +1,83 @@
+# Benchmark preparation — RouterBench 0-shot
+
+**Status: preparation only. No local benchmark has been run.**
+
+## Dataset selection
+
+Use the official RouterBench **0-shot** artifact as the common candidate corpus:
+
+- Dataset: [withmartian/routerbench](https://huggingface.co/datasets/withmartian/routerbench)
+- Dataset commit: `a4dcf98b60f1faf85c572ee5f20cc0069ca0501a`
+- File: `routerbench_0shot.pkl`
+- Size: 99,567,659 bytes
+- SHA-256: `ba4f77f19517610a707c374e99322d7750c30fc4ae7ff5527888595a1e65d36d`
+- Expected rows from the pinned LRE training artifacts: 36,497
+- Candidate pair, matching the pinned LRE artifacts: weak `mistralai/mistral-7b-chat`; strong `gpt-4-1106-preview`
+
+The dataset card describes prompts, 11 model responses, estimated response costs, and per-response performance scores. The 0-shot file is materially smaller than the raw 1.2 GB or 5-shot 171 MB variants. Do not silently switch dataset variants.
+
+**Security:** this artifact is a pandas pickle. Pickle deserialization can execute code. Download it only from the pinned official dataset revision, verify SHA-256 before loading, and deserialize only inside a disposable isolated environment with no credentials. Do not commit the pickle or its extracted responses.
+
+## Split reproduction
+
+Reuse the pinned LRE split algorithm, not a newly invented random split:
+
+1. Group by `eval_name`.
+2. Seed 42; hold out 20% per group for test.
+3. From the remaining rows, seed 43; hold out 10% per group for validation.
+4. Expected counts from the LRE artifacts: train 26,275; validation 2,924; test 7,298.
+
+Generate and persist immutable row IDs from the dataset SHA-256, original row index, and prompt hash. Persist the exact row IDs for each split. Reject duplicate normalized prompts crossing splits; if found, deduplicate/group before splitting and **retrain LRE** rather than reusing weights trained on a different partition.
+
+The existing LRE configs record model pair and split counts but not row-ID manifests or the exact Hugging Face embedding-model revision. Counts alone do not prove split identity. Before reuse, either reproduce and verify row-level split membership and the embedder revision, or regenerate LRE router/verifier artifacts on the frozen partitions with a pinned embedding-model revision.
+
+## Policy training without leakage
+
+**LLM Routing Engine**
+- Train RouterGate on train rows only.
+- Train VerifierParams on train rows only.
+- Calibrate joint `alpha` and `tau` on validation only.
+- Freeze weights, embedder revision, alpha/tau, and artifact hashes before test evaluation.
+
+**FrugalGPT**
+- Train a native `Score` model for each candidate model using only train prompts + that model's recorded answer + observed quality label.
+- Generate predicted scores for validation/test; never pass observed quality/cost values as scorer inputs.
+- Use native `LLMChain.train(responses, labels, scores)` on validation only to choose the chain and thresholds.
+- Evaluate with native `LLMChain.predict(responses, scores)` on test rows.
+- Do **not** call `LLMCascade.train()` for this offline comparison: its upstream path invokes model providers to regenerate answers and performs its own random split. The common corpus already contains the recorded answers and outcomes.
+- Do not reuse the HEADLINES-trained FrugalGPT scorers/strategy for RouterBench. They are task/model-pool-specific and would not be a fair RouterBench policy artifact.
+
+This preserves native FrugalGPT scoring and chain policy while using cached recorded responses. It is distinct from the already-passed HEADLINES `LLMCascade.get_completion()` artifact/inference smoke gate.
+
+## Common test protocol
+
+Both policies must receive the same immutable test query IDs, prompt, weak/strong candidate answers, and observed costs/quality labels. Decision features are kept in a separate object from outcomes:
+
+- FrugalGPT: predicted weak/strong answer-quality scores from train-only scorers.
+- LRE: query and weak-answer embeddings from one pinned embedding model.
+
+The new validator `scripts/validate_benchmark_corpus.py` enforces this normalized shape, model-pair consistency, finite score/cost/quality values, vector dimensions, unique IDs, prompt split isolation, and train/validation provenance declarations. It is a structural guard; it cannot prove that a feature was honestly generated, so artifact hashes and training logs remain required.
+
+Report at minimum:
+- mean quality and cost per query;
+- strong-tier selection and escalation fractions;
+- always-weak, always-strong, random, and pair-oracle (upper-bound-only) baselines;
+- cost-quality Pareto frontier;
+- latency only as measured or explicitly modeled, never conflated.
+
+Charge weak + strong cost whenever a policy escalates after the weak call. Do not compare FrugalGPT's HEADLINES results with LRE's RouterBench results as if they shared a workload.
+
+## Gates before benchmark execution
+
+- [x] Common dataset variant, immutable revision, byte size, and SHA-256 selected.
+- [x] Common model pair selected from pinned LRE artifacts.
+- [x] Native policy training/calibration path identified without provider calls.
+- [x] Normalized corpus validator and leakage checks added.
+- [ ] Isolated dataset download, SHA verification, and safe deserialization completed.
+- [ ] Row IDs and exact train/validation/test manifests generated; duplicate-prompt split check passes.
+- [ ] Exact MiniLM revision pinned; LRE artifact/split provenance verified or LRE artifacts regenerated.
+- [ ] FrugalGPT train-only scorers trained and validation-only chain calibrated.
+- [ ] Both frozen policies produce features for the same held-out test IDs.
+- [ ] Validator passes on the real normalized corpus and all artifact hashes are recorded.
+
+**Decision:** benchmark is still **NO-GO** until the unchecked gates pass. This repository currently contains the validator and protocol, not the downloaded dataset, trained FrugalGPT RouterBench scorers, or a comparative result.
