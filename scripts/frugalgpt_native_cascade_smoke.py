@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import types
 
 
 def parse_args() -> argparse.Namespace:
@@ -41,6 +42,18 @@ def main() -> int:
         raise SystemExit(f"provider fixture not found: {providers_path}")
 
     sys.path.insert(0, str(upstream_src))
+    # Avoid FrugalGPT/__init__.py and llmvanilla.py import-time side effects.
+    # LLMCascade.__init__ is intentionally bypassed below; its LLMVanilla
+    # attribute is therefore not needed. Native llmcascade.py/scoring.py,
+    # LLMChain, Score, artifact loading, and inference remain unmodified.
+    package = types.ModuleType("FrugalGPT")
+    package.__path__ = [str(upstream_src / "FrugalGPT")]
+    package.__package__ = "FrugalGPT"
+    sys.modules["FrugalGPT"] = package
+    legacy_engine = types.ModuleType("FrugalGPT.llmvanilla")
+    legacy_engine.LLMVanilla = object
+    sys.modules["FrugalGPT.llmvanilla"] = legacy_engine
+
     from FrugalGPT.llmcascade import LLMCascade
     from service.modelservice import GenerationParameter
 
