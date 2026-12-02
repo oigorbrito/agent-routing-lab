@@ -58,7 +58,7 @@ def _artifact_file_map(root: Path) -> dict[str, str]:
         if not path.is_file():
             continue
         relative = path.relative_to(root)
-        if path.name == "provenance.json" or any(part.startswith(".") for part in relative.parts):
+        if path.name == "provenance.json":
             continue
         result[relative.as_posix()] = sha256_file(path)
     return result
@@ -113,6 +113,10 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
             raise ArtifactValidationError(f"rows.{split} must be a positive integer")
     if input_data.get("rows") != rows:
         raise ArtifactValidationError("input and top-level row counts differ")
+    if input_data.get("dataset_sha256") != EXPECTED_DATASET["sha256"]:
+        raise ArtifactValidationError("input dataset digest differs from the frozen dataset")
+    if input_data.get("model_pair") != EXPECTED_MODEL_PAIR:
+        raise ArtifactValidationError("input model pair differs from the frozen candidate pair")
     for key in ("manifest_sha256",):
         value = input_data.get(key)
         if not isinstance(value, str) or len(value) != 64:
@@ -190,12 +194,22 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
             raise ArtifactValidationError(f"{name} embedding provenance differs from frozen snapshot")
         if config.get("train_validation_manifest_sha256") != input_data["manifest_sha256"]:
             raise ArtifactValidationError(f"{name} input manifest hash differs from provenance")
+        if config.get("train_partition_sha256") != partition_hashes["train"]:
+            raise ArtifactValidationError(f"{name} train partition hash differs from provenance")
+        if config.get("validation_partition_sha256") != partition_hashes["validation"]:
+            raise ArtifactValidationError(f"{name} validation partition hash differs from provenance")
+        if config.get("seed") != training["seed"]:
+            raise ArtifactValidationError(f"{name} training seed differs from provenance")
+        if config.get("quality_retention_target") != calibration["quality_retention"]:
+            raise ArtifactValidationError(f"{name} quality-retention target differs from provenance")
         if config.get("split") != {"train": rows["train"], "val": rows["validation"]}:
             raise ArtifactValidationError(f"{name} split counts differ from provenance")
         for key in ("alpha_default",) if kind == "mf-router" else ("tau_default", "alpha_cascade_default"):
             _require_finite_number(config.get(key), f"{name}.{key}")
 
     policy = _json(root / "frugalgpt-policy.json", "frugalgpt-policy.json")
+    if calibration["frugalgpt"] != policy:
+        raise ArtifactValidationError("FrugalGPT policy differs from the provenance calibration record")
     if set(policy.get("model_ids", [])) != set(EXPECTED_MODEL_PAIR.values()) or len(policy.get("model_ids", [])) != 2:
         raise ArtifactValidationError("FrugalGPT policy model IDs differ from frozen pair")
     for key in ("budget", "objective_quality", "expected_cost"):
