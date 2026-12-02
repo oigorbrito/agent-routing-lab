@@ -64,6 +64,11 @@ jobs:
               repo_id="sentence-transformers/all-MiniLM-L6-v2",
               revision=revision,
               local_dir=snapshot,
+              allow_patterns=[
+                  "*.json", "*.txt", "*.safetensors", "pytorch_model.bin",
+                  "*.model", "*.vocab", "1_Pooling/*",
+              ],
+              ignore_patterns=["*.onnx", "*.h5", "*.msgpack", "*.tflite", "*.pb", "*.hdf5"],
           )
           required = ["config.json", "modules.json", "tokenizer.json", "1_Pooling/config.json"]
           missing = [name for name in required if not (snapshot / name).is_file()]
