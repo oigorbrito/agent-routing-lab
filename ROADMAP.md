@@ -1,63 +1,116 @@
-# Roadmap — Empirical Cascade Assembly
+# Roadmap — Modular LLM Cascade Harness
 
 ## North star
 
-Assemble one cascade from **original, benchmarked modules** taken from existing projects. This repository selects, pins, and connects upstream implementations through thin adapters. It does not invent replacement routers, verifiers, cascade algorithms, or caches.
+Build one provider-agnostic harness that can assemble and run model cascades from original modules taken from established projects. The product is the **cascade harness**. Adapters are only the thin integration boundary; they are not the product or a separate framework to optimize.
 
-The target is an empirical Frankenstein: the best-supported module for each responsibility, with original code, weights, configuration, license, benchmark context, and limitations preserved. Published results guide selection; they are not measurements of the assembled combination.
+Keep upstream algorithms, weights, thresholds, configuration and decision semantics intact. The harness owns module registration, dependency wiring, normalized invocation, execution lifecycle, budgets, traces and termination where that lifecycle is not already owned by a native upstream cascade.
 
-## Selection rule
+## Selected project modules and their roles
 
-Select per responsibility, not by one overall leaderboard:
-- Predictive router: use published router comparisons at the relevant operating point.
-- Cascade policy: select the original sequential decision logic with the strongest relevant cost-quality evidence.
-- Verifier: keep the original scorer, embedding model, weights, and calibrated threshold together.
-- Cache: optional; include only when measured benefits justify correctness and staleness risks.
-- If a paper reports only an integrated system result, do not attribute it to one internal module without ablation evidence.
+| Project | Native module(s) selected | Role in the system | Integration status / constraint |
+|---|---|---|---|
+| **LLM Routing Engine** | `gateway.router.RouterGate`; `gateway.verifier.VerifierGate` / `routing.verifier.VerifierParams` | Predictive pre-generation routing and post-generation weak-answer verification | Primary native decision modules. Preserve matching artifacts, embedding model and thresholds. Integrated through the strategy adapter into the generic engine. |
+| **FrugalGPT** | `src/FrugalGPT/llmcascade.py` (`LLMCascade`); `src/FrugalGPT/llmchain.py` (`LLMChain`); `src/FrugalGPT/scoring.py` (`Score`) | Native sequential cascade, score gates and cost/quality chain policy | Native adapter exists and the official HEADLINES scorer artifact was loaded. FrugalGPT owns its cascade decision boundary; keep it as a separate native execution policy, not nested inside the LRE controller path. |
+| **RouteLLM** | Family-specific routers in `routellm/controller.py` and `routellm/routers/` | Alternative pre-generation router | Deferred challenger. No runtime adapter selected yet; family-specific checkpoints and dependency bootstrap must be treated separately. Do not wrap the whole Controller as if every router family were interchangeable. |
+| **RouterBench** | Dataset, recorded model outcomes and replay/evaluation conventions | Common workload and recorded outcomes for the later training/evaluation phase | Data/evidence source, not a runtime agent or routing module. Corpus artifact and split manifest already exist; no benchmark execution in the current phase. |
+| **LLMRouterBench** | Baselines and comparative evaluation methodology | External evidence for candidate selection and later comparison design | Evidence source only; not a runtime module. |
+| **Haystack Components** | Typed component contract and integration conventions | Adapter-contract design reference | Reuse the pattern only. Haystack Pipeline is not a runtime dependency. |
 
-The source-level candidates and provisional role choices are in [Empirical Module Map](docs/EMPIRICAL-MODULE-MAP.md).
+Detailed source paths, pins, evidence and caveats: [Empirical Module Map](docs/EMPIRICAL-MODULE-MAP.md). Exact integrated boundaries and upstream commits: [Module Freeze](docs/MODULE-FREEZE.md).
 
-## Adapter foundation
+## Runtime composition
 
-Use the existing Haystack Component contract and integration conventions as the generic adapter base. Do not build or benchmark a separate adapter framework. See [Adapter Foundation Decision](docs/ADAPTER-FOUNDATION.md).
+There are two native execution paths. They must remain distinct unless a later design explicitly proves a safe composition boundary.
 
-## Current baseline
+### Path A — primary generic harness path
 
-The repository contains an initial native cascade prototype and adapter experiments. The native weak-first policy is scaffolding only—not an empirical winner and not the intended production policy. Existing CI validates code contracts, not performance of imported modules.
+`LLM Routing Engine RouterGate → selected model invocation → LLM Routing Engine VerifierGate for weak answers → accept or escalate through CascadeEngine`
 
-## Milestone 3 — Select and integrate upstream modules (P0)
+- RouterGate chooses the model tier before generation.
+- The model adapter invokes the selected provider/model and normalizes the response.
+- VerifierGate evaluates a weak-tier answer using its matching embedding and trained artifacts.
+- The generic CascadeEngine owns the request lifecycle, budgets, trace, retries/failure handling and termination.
+- The strategy adapter translates between the engine contract and the native LRE API. It does not replace the router or verifier algorithm.
 
-**Priority: P0 | Purpose: assemble the empirical Frankenstein from original implementations**
+### Path B — native FrugalGPT alternative
 
-- [ ] Complete the module inventory: exact source path, callable/API, model and embedding dependencies, artifacts, license, and pinned source revision.
-- [ ] Build a role-by-role evidence matrix; separate direct module metrics from end-to-end project metrics.
-- [ ] Pin one provisional winner per role and retain runner-ups behind the same adapter contract.
-- [ ] Replace the native weak-first policy/verifier in the production path with selected upstream modules; retain native code only as test scaffolding.
-- [ ] Integrate FrugalGPT cascade/scoring, LLM Routing Engine router/verifier, and optional cache where APIs and artifacts are compatible.
-- [ ] Treat RouteLLM families as alternatives; do not presume a project-level headline establishes the best family.
-- [ ] Write thin adapters only: contract translation, dependency isolation, lifecycle, and provenance. Do not port or rewrite algorithms.
-- [ ] Pin upstream commits, checkpoints, embedding model IDs, thresholds, dependencies, and licenses.
-- [ ] Add fixture-based adapter contract tests. These are compatibility tests, not performance benchmarks.
+`FrugalGPT LLMCascade / LLMChain → native Score gates → native chain continuation or termination`
 
-**Acceptance criteria**
-- Every module maps to an upstream source file and pinned revision.
-- Every selection has an empirical rationale and explicit limitations.
-- Original algorithms/artifacts remain intact; adapters contain no substitute routing logic.
-- One request can traverse router → weak model → verifier → accept/escalate → final model with a trace.
-- No local performance benchmark is run during this milestone.
+- Keep FrugalGPT's native scorer, chain strategy, thresholds and stopping logic.
+- The FrugalGPT adapter translates requests/provider calls/results only.
+- Do not place LLMCascade inside CascadeEngine or stack its accept/escalate logic with LRE's verifier without a deliberately designed, separately justified composition.
 
-## Milestone 4 — Local comparative benchmark (P2; gated)
+### Adapter architecture
 
-**Priority: P2 | Purpose: measure the assembled combination after integration**
+Use one stable contract across integrations (see [Adapter Contract](docs/ADAPTER-CONTRACT.md)):
 
-- [ ] Obtain explicit approval to begin local benchmarking.
-- [ ] Freeze module revisions, model pool, artifacts, thresholds, and adapter configuration.
-- [ ] Use one held-out workload and consistent quality/cost/latency accounting.
-- [ ] Compare the assembled system with upstream and simple baselines under the same protocol.
-- [ ] Attribute results to individual components only where ablations support it.
-- [ ] Publish traces, configuration, source hashes, and limitations.
+1. **Model adapters:** provider/model invocation only; return normalized response, usage, duration and metadata.
+2. **Strategy adapters:** expose native routing, verification or policy decisions; do not invoke providers or own the global run lifecycle.
+3. **Native-cascade adapters:** delegate to a native cascade such as FrugalGPT when that project already owns sequencing and stopping.
+4. **Harness/runtime:** registers modules, injects dependencies and artifacts, chooses an execution path, passes normalized requests, collects traces and closes adapter-owned resources.
+5. **Provider and artifact configuration:** explicit injection. No silent SDK bootstrap, credential discovery, artifact downloads or invented capabilities.
 
-**Acceptance criteria**
-- No local winner is declared from incomparable published results.
-- Every measured result is reproducible and has provenance.
-- Benchmarking begins only after integration is complete and the user authorizes it.
+Each adapter manifest records stable adapter ID, upstream repository/module, exact commit, protocol version and only the capabilities actually exposed. Thin adapters may translate types, isolate dependencies and manage lifecycle; they must not port, rewrite or substitute upstream algorithms.
+
+## Delivery sequence — fixed order
+
+### Phase 1 — assemble the harness (CURRENT)
+
+**Goal:** finish the executable assembly shell and its module boundaries. No training and no benchmark work in this phase.
+
+- [x] Freeze the initial module choices and record upstream pins and boundaries.
+- [x] Establish the common adapter contract and generic CascadeEngine.
+- [x] Implement the native LRE strategy/adapter path in the generic engine.
+- [x] Implement the FrugalGPT native cascade adapter as a separate execution path.
+- [x] Add the first `harness/` assembly entry point and document dependency injection.
+- [ ] Finish wiring the module registry and configuration so execution paths are selected explicitly.
+- [ ] Complete the provider/model adapter boundary and explicit lifecycle ownership.
+- [ ] Make the harness assembly configuration describe both native paths, their required artifacts, embeddings and capabilities.
+- [ ] Finish the end-to-end request/response/trace flow and document the runnable deployment entry point.
+- [ ] Record any remaining unsupported modules as deferred; do not add them just to fill a slot.
+
+**Exit:** the harness can be configured to assemble either supported native execution path, with clear ownership and no hidden initialization. This is an assembly milestone, not a performance or quality claim.
+
+### Phase 2 — training and artifact preparation (AFTER HARNESS)
+
+**Goal:** produce the task/model-pool-specific artifacts required by the selected native modules.
+
+- Regenerate LRE router and verifier artifacts using the agreed training partition and the exact pinned embedding model.
+- Train FrugalGPT Score models on training rows only; preserve the native Score interface.
+- Calibrate native policy thresholds/chain configuration on validation data only.
+- Store artifact provenance: source commits, model IDs, embedding/scorer versions, training row manifest, configuration and hashes.
+- Keep test outcomes isolated from training and calibration.
+- Inject the resulting artifacts into the harness configuration without changing upstream algorithms.
+
+**Exit:** every selected module can be initialized from explicit, reproducible artifacts and the harness configuration points to those artifacts. No comparative benchmark is implied by successful training.
+
+### Phase 3 — comparative benchmark (LAST; requires explicit authorization)
+
+- Only begin after harness assembly and training are complete.
+- Use the immutable held-out test rows and common cost/quality accounting.
+- Compare the assembled LRE path, native FrugalGPT path and agreed baselines on identical inputs.
+- Preserve traces and provenance; attribute component effects only when supported by controlled comparisons.
+- Do not run a benchmark-of-benchmarks or recursively optimize the evaluation process.
+
+**No benchmark, metric tuning or performance testing is part of Phases 1 or 2.** Start this phase only after the user explicitly authorizes it.
+
+## Current project status
+
+- Current phase: **Phase 1 — harness assembly**.
+- Initial harness files exist under `harness/`; see [Harness Assembly](docs/HARNESS.md).
+- LRE and FrugalGPT native adapters and their source pins are recorded in [Module Freeze](docs/MODULE-FREEZE.md).
+- RouterBench corpus and split manifest were provisioned for later use; they are not being used for benchmark execution now.
+- No training is being performed in the current phase.
+- No comparative benchmark is authorized or running.
+- PR #5 remains the integration branch; do not merge unless explicitly requested.
+
+## Explicit non-goals for the current phase
+
+- No new benchmark runs, local performance measurements or metric tuning.
+- No training, scorer fitting or threshold calibration.
+- No adapter-framework benchmark or benchmark-of-benchmarks.
+- No rewrite of upstream algorithms.
+- No automatic expansion into unrelated agent runtimes.
+- No merge without explicit instruction.
+
