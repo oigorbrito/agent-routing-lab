@@ -12,7 +12,7 @@ Adapter contracts follow [Haystack Components](https://docs.haystack.deepset.ai/
 
 The core cascade engine is independent of any provider or routing algorithm. Model adapters perform inference. Strategy adapters provide decision logic. The engine orchestrates both and owns the execution lifecycle.
 
-See [the architecture](docs/ARCHITECTURE.md), [the engine contract and limits](docs/CASCADE-ENGINE.md), [the external benchmark evidence](docs/EXTERNAL-BENCHMARK-EVIDENCE.md), and [the roadmap](ROADMAP.md).
+See [the architecture](docs/ARCHITECTURE.md), [the engine contract and limits](docs/CASCADE-ENGINE.md), [the empirical module map](docs/EMPIRICAL-MODULE-MAP.md), [the frozen module set](docs/MODULE-FREEZE.md), [benchmark preparation and leakage gates](docs/BENCHMARK-PREPARATION.md), [the external benchmark evidence](docs/EXTERNAL-BENCHMARK-EVIDENCE.md), and [the roadmap](ROADMAP.md).
 
 ## Current implementation status
 
