@@ -1,6 +1,6 @@
 # Reliability, Recovery, and Parallelism Evidence Gates
 
-**Status:** design policy; implementation and empirical validation are pending.
+**Status:** partially implemented with deterministic offline primitives; broader implementation and empirical validation remain pending.
 
 This document converts the 2026-12-02 Agent Engineering Intelligence evidence intake into testable engineering gates. The cited study results below were supplied in the project discussion; they are treated as **external evidence claims pending independent source/version verification**, not as measurements made by this repository.
 
@@ -109,6 +109,22 @@ Rules:
 **Pass:** unit tests cover below/equal/above-threshold decisions, missing estimates, dependency constraints, contention penalties and deterministic fallback.
 
 **Fail closed:** no evidence-backed estimate or no safe merge boundary means serial execution.
+
+
+
+### Implemented offline gate — dependency and resource independence
+
+The analytical threshold function is now complemented by a pure work-layer
+safety assessment. A candidate layer must contain at least two uniquely
+identified work units; dependencies must already be declared complete; and
+cross-unit write/read or write/write conflicts block parallel execution.
+Read/read sharing is allowed. The combined layer decision requires both this
+safety assessment and the existing strict speedup threshold. It remains a
+planner only: it does not dispatch work, create agents, acquire locks, or
+claim cancellation/merge guarantees. Synthetic tests cover safe independent
+units, shared reads, resource conflicts, unresolved and intra-layer
+dependencies, malformed metadata, and the combined decision. Real concurrency
+remains deferred pending ownership, cancellation, and merge semantics.
 
 ## Evidence intake — 2026-12-02
 
