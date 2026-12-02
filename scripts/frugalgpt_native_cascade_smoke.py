@@ -108,6 +108,21 @@ def validate_artifact_layout(artifact_dir: Path, strategy: dict, budget: float) 
     return list(model_ids)
 
 
+def validate_active_scorer_heads(active_model_ids: list[str], loaded_scores: dict) -> None:
+    """Validate the binary classifier heads actually instantiated by Transformers."""
+    for service_id in active_model_ids:
+        score = loaded_scores.get(service_id)
+        if score is None or not callable(getattr(score, "get_model", None)):
+            raise SystemExit(f"active scorer {service_id!r} was not loaded by native LLMCascade")
+        scorer_model = score.get_model()
+        num_labels = getattr(getattr(scorer_model, "config", None), "num_labels", None)
+        if num_labels != 2:
+            raise SystemExit(
+                f"active scorer {service_id!r} loaded with num_labels={num_labels!r}; "
+                "native get_score() reads probability index 1"
+            )
+
+
 def main() -> int:
     args = parse_args()
     upstream_src = args.upstream_src.resolve()
@@ -183,14 +198,7 @@ def main() -> int:
     native.prefix = ""
     native.score_noise_injection = False
 
-    for service_id in expected_model_ids:
-        scorer_model = native.MyScores[service_id].get_model()
-        num_labels = getattr(scorer_model.config, "num_labels", None)
-        if num_labels != 2:
-            raise SystemExit(
-                f"active scorer {service_id!r} loaded with num_labels={num_labels!r}; "
-                "native get_score() reads probability index 1"
-            )
+    validate_active_scorer_heads(expected_model_ids, native.MyScores)
 
     model_ids = list(native.LLMChain.model_ids)
     if model_ids != expected_model_ids:
