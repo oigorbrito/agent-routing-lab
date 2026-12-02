@@ -1,17 +1,8 @@
 name: RouterBench personal comparison
 
 on:
-  push:
-    branches:
-      - docs/routerbench-shared-benchmark-gate
-    paths:
-      - ".github/workflows/routerbench-personal.yml"
-      - "experiments/routerbench_personal_compare.py"
-      - "adapters/**"
-      - "docs/COMPARATIVE-EVALUATION.md"
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened]
+  # Deliberately manual: benchmark/training is Phase 3 and must never run as
+  # a side effect of a push or pull-request CI check.
   workflow_dispatch:
 
 permissions:
