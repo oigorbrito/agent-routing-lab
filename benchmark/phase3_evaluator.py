@@ -90,17 +90,27 @@ def _load_test_partition(test_manifest_path: str | Path) -> tuple[list[dict[str,
     if not isinstance(filename, str) or Path(filename).name != filename:
         raise EvaluationInputError("test partition filename must be a local basename")
     partition_path = manifest_path.parent / filename
-    if not partition_path.is_file() or _sha256(partition_path) != file_info["sha256"]:
-        raise EvaluationInputError("test partition is missing or its SHA-256 differs from manifest")
+    if partition_path.is_symlink() or not partition_path.is_file() or _sha256(partition_path) != file_info["sha256"]:
+        raise EvaluationInputError("test partition is missing, unsafe, or its SHA-256 differs from manifest")
     rows = _read_jsonl(partition_path, "test partition")
     identities = manifest["rows"]
     if not isinstance(identities, list) or not identities:
         raise EvaluationInputError("test manifest must contain a non-empty row identity list")
-    expected_ids = []
+    expected_by_id = {}
     for item in identities:
         if not isinstance(item, dict) or set(item) != {"query_id", "source_row", "eval_name"}:
             raise EvaluationInputError("test manifest row identity is malformed")
-        expected_ids.append(item["query_id"])
+        query_id = item["query_id"]
+        source_row = item["source_row"]
+        eval_name = item["eval_name"]
+        if (not isinstance(query_id, str) or len(query_id) != 64
+                or isinstance(source_row, bool) or not isinstance(source_row, int) or source_row < 0
+                or not isinstance(eval_name, str) or not eval_name):
+            raise EvaluationInputError("test manifest row identity values are invalid")
+        if query_id in expected_by_id:
+            raise EvaluationInputError("test manifest contains duplicate query IDs")
+        expected_by_id[query_id] = (source_row, eval_name)
+    expected_ids = set(expected_by_id)
     observed_ids = [row.get("query_id") for row in rows]
     if len(rows) != file_info["rows"] or len(observed_ids) != len(set(observed_ids)):
         raise EvaluationInputError("test partition row count or query IDs are invalid")
@@ -109,6 +119,22 @@ def _load_test_partition(test_manifest_path: str | Path) -> tuple[list[dict[str,
     for row in rows:
         if row.get("split") != "test":
             raise EvaluationInputError("test partition contains a non-test row")
+        source_row = row.get("source_row")
+        eval_name = row.get("eval_name")
+        prompt = row.get("prompt")
+        if (isinstance(source_row, bool) or not isinstance(source_row, int) or source_row < 0
+                or not isinstance(eval_name, str) or not eval_name
+                or not isinstance(prompt, str) or not prompt.strip()):
+            raise EvaluationInputError("test row has invalid immutable source identity or prompt")
+        normalized_prompt = " ".join(prompt.casefold().split())
+        prompt_hash = hashlib.sha256(normalized_prompt.encode("utf-8")).hexdigest()
+        derived_id = hashlib.sha256(
+            f"{EXPECTED_DATASET['sha256']}:{source_row}:{prompt_hash}".encode("utf-8")
+        ).hexdigest()
+        if row["query_id"] != derived_id or expected_by_id[row["query_id"]] != (source_row, eval_name):
+            raise EvaluationInputError("test row identity is not derived from the pinned source and manifest")
+        if row.get("model_pair") != EXPECTED_MODEL_PAIR:
+            raise EvaluationInputError("test row model pair differs from the frozen candidate pair")
         candidates = row.get("candidates")
         if not isinstance(candidates, dict) or set(candidates) != {"weak", "strong"}:
             raise EvaluationInputError("test row has an invalid candidate map")
@@ -116,6 +142,9 @@ def _load_test_partition(test_manifest_path: str | Path) -> tuple[list[dict[str,
             candidate = candidates[tier]
             if not isinstance(candidate, dict) or candidate.get("model_id") != EXPECTED_MODEL_PAIR[tier]:
                 raise EvaluationInputError(f"test row has invalid {tier} candidate metadata")
+            answer = candidate.get("answer")
+            if not isinstance(answer, str) or not answer.strip():
+                raise EvaluationInputError(f"test row has missing/empty {tier} candidate answer")
             quality = candidate.get("quality")
             if isinstance(quality, bool) or not isinstance(quality, (int, float)) or not math.isfinite(quality) or not 0 <= quality <= 1:
                 raise EvaluationInputError(f"test row has invalid {tier} quality outcome")
