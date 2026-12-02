@@ -46,9 +46,9 @@ The native LLMCascade/LLMChain/Score path retains its own sequential chain and s
 
 ## Current implementation status
 
-Implemented in this phase: generic cascade contracts, engine, weak-first policy, deterministic fake model, LRE strategy composition, separate native FrugalGPT adapter, and the `harness/` assembly entry point. Provider callables, embeddings and artifacts are injected; no implicit credentials or artifact downloads occur.
+Implemented in this phase: generic cascade contracts, engine, weak-first policy, deterministic fake model, LRE strategy composition, separate native FrugalGPT adapter, and the `harness/` assembly entry point. Execution path selection is explicit, the runtime owns adapter close semantics, and provider callables, embeddings and artifacts are injected; no implicit credentials or artifact downloads occur.
 
-Known limits: synchronous elapsed-time limits cannot interrupt an in-flight call; hard cancellation and per-call timeout enforcement are deferred. Live provider clients, dataset evaluation, aggregate quality metrics, CLI/API, persistence and operational observability are also deferred.
+Known limits: synchronous elapsed-time limits cannot interrupt an in-flight call; hard cancellation and per-call timeout enforcement are deferred. The LRE path returns the generic engine trace; FrugalGPT currently returns its native normalized result without equivalent decision-level trace detail. A common response/trace envelope and runnable deployment entry point remain the final Phase 1 items. Live provider clients, dataset evaluation, aggregate quality metrics, CLI/API, persistence and operational observability are deferred.
 
 ## Delivery order
 

@@ -64,11 +64,11 @@ Each adapter manifest records stable adapter ID, upstream repository/module, exa
 - [x] Implement the native LRE strategy/adapter path in the generic engine.
 - [x] Implement the FrugalGPT native cascade adapter as a separate execution path.
 - [x] Add the first `harness/` assembly entry point and document dependency injection.
-- [ ] Finish wiring the module registry and configuration so execution paths are selected explicitly.
-- [ ] Complete the provider/model adapter boundary and explicit lifecycle ownership.
-- [ ] Make the harness assembly configuration describe both native paths, their required artifacts, embeddings and capabilities.
+- [x] Finish wiring the module registry and configuration so execution paths are selected explicitly.
+- [x] Complete the provider/model adapter boundary and explicit lifecycle ownership.
+- [x] Make the harness assembly configuration describe both native paths, their required artifacts, embeddings and capabilities.
 - [ ] Finish the end-to-end request/response/trace flow and document the runnable deployment entry point.
-- [ ] Record any remaining unsupported modules as deferred; do not add them just to fill a slot.
+- [x] Record any remaining unsupported modules as deferred; do not add them just to fill a slot.
 
 **Exit:** the harness can be configured to assemble either supported native execution path, with clear ownership and no hidden initialization. This is an assembly milestone, not a performance or quality claim.
 
@@ -98,11 +98,12 @@ Each adapter manifest records stable adapter ID, upstream repository/module, exa
 ## Current project status
 
 - Current phase: **Phase 1 — harness assembly**.
-- Initial harness files exist under `harness/`; see [Harness Assembly](docs/HARNESS.md).
+- Initial harness files exist under `harness/`; the unified `run()` entry point now requires an explicit `execution_path` and owns adapter lifecycle; see [Harness Assembly](docs/HARNESS.md).
 - LRE and FrugalGPT native adapters and their source pins are recorded in [Module Freeze](docs/MODULE-FREEZE.md).
 - RouterBench corpus and split manifest were provisioned for later use; they are not being used for benchmark execution now.
 - No training is being performed in the current phase.
 - No comparative benchmark is authorized or running.
+- Remaining Phase 1 gate: define one cross-path response/trace envelope and a runnable deployment entry point without fabricating FrugalGPT decision events.
 - PR #5 remains the integration branch; do not merge unless explicitly requested.
 
 ## Explicit non-goals for the current phase
