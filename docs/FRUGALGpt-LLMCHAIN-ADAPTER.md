@@ -1,6 +1,6 @@
 # FrugalGPT: LLMChain policy adapter
 
-**Status: native policy adapter and native cascade execution wrapper implemented; full upstream bootstrap remains an explicit integration prerequisite.**
+**Status: native policy adapter and native cascade execution wrapper implemented; original trained-scorer artifact/inference gate passed. Live provider bootstrap remains outside the validated scope.**
 
 ## Upstream evidence
 
@@ -196,7 +196,7 @@ python scripts/provision_frugalgpt_artifact.py --output-dir strategy
 # Then pass strategy/HEADLINES (or the printed artifact path) to the native smoke script.
 ```
 
-A fixture test covers safe extraction and overwrite refusal without downloading the upstream bundle. A successful provisioning run is still not the real-scorer gate: that gate requires running the native smoke script with the downloaded artifact and compatible Transformers/PyTorch/tokenizer runtime.
+A fixture test covers safe extraction and overwrite refusal without downloading the upstream bundle. Provisioning alone is not the real-scorer gate; the subsequent Actions run 46788839266 completed the native smoke with the official artifact and compatible Transformers/PyTorch runtime.
 
 
 ### Manual GitHub Actions gate
