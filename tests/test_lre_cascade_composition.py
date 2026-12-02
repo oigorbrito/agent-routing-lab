@@ -56,6 +56,20 @@ class LLMRoutingEngineStrategyTests(unittest.TestCase):
         self.assertEqual([call.model_id for call in result.calls], ["weak", "strong"])
         self.assertEqual(adapter.operations, ["route", "cascade"])
 
+    def test_strategy_aborts_if_request_model_pair_drifts(self):
+        adapter = FakeGateAdapter(escalated=False)
+        engine = CascadeEngine(
+            {"weak": FakeModel("weak", ["answer"]), "strong": FakeModel("strong", ["answer"])},
+            self.make_strategy(adapter),
+        )
+        result = engine.run(RunRequest(
+            task="question", weak_model_id="different-weak", strong_model_id="strong",
+            max_calls=2, max_depth=2,
+        ))
+        self.assertEqual(result.status, "aborted")
+        self.assertEqual(result.calls, ())
+        self.assertEqual(adapter.operations, [])
+
     def test_native_verifier_acceptance_stops_after_weak_model(self):
         adapter = FakeGateAdapter(escalated=False)
         weak = FakeModel("weak", ["good answer"], estimated_cost=0.001)
