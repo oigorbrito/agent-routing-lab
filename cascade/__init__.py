@@ -4,10 +4,10 @@ from .contracts import (
     Retry, RunRequest, RunResult, Strategy, TraceEvent,
 )
 from .engine import CascadeEngine
-from .strategies import WeakFirstStrategy
+from .strategies import LLMRoutingEngineStrategy, WeakFirstStrategy
 
 __all__ = [
     "Abort", "Accept", "Action", "Call", "CascadeEngine", "DecisionContext",
     "Model", "ModelCall", "ModelResponse", "Retry", "RunRequest", "RunResult",
-    "Strategy", "TraceEvent", "WeakFirstStrategy",
+    "Strategy", "TraceEvent", "LLMRoutingEngineStrategy", "WeakFirstStrategy",
 ]
