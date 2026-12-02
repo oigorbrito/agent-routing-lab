@@ -73,8 +73,8 @@ def validate_corpus(manifest_path: str | Path, rows_path: str | Path) -> dict[st
         _fail("model_pair must contain distinct non-empty weak and strong IDs")
 
     split = manifest.get("split")
-    if not isinstance(split, dict) or split.get("method") != "eval_name_stratified":
-        _fail("split.method must be eval_name_stratified")
+    if not isinstance(split, dict) or split.get("method") != "eval_name_stratified_prompt_grouped":
+        _fail("split.method must be eval_name_stratified_prompt_grouped")
     if split.get("seed") != 42 or split.get("test_fraction") != 0.2 or split.get("validation_fraction_of_train") != 0.1:
         _fail("split policy must match pinned LRE split: seed=42, test=0.2, validation-of-train=0.1")
 
