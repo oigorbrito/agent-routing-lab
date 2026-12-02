@@ -19,6 +19,10 @@ Keep upstream algorithms, weights, thresholds, configuration and decision semant
 
 Detailed source paths, pins, evidence and caveats: [Empirical Module Map](docs/EMPIRICAL-MODULE-MAP.md). Exact integrated boundaries and upstream commits: [Module Freeze](docs/MODULE-FREEZE.md).
 
+## Reliability and execution-control gates
+
+The next independent engineering track is governed by [Reliability, Recovery, and Parallelism Evidence Gates](RELIABILITY-AND-PARALLELISM-GATES.md). It defines controlled model×harness comparisons, recovery tests under dirty/delegated state, reversibility-aware rollback, and analytical serial/parallel selection. These are design gates, not claims that the capabilities are already implemented or empirically validated. Work may proceed with synthetic offline fixtures while Phase 2 artifacts are pending; it must not alter the active Phase 2 run or access held-out RouterBench data.
+
 ## Runtime composition
 
 There are two native execution paths. They must remain distinct unless a later design explicitly proves a safe composition boundary.
@@ -170,3 +174,18 @@ The evaluator may be implemented and tested with synthetic fixtures now. It must
 Required CI must remain offline and must not require paid provider APIs, Jules, model-training quotas, or live model credentials. Any live/cost-bearing checks must be opt-in and must not block ordinary development.
 
 **Gate semantics:** a missing external artifact blocks only tasks that consume that artifact. It does not block code implementation, offline tests, documentation, or unrelated project milestones. Report the exact blocked task rather than marking the entire project NO-GO.
+
+
+## Independent reliability track (DESIGN BASELINED; IMPLEMENTATION PENDING)
+
+- [x] Define a controlled 2×2 model/harness comparison protocol and provenance requirements.
+- [x] Define dirty-workspace, delegated-write and interrupted-operation recovery scenarios.
+- [x] Define reversibility classes and conservative three-way rollback requirements.
+- [x] Define an analytical serial/parallel threshold with serial fallback when estimates are missing.
+- [ ] Independently verify the supplied primary research sources and archive exact versions/methods before treating their numerical findings as verified evidence.
+- [ ] Implement synthetic tests for conditional rollback and dirty-state preservation.
+- [ ] Implement deterministic recovery fault-injection tests.
+- [ ] Implement and test a pure conditional-parallelism policy; do not enable actual concurrent execution until cancellation, ownership and merge semantics are specified.
+- [ ] Design a controlled 2×2 evaluation after model/harness versions and evaluation protocol are frozen.
+
+This track is independent of Phase 2 training. No held-out evaluation, paid compute or live provider inference is authorized by this roadmap update.
