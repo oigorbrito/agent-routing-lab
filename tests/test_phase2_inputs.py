@@ -15,9 +15,18 @@ def fixture():
     ]
     manifest = {
         "schema_version": "routerbench-split-manifest-v1",
-        "dataset": {"sha256": "a" * 64},
-        "upstream_lre_commit": "pinned",
-        "model_pair": {"weak": "weak", "strong": "strong"},
+        "dataset": {
+            "repo": "withmartian/routerbench",
+            "revision": "a4dcf98b60f1faf85c572ee5f20cc0069ca0501a",
+            "file": "routerbench_0shot.pkl",
+            "sha256": "ba4f77f19517610a707c374e99322d7750c30fc4ae7ff5527888595a1e65d36d",
+            "bytes": 99_567_659,
+        },
+        "upstream_lre_commit": "0e1bf796e1d9599d33776d5ae5d9f91931df5c88",
+        "model_pair": {
+            "weak": "mistralai/mistral-7b-chat",
+            "strong": "gpt-4-1106-preview",
+        },
         "split": {
             "method": "fixture",
             "seed": 42,
