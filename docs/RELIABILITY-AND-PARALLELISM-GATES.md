@@ -110,6 +110,19 @@ Rules:
 
 **Fail closed:** no evidence-backed estimate or no safe merge boundary means serial execution.
 
+
+
+### Implemented offline compensation decision primitive
+
+A pure reversibility-aware planner now distinguishes R0 irreversible effects,
+R1 explicitly authorized compensators, R2 versioned three-way merges, and R3
+idempotency-scoped retries. It records unresolved external effects in its
+result and never executes a compensator, performs a retry, writes files, or
+claims that a side effect was undone. Synthetic tests cover authorization,
+missing compensators, missing version lineage, merge conflicts, idempotency
+contracts, and unknown classes. This is a decision primitive, not a production
+transaction journal or rollback executor.
+
 ## Evidence intake — 2026-12-02
 
 The following references and numerical claims were supplied in the project discussion and have not yet been independently verified against their primary sources in this repository:
