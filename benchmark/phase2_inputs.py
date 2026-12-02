@@ -11,6 +11,20 @@ from pathlib import Path
 from typing import Any
 
 
+EXPECTED_DATASET = {
+    "repo": "withmartian/routerbench",
+    "revision": "a4dcf98b60f1faf85c572ee5f20cc0069ca0501a",
+    "file": "routerbench_0shot.pkl",
+    "sha256": "ba4f77f19517610a707c374e99322d7750c30fc4ae7ff5527888595a1e65d36d",
+    "bytes": 99_567_659,
+}
+EXPECTED_MODEL_PAIR = {
+    "weak": "mistralai/mistral-7b-chat",
+    "strong": "gpt-4-1106-preview",
+}
+EXPECTED_LRE_COMMIT = "0e1bf796e1d9599d33776d5ae5d9f91931df5c88"
+
+
 class TrainingInputError(ValueError):
     """Raised when train/validation inputs violate the frozen partition contract."""
 
@@ -60,6 +74,12 @@ def validate_training_inputs(
         raise TrainingInputError("unsupported train/validation manifest schema")
     if manifest.get("partition_scope") != "train_validation_only":
         raise TrainingInputError("manifest is not explicitly scoped to train and validation")
+    if manifest.get("dataset") != EXPECTED_DATASET:
+        raise TrainingInputError("training manifest does not identify the pinned RouterBench dataset")
+    if manifest.get("model_pair") != EXPECTED_MODEL_PAIR:
+        raise TrainingInputError("training manifest model pair differs from the frozen candidate pair")
+    if manifest.get("upstream_lre_commit") != EXPECTED_LRE_COMMIT:
+        raise TrainingInputError("training manifest LRE source pin differs from the frozen revision")
     expected_rows = manifest.get("rows")
     if not isinstance(expected_rows, dict) or set(expected_rows) != {"train", "validation"}:
         raise TrainingInputError("training manifest must contain exactly train and validation row IDs")
