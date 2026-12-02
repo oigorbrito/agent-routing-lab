@@ -59,7 +59,7 @@ class LLMRoutingEngineStrategyTests(unittest.TestCase):
     def test_strategy_aborts_if_request_model_pair_drifts(self):
         adapter = FakeGateAdapter(escalated=False)
         engine = CascadeEngine(
-            {"weak": FakeModel("weak", ["answer"]), "strong": FakeModel("strong", ["answer"])},
+            {"weak": FakeModel("weak", ["answer"], estimated_cost=0.001), "strong": FakeModel("strong", ["answer"], estimated_cost=0.02)},
             self.make_strategy(adapter),
         )
         result = engine.run(RunRequest(
