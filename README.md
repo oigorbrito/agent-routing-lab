@@ -12,20 +12,17 @@ Adapter contracts follow [Haystack Components](https://docs.haystack.deepset.ai/
 
 The core cascade engine is independent of any provider or routing algorithm. Model adapters perform inference. Strategy adapters provide decision logic. The engine orchestrates both and owns the execution lifecycle.
 
-See [the architecture](docs/ARCHITECTURE.md), [the engine contract and limits](docs/CASCADE-ENGINE.md), [the empirical module map](docs/EMPIRICAL-MODULE-MAP.md), [the frozen module set](docs/MODULE-FREEZE.md), [benchmark preparation and leakage gates](docs/BENCHMARK-PREPARATION.md), [the external benchmark evidence](docs/EXTERNAL-BENCHMARK-EVIDENCE.md), and [the roadmap](ROADMAP.md).
+See [the architecture](docs/ARCHITECTURE.md), [the assembly harness](docs/HARNESS.md), [the engine contract and limits](docs/CASCADE-ENGINE.md), [the empirical module map](docs/EMPIRICAL-MODULE-MAP.md), [the frozen module set](docs/MODULE-FREEZE.md), [benchmark preparation](docs/BENCHMARK-PREPARATION.md), [the external benchmark evidence](docs/EXTERNAL-BENCHMARK-EVIDENCE.md), and [the roadmap](ROADMAP.md).
 
 ## Current implementation status
 
-The repository has an initial orchestration prototype and adapter experiments. The native weak-first policy is scaffolding, not the intended production algorithm. Next: complete upstream module inventory, select per-role candidates from published evidence, pin source revisions, and integrate original modules through thin adapters.
+The repository now has a first assembly harness in `harness/`. It wires native LLM Routing Engine gates into the generic CascadeEngine and exposes FrugalGPT as a separate native cascade path. Provider functions, embedding functions and trained artifacts are injected; the harness does not train or benchmark. The current phase is harness assembly only. Training follows after the harness boundary is complete.
 
 See [the empirical module map](docs/EMPIRICAL-MODULE-MAP.md). No local performance benchmark is part of the integration phase.
 
 ## Development
 
-    python scripts/harness.py
-    python -m unittest discover -s tests -v
-
-The first runnable cascade is covered by the deterministic engine tests. Run the full verification commands above; the GitHub Actions workflow also runs the adapter integration gates separately.
+See [the harness assembly contract](docs/HARNESS.md) for runtime wiring and ownership boundaries. Tests and benchmark execution are separate activities; neither is part of the current harness-assembly step.
 
 ## Adapter principles
 
