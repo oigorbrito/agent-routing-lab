@@ -10,6 +10,7 @@ Run from the repository root:
 The default test suite is deterministic and does not require provider credentials or external model APIs. It covers:
 - the repository's adapter contracts and protocol bridge;
 - the native cascade engine, weak-first policy, deterministic fake models, call/depth/cost budgets, retries, traces, and failure handling.
+- the offline Phase 3 evaluator, immutable held-out manifest/partition checks, exact run-record coverage, observed per-call cost aggregation, and the HarnessResponse normalizer's strict cost provenance checks (synthetic fixtures only).
 
 ## GitHub Actions
 
