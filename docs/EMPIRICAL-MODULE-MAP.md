@@ -56,3 +56,19 @@ There is no defensible universal winner across these papers: workloads, model po
 - RouteLLM: https://arxiv.org/abs/2406.18665 and https://github.com/lm-sys/RouteLLM
 - RouterBench: https://arxiv.org/abs/2403.12031 and https://github.com/withmartian/routerbench
 - LLMRouterBench: https://aclanthology.org/2026.findings-acl.1881/ and https://github.com/ynulihao/LLMRouterBench
+
+## RouteLLM adapter decision (source inspection)
+
+**Decision: defer a runtime adapter; retain RouteLLM as an alternative candidate.**
+
+At the pinned public API shape inspected, `Controller` is not a narrow routing primitive: importing it also imports LiteLLM completion clients, while `routellm/routers/routers.py` eagerly imports PyTorch, Transformers, Hugging Face datasets, and all router-family implementations. The controller then constructs a selected router from a registry and exposes `route(prompt, threshold, ModelPair)`. That interface is reusable in principle, but its construction path couples otherwise distinct router families to a broad dependency stack.
+
+The router families are not interchangeable artifact adapters:
+- `mf` loads a model-pair-specific checkpoint and uses fixed model IDs / dimensions.
+- `bert` and `causal_llm` require their own model/tokenizer checkpoints and have different inference costs.
+- `sw_ranking` loads battle and embedding datasets and calls an embedding API during routing.
+- `random` is a baseline, not a useful production module.
+
+A generic adapter around `Controller` would therefore hide substantial family-specific bootstrap and artifact requirements. A family-specific MF adapter could be evaluated later, but it should be added only with a pinned commit, matching checkpoint, and a live test against the native `route` method. Do not wrap the whole Controller or silently substitute a local router implementation.
+
+**Current selection:** keep LLM Routing Engine's RouterGate + VerifierGate as the first reusable routing/gating candidate because this repository already executes both native gates against pinned upstream weights in CI. Keep RouteLLM as a challenger, not as a currently integrated module.
