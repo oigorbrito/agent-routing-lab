@@ -46,9 +46,9 @@ The native LLMCascade/LLMChain/Score path retains its own sequential chain and s
 
 ## Current implementation status
 
-Implemented in this phase: generic cascade contracts, engine, weak-first policy, deterministic fake model, LRE strategy composition, separate native FrugalGPT adapter, and the `harness/` assembly entry point. Execution path selection is explicit, the runtime owns adapter close semantics, and provider callables, embeddings and artifacts are injected; no implicit credentials or artifact downloads occur.
+Implemented in this phase: generic cascade contracts, engine, weak-first policy, deterministic fake model, LRE strategy composition, separate native FrugalGPT adapter, explicit execution-path selection, adapter lifecycle ownership, a unified `HarnessResponse`, native provider-call tracing for FrugalGPT, and the `scripts/run_harness.py` deployment entry point. Provider callables, embeddings and artifacts are injected; no implicit credentials or artifact downloads occur.
 
-Known limits: synchronous elapsed-time limits cannot interrupt an in-flight call; hard cancellation and per-call timeout enforcement are deferred. The LRE path returns the generic engine trace; FrugalGPT currently returns its native normalized result without equivalent decision-level trace detail. A common response/trace envelope and runnable deployment entry point remain the final Phase 1 items. Live provider clients, dataset evaluation, aggregate quality metrics, CLI/API, persistence and operational observability are deferred.
+Known limits: synchronous elapsed-time limits cannot interrupt an in-flight call; hard cancellation and per-call timeout enforcement are deferred. The LRE path traces engine decisions and model calls. FrugalGPT tracing currently records native provider/model calls but not its internal score/stop decisions; the adapter does not fabricate those events. Live provider clients, dataset evaluation, aggregate quality metrics, persistence, concurrency and operational observability are deferred.
 
 ## Delivery order
 

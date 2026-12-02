@@ -101,9 +101,10 @@ decision events or claim equivalent trace depth across the two paths.
 - No FrugalGPT/LRE controller stacking.
 - No claim of production readiness.
 
-The remaining harness gate is a consistent request/response/trace envelope and
-a runnable deployment entry point that preserves the native FrugalGPT trace
-limitation honestly. Training is a separate next phase.
+The remaining harness gate is to expose FrugalGPT's native score/stop decisions
+in the trace without altering upstream semantics. The common response envelope
+and deployment CLI are in place; the current trace scope remains explicit.
+Training is a separate next phase.
 
 ## Deployment entry point
 
