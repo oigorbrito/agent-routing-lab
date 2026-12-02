@@ -318,8 +318,16 @@ def main() -> int:
         "val_auc": verifier_info["best_val_auc"],
     })
 
-    # Train the unchanged FrugalGPT Score implementation on training rows only.
+    # Load only the native policy submodule before importing Score. At the
+    # pinned upstream revision, FrugalGPT/__init__.py eagerly imports
+    # LLMCascade -> llmvanilla -> service.modelservice, which imports optional
+    # provider SDKs and reads provider configuration at module import time.
+    # The training path needs the unchanged Score/optimizer/LLMChain modules,
+    # not those provider integrations. Reuse the adapter's package shim so
+    # native submodules load without executing the unrelated package initializer.
     sys.path.insert(0, str(args.frugalgpt_src))
+    from adapters.frugalgpt.llmchain import _load_native_llmchain
+    _load_native_llmchain()
     from transformers import set_seed
     import torch
     Score = importlib.import_module("FrugalGPT.scoring").Score
