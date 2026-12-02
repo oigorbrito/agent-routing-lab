@@ -130,10 +130,14 @@ external model APIs. It imports the pinned upstream source, invokes the native
 `LLMCascade.get_completion()` loop with the actual loaded `LLMChain` and
 `Score` objects.
 
-Before importing upstream code, the script verifies the checkout's Git HEAD against the pinned FrugalGPT commit and checks that the requested budget exists in the artifact strategy. It deliberately bypasses only `LLMCascade.__init__` because that
-constructor eagerly initializes FrugalGPT's legacy `LLMVanilla` provider and
-SQLite stack. It then invokes the upstream `load()` method unmodified and
-injects the fixture bridge through the adapter. Thus it exercises native
+Before importing upstream code, the script verifies the checkout's Git HEAD against the pinned FrugalGPT commit and checks that the requested budget exists in the artifact strategy. It bypasses `LLMCascade.__init__` because that constructor eagerly initializes
+FrugalGPT's legacy `LLMVanilla` provider and SQLite stack. It also supplies an
+inert `GenerationParameter` data carrier before importing `llmcascade.py`,
+avoiding `service.modelservice` module-level provider SDK/API-key setup and its
+unrelated GPT-2 tokenizer download. The injected provider bridge does not
+consume that carrier. The upstream `load()` method, `Score` implementation,
+`LLMChain`, and `get_completion()` remain unmodified; the fixture bridge is
+injected through the adapter. Thus it exercises native
 strategy/scorer artifact loading and native inference, but not the legacy
 provider stack or API billing. Fixture costs are synthetic and must never be
 reported as real spend or benchmark metrics.
