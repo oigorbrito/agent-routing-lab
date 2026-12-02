@@ -35,7 +35,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install minimal FrugalGPT policy dependencies
-        run: python -m pip install numpy scipy smart-open
+        run: python -m pip install numpy scipy pandas scikit-learn smart-open
       - name: Run adapter against pinned upstream implementation
         env:
           PYTHONPATH: upstream/FrugalGPT/src
