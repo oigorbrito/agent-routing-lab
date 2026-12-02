@@ -164,6 +164,10 @@ def main() -> int:
     args.lre_root = args.lre_root.resolve()
     args.embed_model_path = args.embed_model_path.resolve()
     args.artifacts_dir = args.artifacts_dir.resolve()
+    if not 0.0 < args.quality_retention <= 1.0:
+        raise SystemExit("--quality-retention must be in (0, 1]")
+    if args.budgets < 2 or args.grid_n < 2:
+        raise SystemExit("--budgets and --grid-n must both be at least 2")
 
     input_provenance = validate_training_inputs(
         args.train_rows, args.validation_rows, args.manifest
@@ -351,7 +355,7 @@ def main() -> int:
     if mean_full_cost <= mean_weak_cost:
         raise SystemExit("FrugalGPT validation calibration is degenerate: strong tier adds no mean cost")
     policies = []
-    for budget in np.linspace(mean_weak_cost, mean_full_cost, max(2, args.budgets)):
+    for budget in np.linspace(max(mean_weak_cost, 1e-12), mean_full_cost, max(2, args.budgets)):
         policy = calibrate_native_frugalgpt_policy(
             model_ids=pair, quality_by_model=quality_by_model,
             cost_by_model=cost_by_model, scores_by_model=val_scores,
