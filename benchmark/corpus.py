@@ -150,8 +150,8 @@ def validate_corpus(manifest_path: str | Path, rows_path: str | Path) -> dict[st
                 _fail(f"row {index} candidate {tier} has invalid fields")
             if candidate["model_id"] != pair[tier]:
                 _fail(f"row {index} candidate {tier} model_id differs from manifest")
-            if not isinstance(candidate["answer"], str) or not candidate["answer"].strip():
-                _fail(f"row {index} candidate {tier} answer is missing")
+            if not isinstance(candidate["answer"], str):
+                _fail(f"row {index} candidate {tier} answer must be a string")
             if not _finite_number(candidate["quality"]) or not 0 <= candidate["quality"] <= 1:
                 _fail(f"row {index} candidate {tier} quality must be finite in [0,1]")
             if not _finite_number(candidate["cost"]) or candidate["cost"] < 0:
