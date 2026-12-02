@@ -104,7 +104,7 @@ external model APIs. It imports the pinned upstream source, invokes the native
 `LLMCascade.get_completion()` loop with the actual loaded `LLMChain` and
 `Score` objects.
 
-The script deliberately bypasses only `LLMCascade.__init__` because that
+Before importing upstream code, the script verifies the checkout's Git HEAD against the pinned FrugalGPT commit and checks that the requested budget exists in the artifact strategy. It deliberately bypasses only `LLMCascade.__init__` because that
 constructor eagerly initializes FrugalGPT's legacy `LLMVanilla` provider and
 SQLite stack. It then invokes the upstream `load()` method unmodified and
 injects the fixture bridge through the adapter. Thus it exercises native
