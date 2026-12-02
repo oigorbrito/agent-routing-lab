@@ -29,6 +29,7 @@ class HarnessResponse:
     total_cost: float | None
     elapsed_ms: float
     reason: str
+    model_calls: tuple[Mapping[str, Any], ...]
     trace: tuple[Mapping[str, Any], ...]
     trace_scope: str
 
@@ -160,6 +161,7 @@ class HarnessRuntime:
                 status=result.status, final_answer=result.final_answer,
                 total_cost=result.total_cost, elapsed_ms=result.elapsed_ms,
                 reason=result.reason,
+                model_calls=tuple(asdict(call) for call in result.calls),
                 trace=tuple(asdict(event) for event in result.trace),
                 trace_scope="engine_decisions_and_model_calls",
             )
@@ -178,6 +180,7 @@ class HarnessRuntime:
                 status="failed", final_answer=None, total_cost=None,
                 elapsed_ms=(time.monotonic() - started) * 1000,
                 reason=f"{type(exc).__name__}: {exc}",
+                model_calls=tuple(adapter_trace),
                 trace=tuple(adapter_trace), trace_scope="native_model_calls_only",
             )
         output = result.output if isinstance(result.output, Mapping) else {}
@@ -189,6 +192,7 @@ class HarnessRuntime:
             status="completed", final_answer=output.get("answer"),
             total_cost=cost, elapsed_ms=(time.monotonic() - started) * 1000,
             reason="native FrugalGPT cascade completed",
+            model_calls=tuple(adapter_trace),
             trace=tuple(adapter_trace), trace_scope="native_model_calls_only",
         )
 

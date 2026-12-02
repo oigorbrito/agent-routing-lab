@@ -36,9 +36,10 @@ def main(argv=None) -> int:
 
     runtime = None
     try:
-        runtime, request = load_factory(args.factory)()
-        if not isinstance(runtime, HarnessRuntime):
+        candidate, request = load_factory(args.factory)()
+        if not isinstance(candidate, HarnessRuntime):
             raise TypeError("factory must return a HarnessRuntime as its first value")
+        runtime = candidate
         response = runtime.run(request)
         print(json.dumps(asdict(response), ensure_ascii=False, default=str))
         return 0 if response.status == "completed" else 1

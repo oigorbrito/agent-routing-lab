@@ -74,8 +74,7 @@ with HarnessRuntime(
     ))
 ```
 
-The LRE path returns the generic `RunResult`, including ordered model calls,
-decisions, terminal status and trace.
+The LRE path includes full normalized model-call details (tokens, cost provenance and duration) plus engine decisions in the trace.
 
 ## FrugalGPT assembly
 
