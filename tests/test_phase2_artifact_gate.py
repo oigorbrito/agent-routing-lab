@@ -26,6 +26,8 @@ class Phase2ArtifactGateTests(unittest.TestCase):
             "kind": "mf-router", "weak_model": EXPECTED_MODEL_PAIR["weak"],
             "strong_model": EXPECTED_MODEL_PAIR["strong"], "embed_model_id": EXPECTED_EMBED_MODEL_ID,
             "embed_model_revision": EXPECTED_EMBED_REVISION, "train_validation_manifest_sha256": "a" * 64,
+            "train_partition_sha256": "d" * 64, "validation_partition_sha256": "e" * 64,
+            "seed": 42, "quality_retention_target": 0.95,
             "split": {"train": 10, "val": 2}, "alpha_default": 0.5,
         })
         self._write("lre-router/weights.npz", b"router weights")
@@ -33,6 +35,8 @@ class Phase2ArtifactGateTests(unittest.TestCase):
             "kind": "cascade-verifier", "weak_model": EXPECTED_MODEL_PAIR["weak"],
             "strong_model": EXPECTED_MODEL_PAIR["strong"], "embed_model_id": EXPECTED_EMBED_MODEL_ID,
             "embed_model_revision": EXPECTED_EMBED_REVISION, "train_validation_manifest_sha256": "a" * 64,
+            "train_partition_sha256": "d" * 64, "validation_partition_sha256": "e" * 64,
+            "seed": 42, "quality_retention_target": 0.95,
             "split": {"train": 10, "val": 2}, "tau_default": 0.4, "alpha_cascade_default": 0.6,
         })
         self._write("lre-verifier/weights.npz", b"verifier weights")
@@ -54,13 +58,18 @@ class Phase2ArtifactGateTests(unittest.TestCase):
             "upstream": {"frugalgpt_commit": FRUGAL, "llm_routing_engine_commit": EXPECTED_LRE_COMMIT},
             "embedding": {"model_id": EXPECTED_EMBED_MODEL_ID, "revision": EXPECTED_EMBED_REVISION,
                           "snapshot_tree_sha256": "b" * 64, "manifest_sha256": "c" * 64},
-            "input": {"rows": {"train": 10, "validation": 2}, "manifest_sha256": "a" * 64,
+            "input": {"dataset_sha256": EXPECTED_DATASET["sha256"],
+                      "model_pair": EXPECTED_MODEL_PAIR,
+                      "rows": {"train": 10, "validation": 2}, "manifest_sha256": "a" * 64,
                       "partition_sha256": {"train": "d" * 64, "validation": "e" * 64}},
             "rows": {"train": 10, "validation": 2},
             "training_config": {"seed": 42, "lre_router": {}, "lre_verifier": {},
                                 "frugalgpt_score": {}, "frugalgpt_budget_candidates": 2,
                                 "lre_calibration_grid": 2},
-            "calibration": {"frugalgpt": {}, "lre_router_alpha": 0.5,
+            "calibration": {"frugalgpt": {"model_ids": list(EXPECTED_MODEL_PAIR.values()),
+                                          "budget": 0.02, "thresholds": [0.5],
+                                          "quantiles": [0.5], "objective_quality": 0.9,
+                                          "expected_cost": 0.01}, "lre_router_alpha": 0.5,
                             "lre_cascade_alpha": 0.6, "lre_verifier_tau": 0.4,
                             "quality_retention": 0.95},
             "held_out_test_access": False,
