@@ -157,3 +157,22 @@ Before promoting any numerical claim to verified project evidence, archive the p
 5. Keep all required CI tests deterministic, offline and independent of Phase 2 training artifacts.
 
 These gates do not authorize held-out RouterBench evaluation, provider inference, paid compute, or changes to the currently running Phase 2 workflow.
+
+
+### Implemented transaction interruption classifier
+
+A pure observation classifier now distinguishes an unjournaled write after an
+intent record, out-of-order or contradictory journal events, a resource version
+change after the recorded post-write version, mismatched writer identity, and
+delegated writes without verified ownership/registration. These conditions
+block resume and require reconciliation; they are never treated as successful
+commit or automatic rollback. A complete journal is classified as committed
+only when the expected ordered events and observed write agree. The caller must attest
+`observation_complete=True`; without that attestation the result is `refuse`, so an
+empty or partial observation is never reported as safe to resume.
+
+**Trust boundary:** `observation_complete=True` is a contract between trusted components, not proof of completeness. The classifier cannot discover writes on its own. The observed write, the delegated-write enumeration and the current version must come from a trusted discovery and reconciliation mechanism, which is not implemented in this repository yet. The classifier
+does not access the filesystem, create or append a journal, resume work, or
+invoke compensation. Deterministic tests cover the write/journal crash window,
+human changes, delegated ownership, invalid event order, and unresolved
+external effects.
