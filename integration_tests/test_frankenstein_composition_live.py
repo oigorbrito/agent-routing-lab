@@ -79,6 +79,21 @@ class FrankensteinCompositionLiveTests(unittest.TestCase):
             max_cost=0.05,
         ))
 
+    def test_strategy_uses_joint_cascade_alpha_for_both_native_decisions(self):
+        import json
+
+        config = json.loads((VERIFIER_ARTIFACTS / "config.json").read_text())
+        strategy = LLMRoutingEngineStrategy(
+            self.adapter,
+            query_embedding=self.query.tolist(),
+            answer_embedder=lambda _answer: tuple(self.answer.tolist()),
+            router_artifact_dir=str(ROUTER_ARTIFACTS),
+            verifier_artifact_dir=str(VERIFIER_ARTIFACTS),
+            weak_model=self.native_router.weak_model,
+            strong_model=self.native_router.strong_model,
+        )
+        self.assertEqual(strategy._options["alpha"], config["alpha_cascade_default"])
+
     def test_native_router_and_verifier_compose_with_engine_without_escalation(self):
         result = self.run_engine(tau=0.0)
         self.assertEqual(result.status, "completed")
