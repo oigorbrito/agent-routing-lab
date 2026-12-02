@@ -49,6 +49,8 @@ def split_indices(groups: np.ndarray, prompts: list[str]):
         key = hashlib.sha256(_normalized_prompt(prompt).encode("utf-8")).hexdigest()
         prompt_groups.setdefault(key, []).append(index)
 
+    original_counts = {name: int(np.sum(initial == name))
+                       for name in ("train", "validation", "test")}
     priority = {"train": 0, "validation": 1, "test": 2}
     reassigned_groups = []
     reassigned_rows = 0
@@ -72,8 +74,7 @@ def split_indices(groups: np.ndarray, prompts: list[str]):
     result = {name: np.flatnonzero(initial == name)
               for name in ("train", "validation", "test")}
     diagnostics = {
-        "initial_counts": {name: int(np.sum(initial == name))
-                           for name in ("train", "validation", "test")},
+        "initial_counts": original_counts,
         "prompt_groups_reassigned": len(reassigned_groups),
         "rows_reassigned": reassigned_rows,
         "reassigned_groups": reassigned_groups,
