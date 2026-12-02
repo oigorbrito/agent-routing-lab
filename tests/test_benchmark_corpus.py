@@ -84,6 +84,12 @@ class BenchmarkCorpusTests(unittest.TestCase):
         with self.assertRaisesRegex(CorpusValidationError, "decision_features"):
             validate_corpus(*self.write())
 
+    def test_accepts_recorded_empty_candidate_answer(self):
+        self.rows[1]["candidates"]["weak"]["answer"] = ""
+        manifest_path, rows_path = self.write()
+        result = validate_corpus(manifest_path, rows_path)
+        self.assertEqual(result["rows"], 3)
+
     def test_rejects_duplicate_query_ids(self):
         self.rows[2]["query_id"] = self.rows[0]["query_id"]
         with self.assertRaisesRegex(CorpusValidationError, "duplicate query_id"):
