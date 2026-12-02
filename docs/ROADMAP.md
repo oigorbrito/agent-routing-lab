@@ -83,7 +83,7 @@ Each adapter manifest records stable adapter ID, upstream repository/module, exa
 - [x] Add a Phase 2 trainer entry point that accepts no test path, validates its inputs before importing training stacks, and calls pinned native LRE lower-level trainers rather than test-evaluating CLI wrappers.
 - [x] Preserve FrugalGPT's native `Score.train`, optimizer and `LLMChain` configuration interfaces; scorer inference in Phase 2 is limited to validation rows.
 - [x] Disable the legacy combined runner so it cannot accidentally cross from training/calibration into held-out evaluation.
-- [ ] Review the automatic CI gate for the partition writer, fail-closed input validator and train-only entry point.
+- [x] Review the automatic CI gate for the partition writer, fail-closed input validator and train-only entry point (PR #8 CI run `46812530025`, all three jobs passed).
 - [ ] Resolve any corpus rows with missing candidate responses before training; the train-only entry point rejects placeholder/empty answers rather than fitting on them.
 - [ ] Regenerate LRE router and verifier artifacts using the frozen training partition and exact pinned embedding snapshot.
 - [ ] Train FrugalGPT Score models on training rows only; preserve the native Score interface.
