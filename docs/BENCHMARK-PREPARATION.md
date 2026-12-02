@@ -82,4 +82,8 @@ Charge weak + strong cost whenever a policy escalates after the weak call. Do no
 - [ ] Both frozen policies produce features for the same held-out test IDs.
 - [ ] Validator passes on the real normalized corpus and all artifact hashes are recorded.
 
-**Decision:** benchmark is still **NO-GO** until the unchecked gates pass. The repository contains the validator, pinned provisioning pipeline, and split protocol. The normalized corpus and row-ID manifest are retained as the Actions artifact (not committed to Git); RouterBench-trained FrugalGPT scorers, regenerated LRE artifacts, shared test features, and comparative results do not yet exist.
+**Decision:** benchmark is still **NO-GO** until the unchecked gates pass. The repository contains the validator, pinned provisioning pipeline, and split protocol. The provisioner now emits physically separate `routerbench-train.jsonl`, `routerbench-validation.jsonl`, and `routerbench-test.jsonl` files, each with a SHA-256 recorded in the corresponding manifests. Phase 2 receives only the train and validation paths plus `routerbench-train-validation-manifest.json`; that manifest contains no test row IDs, test file path or test outcomes. The test-only manifest is reserved for the future evaluator.
+
+The train-only validator checks the two file hashes, row IDs, split labels, disjointness and counts. `experiments/routerbench_train_only.py` calls the pinned lower-level LRE trainers and native FrugalGPT scorer/optimizer interfaces; it refuses missing candidate answers and does not accept a test path. The former combined runner is disabled.
+
+The full split manifest and partition files are retained as provisioning artifacts (not committed to Git). RouterBench-trained FrugalGPT scorers, regenerated LRE artifacts and comparative results do not yet exist. No training, calibration or test evaluation has been run.
