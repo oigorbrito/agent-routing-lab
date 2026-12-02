@@ -63,16 +63,18 @@ The following are frozen for the initial harness integration and must remain tru
 
 Phase 1 is complete for the initial supported scope, subject to the roadmap and execution-guard documentation PRs being reviewed and consolidated.
 
-### Phase 2 — training and artifact preparation (not started)
+### Phase 2 — training and artifact preparation (preparation gate complete; external artifact audit in progress)
 
-- [ ] Freeze the task, weak/strong model pair, source dataset identity/hash, immutable row IDs, and deterministic train/validation/test split manifest.
-- [ ] Verify row alignment, split disjointness, and leakage boundaries before fitting any artifact.
-- [ ] Train FrugalGPT per-model scorers using training rows only; validation rows may be used for validation/calibration, never test labels.
-- [ ] Regenerate LRE router/verifier artifacts using the same agreed training partition and the exact pinned embedding model.
-- [ ] Calibrate native FrugalGPT chain settings and LRE thresholds using validation only.
-- [ ] Record source commits, dataset hash, row-manifest hash, model/embedding/scorer versions, configuration, and artifact hashes.
-- [ ] Inject reproducible artifacts into harness configuration without changing upstream algorithms.
-- [ ] Keep the held-out test outcomes inaccessible to training and calibration procedures.
+- [x] Freeze the task/model pair, source dataset identity/hash, immutable row IDs, deterministic train/validation/test split, and pinned embedding snapshot.
+- [x] Verify row alignment, split disjointness, and leakage boundaries; provision separate train, validation and test partitions with separate manifests.
+- [x] Add a fail-closed Phase 2 entry point that accepts train/validation inputs only, validates before importing training stacks, and cannot receive a test path; disable the legacy combined runner.
+- [x] Audit and pin the three incomplete weak-model train rows by immutable ID; exclude only those rows and retain the audit record.
+- [ ] Prove exact RouterBench split and embedding-revision provenance for the existing LRE router/verifier weights before reuse; otherwise classify them as integration-only and produce missing RouterBench-specific artifacts through the user-selected external Jules schedule.
+- [x] Classify the official FrugalGPT HEADLINES v0.0.1 bundle as task-specific and not reusable for RouterBench; train RouterBench-specific native Score artifacts externally if no compatible trained bundle exists.
+- [ ] Calibrate native policy thresholds/chain configuration on validation only as part of the externally scheduled artifact job.
+- [ ] Record source commits, dataset/split manifest hashes, model/embedding/scorer versions, configuration, seed, and per-artifact hashes in provenance metadata.
+- [ ] Inject only provenance-validated artifacts into harness configuration without changing upstream algorithms.
+- [x] Keep held-out test outcomes inaccessible to training and calibration procedures.
 
 **Phase 2 exit:** all selected native modules initialize from explicit, reproducible artifacts; the harness configuration points to those artifacts; provenance and train/validation isolation are recorded. This does not authorize or imply comparative evaluation.
 
@@ -85,10 +87,12 @@ Phase 1 is complete for the initial supported scope, subject to the roadmap and 
 
 **Phase 3 remains NO-GO** until every Phase 3 gate is satisfied and the user explicitly authorizes the benchmark.
 
-## Execution boundary discovered
+## Execution boundary and artifact reuse decision
 
-`experiments/routerbench_personal_compare.py` currently performs LRE router/verifier training, FrugalGPT scorer training, validation calibration, and held-out test evaluation in one invocation. It is therefore **not a Phase 2 training command** and must not be run as part of artifact preparation. Before Phase 2 execution, split this workflow into independently invocable train/artifact-preparation and evaluation commands, with the training command unable to read or report test outcomes. No training or benchmark has been run as part of this documentation gate.
+`experiments/routerbench_personal_compare.py` remains disabled: it combines training/calibration with held-out evaluation and must not be used. `experiments/routerbench_train_only.py` is the dedicated Phase 2 entry point; it accepts train/validation inputs only, validates before importing training stacks, and requires the pinned local embedding snapshot. It has not been executed.
 
-Source inspection also rules out calling the pinned LRE CLI training wrappers from Phase 2: both `scripts/train_router.py` and `scripts/train_verifier.py` perform held-out test evaluation and persist test-derived metrics. The future train-only entry point must call the pinned lower-level `train_mf` and `train_verifier_head` functions with train/validation inputs only. FrugalGPT must retain its native `Score.train`, with its internal validation split drawn only from training rows; scorer inference for calibration is limited to validation rows. Test partition data must not be an input to the training process.
+Existing LRE router/verifier weights prove native integration compatibility, but their exact training row/split and MiniLM revision provenance have not been established for this frozen RouterBench protocol. Reuse is therefore **UNKNOWN / NOT YET PROVEN** for RouterBench. The official FrugalGPT HEADLINES v0.0.1 scorer bundle passed native artifact loading/inference but is task/model-pool-specific and **NOT COMPATIBLE** as a RouterBench scorer. See [External Artifact Reuse](EXTERNAL-ARTIFACT-REUSE.md).
 
-**Decision:** the initial harness integration is frozen. Proceed only to Phase 2 preparation after the Phase 1 documentation gate is accepted; do not execute the combined experiment runner.
+The user selected the external Jules (Google) schedule as the execution path for any missing RouterBench-specific artifacts. Repository CI does not trigger training. Any external run must receive only train/validation partitions and the train/validation manifest, preserve native `train_mf`, `train_verifier_head` and `Score.train` interfaces, calibrate on validation only, and emit provenance plus hashes. No training, calibration, held-out inference, or benchmark has been run by this documentation gate.
+
+**Decision:** Phase 1 assembly and Phase 2 preparation tooling are complete for the documented scope. Phase 2 artifact audit/reuse and any missing externally scheduled artifact production remain outstanding. Phase 3 remains NO-GO pending frozen artifacts and explicit authorization.
