@@ -1,0 +1,122 @@
+"""Execution adapter for FrugalGPT's native LLMCascade.get_completion.
+
+The upstream cascade owns model ordering, score thresholds, stopping, and cost
+accumulation. This adapter only injects provider calls and normalizes the result.
+It intentionally accepts an already initialized native LLMCascade instance:
+loading FrugalGPT's scorer artifacts and its legacy provider stack is an
+explicit deployment/bootstrap concern, not something silently emulated here.
+"""
+from __future__ import annotations
+
+import math
+import time
+from collections.abc import Callable, Mapping
+from typing import Any
+
+from adapter_lab.contract import AdapterManifest, EvaluationRequest, EvaluationResult
+
+from .llmchain import FRUGALGPT_COMMIT
+
+
+Provider = Callable[[str, Any], tuple[str, float]]
+
+
+class _ProviderBridge:
+    """Implements the small MyLLMEngine surface used by LLMCascade."""
+
+    def __init__(self, providers: Mapping[str, Provider]) -> None:
+        if not providers:
+            raise ValueError("at least one FrugalGPT provider must be supplied")
+        self._providers = dict(providers)
+        self._cost = 0.0
+
+    def get_completion(self, query: str, service_name: str, genparams: Any) -> str:
+        try:
+            provider = self._providers[service_name]
+        except KeyError as exc:
+            raise ValueError(f"no provider registered for FrugalGPT service {service_name!r}") from exc
+        result = provider(query, genparams)
+        if not isinstance(result, tuple) or len(result) != 2:
+            raise TypeError(
+                f"provider {service_name!r} must return (text, actual_cost)"
+            )
+        text, cost = result
+        if not isinstance(text, str):
+            raise TypeError(f"provider {service_name!r} response text must be a string")
+        if not isinstance(cost, (int, float)) or not math.isfinite(float(cost)) or cost < 0:
+            raise ValueError(f"provider {service_name!r} must report a non-negative actual cost")
+        self._cost = float(cost)
+        return text
+
+    def get_cost(self) -> float:
+        return self._cost
+
+
+class FrugalGPTLLMCascadeAdapter:
+    """Run the original FrugalGPT LLMCascade decision and generation loop.
+
+    Pass an initialized upstream LLMCascade instance whose LLMChain and
+    MyScores have been loaded from genuine FrugalGPT strategy/scorer artifacts.
+    Provider callables are keyed by the exact service names in that strategy
+    and return (generated_text, actual_cost) for every call.
+    """
+
+    def __init__(
+        self,
+        native_cascade: Any,
+        providers: Mapping[str, Provider],
+        genparams: Any,
+    ) -> None:
+        required = ("get_completion", "LLMChain", "MyScores")
+        missing = [name for name in required if not hasattr(native_cascade, name)]
+        if missing:
+            raise TypeError(f"native FrugalGPT LLMCascade is missing: {', '.join(missing)}")
+        if genparams is None:
+            raise ValueError("genparams must be a native FrugalGPT GenerationParameter")
+        self._native = native_cascade
+        # LLMCascade.train() initializes this field (default: empty prefix),
+        # but LLMCascade.load() does not. Supply the native train() default so
+        # an artifact-loaded cascade can execute without running training.
+        if not hasattr(self._native, "prefix"):
+            self._native.prefix = ""
+        self._bridge = _ProviderBridge(providers)
+        self._native.MyLLMEngine = self._bridge
+        self._genparams = genparams
+        self._manifest = AdapterManifest(
+            adapter_id="frugalgpt.llmcascade.get_completion",
+            project="stanford-futuredata/FrugalGPT",
+            module="src/FrugalGPT/llmcascade.py:LLMCascade.get_completion",
+            version=FRUGALGPT_COMMIT,
+            capabilities=("native-cascade-execution", "native-score-gates", "provider-injection"),
+        )
+
+    @property
+    def manifest(self) -> AdapterManifest:
+        return self._manifest
+
+    def evaluate(self, request: EvaluationRequest) -> EvaluationResult:
+        query = request.input.get("query")
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("input.query must be a non-empty string")
+        started = time.monotonic()
+        # This is the upstream method itself: it advances LLMChain, invokes
+        # MyScores, and stops on FrugalGPT's native score threshold.
+        answer = self._native.get_completion(query=query, genparams=self._genparams)
+        duration_ms = (time.monotonic() - started) * 1000
+        cost = self._native.get_cost() if hasattr(self._native, "get_cost") else None
+        return EvaluationResult(
+            output={"answer": answer, "cost": cost},
+            adapter_id=self.manifest.adapter_id,
+            duration_ms=duration_ms,
+            usage={"cost": cost} if cost is not None else {},
+            metadata={
+                "upstream_commit": FRUGALGPT_COMMIT,
+                "upstream_operation": "LLMCascade.get_completion",
+                "decision_owner": "FrugalGPT native LLMChain and Score objects",
+                "provider_injection": "provider callables supplied by harness",
+                "artifact_requirement": "native cascade strategy and trained scorer objects",
+            },
+        )
+
+    def close(self) -> None:
+        return None
