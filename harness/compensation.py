@@ -2,11 +2,14 @@
 
 The planner classifies what may be attempted; it never performs external or
 filesystem side effects and never claims that an operation was undone.
+Safety-relevant facts must be supplied as evidence objects, not as bare claims.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Literal
+
+from harness.recovery import MergePlan
 
 ReversibilityClass = Literal["R0", "R1", "R2", "R3"]
 CompensationAction = Literal[
@@ -21,16 +24,21 @@ CompensationAction = Literal[
 
 @dataclass(frozen=True)
 class CompensationRequest:
-    """Evidence required to decide whether a compensating action is safe."""
+    """Evidence required to decide whether a compensating action is safe.
+
+    compensator_id must name a compensating action distinct from operation_id.
+    merge_plan must be the MergePlan produced by harness.recovery for this
+    resource; a boolean claim of merge safety is not accepted.
+    """
 
     operation_id: str
     reversibility_class: str
     explicit_authorization: bool = False
-    compensator_available: bool = False
+    compensator_id: str | None = None
     base_version: str | None = None
     observed_post_write_version: str | None = None
     current_version: str | None = None
-    three_way_merge_safe: bool = False
+    merge_plan: MergePlan | None = None
     idempotency_key: str | None = None
     idempotency_contract_verified: bool = False
     external_effect_reference: str | None = None
@@ -50,24 +58,21 @@ class CompensationDecision:
 def decide_compensation(request: CompensationRequest) -> CompensationDecision:
     """Return a fail-closed compensation plan without executing it.
 
-    R0 is never automatically reversible. R1 requires an available distinct
-    compensator and explicit authorization. R2 requires version lineage, a
-    conflict-free three-way merge and explicit authorization. R3 permits only
-    a retry protected by a verified idempotency contract and key; it is not
-    treated as undo.
+    R0 is never automatically reversible. R1 requires a verified compensator
+    distinct from the original operation and explicit authorization. R2
+    requires version lineage, a MergePlan that is safe to apply and explicit
+    authorization. R3 permits only a retry protected by a verified idempotency
+    contract and key; it is not treated as undo.
     """
     if not isinstance(request, CompensationRequest):
         raise TypeError("request must be a CompensationRequest")
     if not isinstance(request.operation_id, str) or not request.operation_id.strip():
         raise ValueError("operation_id must be a non-empty string")
-    for field_name in (
-        "explicit_authorization",
-        "compensator_available",
-        "three_way_merge_safe",
-        "idempotency_contract_verified",
-    ):
+    for field_name in ("explicit_authorization", "idempotency_contract_verified"):
         if type(getattr(request, field_name)) is not bool:
             raise ValueError(f"{field_name} must be a boolean")
+    if request.merge_plan is not None and not isinstance(request.merge_plan, MergePlan):
+        raise TypeError("merge_plan must be a harness.recovery.MergePlan or None")
 
     reversibility = request.reversibility_class
     unresolved = bool(request.external_effect_reference)
@@ -88,8 +93,11 @@ def decide_compensation(request: CompensationRequest) -> CompensationDecision:
         )
 
     if reversibility == "R1":
-        if not request.compensator_available:
+        compensator = request.compensator_id
+        if not isinstance(compensator, str) or not compensator.strip():
             return result("blocked", False, "no_verified_compensator")
+        if compensator == request.operation_id:
+            return result("blocked", False, "compensator_not_distinct_from_operation")
         if not request.explicit_authorization:
             return result("blocked", False, "explicit_authorization_required")
         return result("invoke_compensator", True, "authorized_distinct_compensator")
@@ -102,7 +110,9 @@ def decide_compensation(request: CompensationRequest) -> CompensationDecision:
         )
         if any(not isinstance(value, str) or not value.strip() for value in versions):
             return result("refuse", False, "missing_version_lineage")
-        if not request.three_way_merge_safe:
+        if request.merge_plan is None:
+            return result("refuse", False, "merge_evidence_required")
+        if not request.merge_plan.safe_to_apply:
             return result("refuse", False, "three_way_merge_conflict_or_unverified")
         if not request.explicit_authorization:
             return result("blocked", False, "explicit_authorization_required")

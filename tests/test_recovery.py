@@ -75,6 +75,16 @@ class ThreeWayRecoveryTests(unittest.TestCase):
 
 
 class ReversibilityAwareCompensationTests(unittest.TestCase):
+    @staticmethod
+    def _safe_plan():
+        from harness.recovery import three_way_merge_text
+        return three_way_merge_text(base_text="a\nb\n", agent_text="A\nb\n", current_text="a\nB\n")
+
+    @staticmethod
+    def _conflict_plan():
+        from harness.recovery import three_way_merge_text
+        return three_way_merge_text(base_text="a\n", agent_text="x\n", current_text="y\n")
+
     def test_r0_is_never_automatically_compensated(self):
         from harness.compensation import CompensationRequest, decide_compensation
         decision = decide_compensation(CompensationRequest(
@@ -88,14 +98,14 @@ class ReversibilityAwareCompensationTests(unittest.TestCase):
     def test_r1_requires_compensator_and_explicit_authorization(self):
         from harness.compensation import CompensationRequest, decide_compensation
         no_auth = decide_compensation(CompensationRequest(
-            operation_id="r1", reversibility_class="R1", compensator_available=True,
+            operation_id="r1", reversibility_class="R1", compensator_id="comp-1",
         ))
         no_compensator = decide_compensation(CompensationRequest(
             operation_id="r1", reversibility_class="R1", explicit_authorization=True,
         ))
         allowed = decide_compensation(CompensationRequest(
             operation_id="r1", reversibility_class="R1",
-            explicit_authorization=True, compensator_available=True,
+            explicit_authorization=True, compensator_id="comp-1",
         ))
         self.assertEqual(no_auth.reason, "explicit_authorization_required")
         self.assertEqual(no_compensator.reason, "no_verified_compensator")
@@ -107,14 +117,14 @@ class ReversibilityAwareCompensationTests(unittest.TestCase):
         common = dict(
             operation_id="r2", reversibility_class="R2",
             base_version="v1", observed_post_write_version="v2",
-            current_version="v3", three_way_merge_safe=True,
+            current_version="v3", merge_plan=self._safe_plan(),
         )
         self.assertEqual(
             decide_compensation(CompensationRequest(**common)).reason,
             "explicit_authorization_required",
         )
         conflict = decide_compensation(CompensationRequest(
-            **{**common, "explicit_authorization": True, "three_way_merge_safe": False}
+            **{**common, "explicit_authorization": True, "merge_plan": self._conflict_plan()}
         ))
         self.assertFalse(conflict.allowed)
         self.assertEqual(conflict.reason, "three_way_merge_conflict_or_unverified")
@@ -128,7 +138,7 @@ class ReversibilityAwareCompensationTests(unittest.TestCase):
         from harness.compensation import CompensationRequest, decide_compensation
         decision = decide_compensation(CompensationRequest(
             operation_id="r2", reversibility_class="R2",
-            explicit_authorization=True, three_way_merge_safe=True,
+            explicit_authorization=True, merge_plan=self._safe_plan(),
         ))
         self.assertEqual(decision.reason, "missing_version_lineage")
         self.assertFalse(decision.allowed)
@@ -150,6 +160,30 @@ class ReversibilityAwareCompensationTests(unittest.TestCase):
         ))
         self.assertTrue(safe.allowed)
         self.assertEqual(safe.action, "retry_idempotent")
+
+    def test_r1_compensator_must_be_distinct_from_original_operation(self):
+        from harness.compensation import CompensationRequest, decide_compensation
+        decision = decide_compensation(CompensationRequest(
+            operation_id="r1", reversibility_class="R1",
+            explicit_authorization=True, compensator_id="r1",
+        ))
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.reason, "compensator_not_distinct_from_operation")
+
+    def test_r2_requires_merge_evidence_not_a_boolean_claim(self):
+        from harness.compensation import CompensationRequest, decide_compensation
+        missing = decide_compensation(CompensationRequest(
+            operation_id="r2", reversibility_class="R2", explicit_authorization=True,
+            base_version="v1", observed_post_write_version="v2", current_version="v3",
+        ))
+        self.assertFalse(missing.allowed)
+        self.assertEqual(missing.reason, "merge_evidence_required")
+        with self.assertRaises(TypeError):
+            decide_compensation(CompensationRequest(
+                operation_id="r2", reversibility_class="R2", explicit_authorization=True,
+                base_version="v1", observed_post_write_version="v2", current_version="v3",
+                merge_plan=True,
+            ))
 
     def test_unknown_class_and_invalid_inputs_fail_closed(self):
         from harness.compensation import CompensationRequest, decide_compensation
