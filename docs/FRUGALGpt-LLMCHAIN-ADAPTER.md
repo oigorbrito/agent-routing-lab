@@ -180,7 +180,7 @@ of `0.001` and `0.002` (reported total `0.003`); no live provider generation
 or billing occurred.
 
 The normal workflow still avoids downloading or fabricating the large bundle;
-the full artifact gate remains an opt-in, branch-triggered workflow.
+the artifact gate remains opt-in and branch-triggered; it was executed successfully in Actions run [46788839266](https://github.com/oigorbrito/agent-routing-lab/actions/runs/46788839266).
 
 
 ### Reproducible artifact provisioning
