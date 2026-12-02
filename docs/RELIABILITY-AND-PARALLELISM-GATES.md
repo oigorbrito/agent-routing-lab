@@ -1,6 +1,6 @@
 # Reliability, Recovery, and Parallelism Evidence Gates
 
-**Status:** design policy; implementation and empirical validation are pending.
+**Status:** partially implemented with deterministic offline primitives; broader implementation and empirical validation remain pending.
 
 This document converts the 2026-12-02 Agent Engineering Intelligence evidence intake into testable engineering gates. The cited study results below were supplied in the project discussion; they are treated as **external evidence claims pending independent source/version verification**, not as measurements made by this repository.
 
