@@ -92,3 +92,48 @@ live integration test or a quality benchmark.
 The base test suite does not install FrugalGPT or its heavyweight ML stack. It uses a controlled test double to verify argument validation and result mapping. A separate GitHub Actions job checks out the exact upstream commit and installs only the dependencies needed by the policy path (`numpy`, `scipy`, and `smart-open`). It then runs a deterministic fixture through the real `LLMChain.predict` implementation, without provider credentials or model API calls.
 
 The live smoke test verifies the adapter against the upstream policy code path. It does not validate cascade training, scorer training, provider integrations, or end-to-end `LLMCascade.get_completion`.
+
+
+## Opt-in native artifact smoke harness
+
+The repository now includes `scripts/frugalgpt_native_cascade_smoke.py`. It
+accepts an already provisioned artifact directory and a JSON provider-fixture
+map; it does not download the large strategy bundle, train scorers, or call
+external model APIs. It imports the pinned upstream source, invokes the native
+`LLMCascade.load()`, and then runs the adapter against the native
+`LLMCascade.get_completion()` loop with the actual loaded `LLMChain` and
+`Score` objects.
+
+The script deliberately bypasses only `LLMCascade.__init__` because that
+constructor eagerly initializes FrugalGPT's legacy `LLMVanilla` provider and
+SQLite stack. It then invokes the upstream `load()` method unmodified and
+injects the fixture bridge through the adapter. Thus it exercises native
+strategy/scorer artifact loading and native inference, but not the legacy
+provider stack or API billing. Fixture costs are synthetic and must never be
+reported as real spend or benchmark metrics.
+
+Example (after provisioning the pinned upstream checkout, model/tokenizer
+runtime dependencies, and a compatible trained strategy/scorer directory):
+
+```bash
+python scripts/frugalgpt_native_cascade_smoke.py \
+  --upstream-src upstream/FrugalGPT/src \
+  --artifact-dir /data/frugalgpt/HEADLINES \
+  --providers-json /data/frugalgpt/providers.fixture.json \
+  --budget 0.01 \
+  --query "A question from the artifact's task"
+```
+
+The fixture JSON must contain every service ID in the selected native strategy:
+
+```json
+{
+  "provider/model-cheap": {"answer": "deterministic fixture answer", "cost": 0.001},
+  "provider/model-strong": {"answer": "deterministic fallback answer", "cost": 0.02}
+}
+```
+
+This is an executable opt-in gate, not yet a passing integration result: the
+large trained artifact bundle and its compatible model/tokenizer runtime have
+not been provisioned in CI. The normal workflow therefore continues to avoid
+downloading or fabricating those artifacts.
