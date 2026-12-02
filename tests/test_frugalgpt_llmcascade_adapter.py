@@ -61,6 +61,14 @@ class FrugalGPTLLMCascadeAdapterTests(unittest.TestCase):
             result.metadata["upstream_operation"], "LLMCascade.get_completion"
         )
 
+    def test_load_path_gets_native_empty_prefix_default(self):
+        native = FakeNativeCascade()
+        del native.prefix  # LLMCascade.load() does not initialize this field.
+        FrugalGPTLLMCascadeAdapter(
+            native, {"cheap": lambda query, params: ("answer", 0.01)}, genparams=object()
+        )
+        self.assertEqual(native.prefix, "")
+
     def test_rejects_provider_without_actual_cost(self):
         native = FakeNativeCascade()
         adapter = FrugalGPTLLMCascadeAdapter(
