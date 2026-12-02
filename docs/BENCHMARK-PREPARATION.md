@@ -82,4 +82,4 @@ Charge weak + strong cost whenever a policy escalates after the weak call. Do no
 - [ ] Both frozen policies produce features for the same held-out test IDs.
 - [ ] Validator passes on the real normalized corpus and all artifact hashes are recorded.
 
-**Decision:** benchmark is still **NO-GO** until the unchecked gates pass. This repository currently contains the validator and protocol, not the downloaded dataset, trained FrugalGPT RouterBench scorers, or a comparative result.
+**Decision:** benchmark is still **NO-GO** until the unchecked gates pass. The repository contains the validator, pinned provisioning pipeline, and split protocol. The normalized corpus and row-ID manifest are retained as the Actions artifact (not committed to Git); RouterBench-trained FrugalGPT scorers, regenerated LRE artifacts, shared test features, and comparative results do not yet exist.
