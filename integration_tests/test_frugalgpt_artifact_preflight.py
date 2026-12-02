@@ -58,7 +58,7 @@ class FrugalGPTArtifactPreflightTests(unittest.TestCase):
             root = Path(temp)
             strategy = self._fixture(root)
             strategy["budget"]["0.01"]["thres_list"] = [0.2]
-            with self.assertRaisesRegex(SystemExit, "one threshold per model"):
+            with self.assertRaisesRegex(SystemExit, "one finite numeric threshold per model"):
                 validate_artifact_layout(root, strategy, 0.01)
 
     def test_rejects_non_distilbert_scorer(self):
