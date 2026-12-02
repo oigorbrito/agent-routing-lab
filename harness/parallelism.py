@@ -25,7 +25,7 @@ def choose_execution_mode(
     parallel_critical_path_seconds: float | None,
     coordination_seconds: float | None,
     contention_penalty_seconds: float | None,
-    alpha: float = 1.5,
+    alpha: float,
 ) -> ParallelismDecision:
     """Choose parallel only when estimated benefit strictly exceeds alpha.
 
@@ -70,10 +70,12 @@ def choose_execution_mode(
     denominator = parallel_base + overhead
     if serial <= 0:
         raise ValueError("serial_seconds must be greater than zero")
-    if parallel_base <= 0 or denominator <= 0:
-        raise ValueError("parallel critical-path time must be greater than zero")
+    if parallel_base <= 0 or denominator <= 0 or not math.isfinite(denominator):
+        raise ValueError("parallel critical-path time and total overhead must have a finite positive sum")
 
     ratio = serial / denominator
+    if not math.isfinite(ratio):
+        raise ValueError("estimated benefit ratio is not finite")
     should_parallelize = ratio > alpha
     return ParallelismDecision(
         parallel=should_parallelize,
