@@ -80,7 +80,9 @@ class Phase3EvaluatorTests(unittest.TestCase):
         result = evaluate_held_out(self.artifacts, self.manifest_path, self.runs)
         self.assertEqual(result["status"], "evaluated")
         self.assertEqual(result["rows"], 2)
-        self.assertAlmostEqual(result["metrics"]["mean_quality"], 0.8)
+        self.assertAlmostEqual(result["metrics"]["selected_candidate_reference_mean_quality"], 0.8)
+        self.assertEqual(result["generated_answer_quality_status"], "not_measured_run_record_contains_no_generated_answer_or_quality_judgment")
+        self.assertNotIn("mean_quality", result["metrics"])
         self.assertAlmostEqual(result["metrics"]["mean_cost"], 0.03)
         self.assertAlmostEqual(result["metrics"]["strong_model_call_rate"], 0.5)
 
