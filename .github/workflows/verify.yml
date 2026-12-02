@@ -51,7 +51,7 @@ jobs:
         run: >-
           python -m unittest
           integration_tests.test_frugalgpt_live
-          integration_tests.test_frugalgpt_native_cascade_control_flow -v
+          integration_tests.test_frugalgpt_native_cascade_control_flow integration_tests.test_frugalgpt_routerbench_calibration_live -v
 
   llm-routing-engine-live:
     runs-on: ubuntu-latest
