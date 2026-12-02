@@ -74,6 +74,11 @@ class FrugalGPTLLMCascadeAdapter:
         if genparams is None:
             raise ValueError("genparams must be a native FrugalGPT GenerationParameter")
         self._native = native_cascade
+        # LLMCascade.train() initializes this field (default: empty prefix),
+        # but LLMCascade.load() does not. Supply the native train() default so
+        # an artifact-loaded cascade can execute without running training.
+        if not hasattr(self._native, "prefix"):
+            self._native.prefix = ""
         self._bridge = _ProviderBridge(providers)
         self._native.MyLLMEngine = self._bridge
         self._genparams = genparams
