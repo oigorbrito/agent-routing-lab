@@ -84,7 +84,7 @@ Each adapter manifest records stable adapter ID, upstream repository/module, exa
 - [x] Preserve FrugalGPT's native `Score.train`, optimizer and `LLMChain` configuration interfaces; scorer inference in Phase 2 is limited to validation rows.
 - [x] Disable the legacy combined runner so it cannot accidentally cross from training/calibration into held-out evaluation.
 - [x] Review the automatic CI gate for the partition writer, fail-closed input validator and train-only entry point (PR #8 CI run `46812530025`, all three jobs passed).
-- [ ] Resolve any corpus rows with missing candidate responses before training; the train-only entry point rejects placeholder/empty answers rather than fitting on them.
+- [x] Audit candidate responses in the pinned RouterBench artifact; exclude the three immutable train rows with empty weak-model answers, record their IDs/reasons in the full audit manifest, and fail closed on any changed exclusion set. Validation/test rows remain unchanged.
 - [ ] Regenerate LRE router and verifier artifacts using the frozen training partition and exact pinned embedding snapshot.
 - [ ] Train FrugalGPT Score models on training rows only; preserve the native Score interface.
 - [ ] Calibrate native policy thresholds/chain configuration on validation data only.
@@ -112,8 +112,8 @@ Each adapter manifest records stable adapter ID, upstream repository/module, exa
 - The CLI entry point is `scripts/run_harness.py`; configuration is supplied by an importable factory and provider dependencies remain caller-owned.
 - Initial harness files exist under `harness/`; the unified `run()` entry point now requires an explicit `execution_path` and owns adapter lifecycle; see [Harness Assembly](docs/HARNESS.md).
 - LRE and FrugalGPT native adapters and their source pins are recorded in [Module Freeze](docs/MODULE-FREEZE.md).
-- RouterBench provisioning now emits separate train/validation/test partitions, a train/validation-only manifest and a test-only manifest; Phase 2 input validation does not accept a test path. The full manifest remains an audit artifact, not a training input.
-- `experiments/routerbench_train_only.py` is the dedicated Phase 2 entry point. It calls native LRE lower-level trainers and native FrugalGPT scorer/optimizer APIs; it has not been executed. It refuses missing/placeholder candidate responses and requires the pinned local embedding snapshot.
+- RouterBench provisioning now emits separate train/validation/test partitions, a train/validation-only manifest and a test-only manifest; Phase 2 input validation does not accept a test path. The full manifest remains an audit artifact, not a training input. The pinned corpus audit found three empty weak-model answers in train only; those rows are excluded by immutable ID, and the final retained split counts are 26,266 train / 2,925 validation / 7,303 test.
+- `experiments/routerbench_train_only.py` is the dedicated Phase 2 entry point. It calls native LRE lower-level trainers and native FrugalGPT scorer/optimizer APIs; it has not been executed. The provisioner removes only the three pinned incomplete training rows; the train-only validator and entry point independently reject any remaining missing/placeholder candidate response. The entry point requires the pinned local embedding snapshot.
 - The legacy `experiments/routerbench_personal_compare.py` combined runner is disabled and fails closed. A separate Phase 3 evaluator remains to be implemented; no test evaluation has been run.
 - No training or calibration has been performed; automatic CI is the only permitted validation activity until the Phase 2 preparation gate is accepted.
 - No comparative benchmark is authorized or running.
