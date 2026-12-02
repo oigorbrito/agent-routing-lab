@@ -53,6 +53,8 @@ def _require_finite_number(value: Any, label: str) -> None:
 def _artifact_file_map(root: Path) -> dict[str, str]:
     result: dict[str, str] = {}
     for path in sorted(root.rglob("*")):
+        if path.is_symlink():
+            raise ArtifactValidationError(f"symbolic links are not accepted in artifact packages: {path}")
         if not path.is_file():
             continue
         relative = path.relative_to(root)
@@ -147,7 +149,7 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
         raise ArtifactValidationError("artifacts_sha256 must be a non-empty file hash map")
     for name, digest in expected_files.items():
         relative = PurePosixPath(name)
-        if relative.is_absolute() or ".." in relative.parts or "\\\\" in name:
+        if relative.is_absolute() or ".." in relative.parts or "\\" in name:
             raise ArtifactValidationError(f"unsafe artifact path in hash manifest: {name!r}")
         if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
             raise ArtifactValidationError(f"invalid SHA-256 for artifact {name!r}")
