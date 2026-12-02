@@ -13,7 +13,7 @@ Keep upstream algorithms, weights, thresholds, configuration and decision semant
 | **LLM Routing Engine** | `gateway.router.RouterGate`; `gateway.verifier.VerifierGate` / `routing.verifier.VerifierParams` | Predictive pre-generation routing and post-generation weak-answer verification | Primary native decision modules. Preserve matching artifacts, embedding model and thresholds. Integrated through the strategy adapter into the generic engine. |
 | **FrugalGPT** | `src/FrugalGPT/llmcascade.py` (`LLMCascade`); `src/FrugalGPT/llmchain.py` (`LLMChain`); `src/FrugalGPT/scoring.py` (`Score`) | Native sequential cascade, score gates and cost/quality chain policy | Native adapter exists and the official HEADLINES scorer artifact was loaded. FrugalGPT owns its cascade decision boundary; keep it as a separate native execution policy, not nested inside the LRE controller path. |
 | **RouteLLM** | Family-specific routers in `routellm/controller.py` and `routellm/routers/` | Alternative pre-generation router | Deferred challenger. No runtime adapter selected yet; family-specific checkpoints and dependency bootstrap must be treated separately. Do not wrap the whole Controller as if every router family were interchangeable. |
-| **RouterBench** | Dataset, recorded model outcomes and replay/evaluation conventions | Common workload and recorded outcomes for the later training/evaluation phase | Data/evidence source, not a runtime agent or routing module. Corpus artifact and split manifest already exist; no benchmark execution in the current phase. |
+| **RouterBench** | Dataset, recorded model outcomes and replay/evaluation conventions | Common workload and recorded outcomes for the later training/evaluation phase | Data/evidence source, not a runtime agent or routing module. The local corpus was provisioned; the current experiment script generates a run-local split manifest, which still must be frozen and reviewed before Phase 2 training. |
 | **LLMRouterBench** | Baselines and comparative evaluation methodology | External evidence for candidate selection and later comparison design | Evidence source only; not a runtime module. |
 | **Haystack Components** | Typed component contract and integration conventions | Adapter-contract design reference | Reuse the pattern only. Haystack Pipeline is not a runtime dependency. |
 
@@ -55,7 +55,7 @@ Each adapter manifest records stable adapter ID, upstream repository/module, exa
 
 ## Delivery sequence — fixed order
 
-### Phase 1 — assemble the harness (CURRENT)
+### Phase 1 — assemble the harness (COMPLETE FOR INITIAL SCOPE)
 
 **Goal:** finish the executable assembly shell and its module boundaries. No training and no benchmark work in this phase.
 
@@ -68,7 +68,7 @@ Each adapter manifest records stable adapter ID, upstream repository/module, exa
 - [x] Complete the provider/model adapter boundary and explicit lifecycle ownership.
 - [x] Make the harness assembly configuration describe both native paths, their required artifacts, embeddings and capabilities.
 - [x] Add a unified request/response envelope and runnable deployment entry point; preserve trace-scope metadata across native paths.
-- [ ] Expose FrugalGPT native score/stop decisions in its trace without changing upstream decision semantics; current trace records model calls only.
+- [ ] Deferred observability follow-up: expose FrugalGPT native score/stop decisions in its trace only if the pinned upstream API can provide them without changing decision semantics; current trace records model calls only. This is not an assembly exit blocker.
 - [x] Record any remaining unsupported modules as deferred; do not add them just to fill a slot.
 
 **Exit:** the harness can be configured to assemble either supported native execution path, with clear ownership and no hidden initialization. This is an assembly milestone, not a performance or quality claim.
@@ -98,16 +98,16 @@ Each adapter manifest records stable adapter ID, upstream repository/module, exa
 
 ## Current project status
 
-- Current phase: **Phase 1 — harness assembly**; implementation is assembled and awaiting the normal PR gate/review.
+- Current phase: **Phase 1 — harness assembly complete for the initial supported scope**; PR #5 was merged at `6434934428b7ed5b3225c367965990bdea08a1bc` after its final CI run passed all three jobs.
 - The CLI entry point is `scripts/run_harness.py`; configuration is supplied by an importable factory and provider dependencies remain caller-owned.
 - Initial harness files exist under `harness/`; the unified `run()` entry point now requires an explicit `execution_path` and owns adapter lifecycle; see [Harness Assembly](docs/HARNESS.md).
 - LRE and FrugalGPT native adapters and their source pins are recorded in [Module Freeze](docs/MODULE-FREEZE.md).
-- RouterBench corpus and split manifest were provisioned for later use; they are not being used for benchmark execution now.
+- RouterBench corpus was provisioned for later local use. The split manifest is currently generated by the combined experiment runner and is not yet a separately frozen Phase 2 input; no benchmark execution is authorized or running.
 - No training is being performed in the current phase.
 - No comparative benchmark is authorized or running.
 - The LRE trace includes engine decisions and model calls. FrugalGPT trace scope is explicitly limited to native provider/model calls; score/stop internals remain upstream-owned and are a deferred observability enhancement, not fabricated by the adapter.
-- Remaining Phase 1 gate: define one cross-path response/trace envelope and a runnable deployment entry point without fabricating FrugalGPT decision events.
-- PR #5 remains the integration branch; do not merge unless explicitly requested.
+- Remaining non-blocking observability follow-up: FrugalGPT's internal score/stop decisions are not exposed by the current pinned API; retain the honest `native_model_calls_only` trace scope until a semantics-preserving source is available.
+- The initial Phase 1 harness implementation is on `main`. Keep training as Phase 2 and comparative benchmarking as Phase 3, requiring explicit user authorization.
 
 ## Explicit non-goals for the current phase
 
