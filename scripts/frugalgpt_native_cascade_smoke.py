@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import types
 
@@ -40,6 +41,26 @@ def main() -> int:
         raise SystemExit(f"native strategy file not found: {strategy_file}")
     if not providers_path.is_file():
         raise SystemExit(f"provider fixture not found: {providers_path}")
+
+    # Never label arbitrary source as the pinned upstream revision.
+    upstream_repo = upstream_src.parent
+    revision = subprocess.run(
+        ["git", "-C", str(upstream_repo), "rev-parse", "HEAD"],
+        check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    expected_revision = "2b23e6acbd4b39f71912816640dcc59e45aa4b5e"
+    if revision != expected_revision:
+        raise SystemExit(
+            f"wrong FrugalGPT source revision: expected {expected_revision}, got {revision}"
+        )
+
+    strategy = json.loads(strategy_file.read_text(encoding="utf-8"))
+    budget_key = str(args.budget)
+    if budget_key not in strategy.get("budget", {}):
+        available = sorted(strategy.get("budget", {}).keys())
+        raise SystemExit(
+            f"budget {budget_key!r} is absent from native strategy; available: {available}"
+        )
 
     sys.path.insert(0, str(upstream_src))
     # Avoid FrugalGPT/__init__.py and llmvanilla.py import-time side effects.
@@ -115,7 +136,7 @@ def main() -> int:
         "answer": result.output["answer"],
         "reported_cost": result.output["cost"],
         "cost_semantics": "synthetic fixture values; not provider billing",
-        "upstream_commit": result.metadata["upstream_commit"],
+        "upstream_commit": revision,
         "artifact_dir": str(artifact_dir),
     }, indent=2))
     return 0
