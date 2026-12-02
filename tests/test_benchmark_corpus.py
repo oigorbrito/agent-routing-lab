@@ -21,7 +21,7 @@ class BenchmarkCorpusTests(unittest.TestCase):
             },
             "model_pair": {"weak": "weak-model", "strong": "strong-model"},
             "split": {
-                "method": "eval_name_stratified",
+                "method": "eval_name_stratified_prompt_grouped",
                 "seed": 42,
                 "test_fraction": 0.2,
                 "validation_fraction_of_train": 0.1,
