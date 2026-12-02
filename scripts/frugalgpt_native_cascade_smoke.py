@@ -118,8 +118,8 @@ def validate_active_scorer_heads(active_model_ids: list[str], loaded_scores: dic
         num_labels = getattr(getattr(scorer_model, "config", None), "num_labels", None)
         if num_labels != 2:
             raise SystemExit(
-                f"active scorer {service_id!r} loaded with num_labels={num_labels!r}; "
-                "native get_score() reads probability index 1"
+                f"active scorer {service_id!r} requires num_labels=2; "
+                f"loaded num_labels={num_labels!r}; native get_score() reads probability index 1"
             )
 
 
