@@ -39,7 +39,10 @@ jobs:
       - name: Run adapter against pinned upstream implementation
         env:
           PYTHONPATH: upstream/FrugalGPT/src
-        run: >-\n          python -m unittest\n          integration_tests.test_frugalgpt_live\n          integration_tests.test_frugalgpt_native_cascade_control_flow -v
+        run: >-
+          python -m unittest
+          integration_tests.test_frugalgpt_live
+          integration_tests.test_frugalgpt_native_cascade_control_flow -v
 
   llm-routing-engine-live:
     runs-on: ubuntu-latest
