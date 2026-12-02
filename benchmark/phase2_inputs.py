@@ -92,12 +92,21 @@ def validate_training_inputs(
     }
     if not isinstance(split_metadata, dict) or set(split_metadata) != expected_split_keys:
         raise TrainingInputError("training manifest split metadata contains unexpected fields")
+    if (
+        split_metadata.get("method") != "eval_name_stratified_prompt_grouped"
+        or split_metadata.get("seed") != 42
+        or split_metadata.get("validation_seed") != 43
+        or split_metadata.get("validation_fraction_of_train") != 0.1
+        or split_metadata.get("prompt_cross_split_duplicates") != 0
+    ):
+        raise TrainingInputError("training manifest does not match the frozen split protocol")
     partition_files = manifest.get("partition_files")
     if not isinstance(partition_files, dict) or set(partition_files) != {"train", "validation"}:
         raise TrainingInputError("training manifest must describe exactly train and validation files")
 
     observed_paths = {"train": train_path, "validation": validation_path}
     all_ids: set[str] = set()
+    prompt_splits: dict[str, str] = {}
     counts: dict[str, int] = {}
     hashes: dict[str, str] = {}
     for split_name, path in observed_paths.items():
@@ -117,9 +126,34 @@ def validate_training_inputs(
             raise TrainingInputError(f"{split_name} input is empty or contains missing/duplicate query IDs")
         if any(row.get("split") != split_name for row in rows):
             raise TrainingInputError(f"{split_name} file contains a row from another split")
-        expected_ids = [str(item.get("query_id", "")) for item in expected_rows[split_name]]
-        if len(ids) != len(expected_ids) or set(ids) != set(expected_ids):
+        expected_entries = expected_rows[split_name]
+        if not isinstance(expected_entries, list):
+            raise TrainingInputError(f"{split_name} manifest row list is invalid")
+        expected_by_id = {}
+        for item in expected_entries:
+            if not isinstance(item, dict) or set(item) != {"query_id", "source_row", "eval_name"}:
+                raise TrainingInputError(f"{split_name} manifest row identity is malformed")
+            expected_by_id[str(item["query_id"])] = (item["source_row"], item["eval_name"])
+        if len(ids) != len(expected_by_id) or set(ids) != set(expected_by_id):
             raise TrainingInputError(f"{split_name} row IDs do not match the frozen manifest")
+        for row in rows:
+            query_id = str(row["query_id"])
+            source_row = row.get("source_row")
+            prompt = row.get("prompt")
+            if not isinstance(source_row, int) or source_row < 0 or not isinstance(prompt, str) or not prompt.strip():
+                raise TrainingInputError(f"{split_name} row has invalid source identity or prompt")
+            normalized_prompt = " ".join(prompt.casefold().split())
+            prompt_hash = hashlib.sha256(normalized_prompt.encode("utf-8")).hexdigest()
+            expected_id = hashlib.sha256(
+                f"{EXPECTED_DATASET['sha256']}:{source_row}:{prompt_hash}".encode("utf-8")
+            ).hexdigest()
+            if query_id != expected_id:
+                raise TrainingInputError(f"{split_name} query ID is not derived from the pinned source row")
+            if expected_by_id[query_id] != (source_row, row.get("eval_name")):
+                raise TrainingInputError(f"{split_name} row identity differs from the frozen manifest")
+            prior_split = prompt_splits.setdefault(prompt_hash, split_name)
+            if prior_split != split_name:
+                raise TrainingInputError("normalized prompt appears in both train and validation")
         overlap = all_ids.intersection(ids)
         if overlap:
             raise TrainingInputError(f"train/validation overlap detected ({len(overlap)} IDs)")
