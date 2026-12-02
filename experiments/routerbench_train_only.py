@@ -22,6 +22,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from benchmark.phase2_inputs import is_usable_candidate_answer
 FRUGAL_COMMIT = "2b23e6acbd4b39f71912816640dcc59e45aa4b5e"
 LRE_COMMIT = "0e1bf796e1d9599d33776d5ae5d9f91931df5c88"
 EMBED_MODEL_ID = "sentence-transformers/all-MiniLM-L6-v2"
@@ -158,7 +159,7 @@ def batch_predict_score(scorer: Any, model: Any, texts: list[str], torch: Any) -
 
 def main() -> int:
     args = parse_args()
-    from benchmark.phase2_inputs import is_usable_candidate_answer, validate_embedding_snapshot, validate_training_inputs
+    from benchmark.phase2_inputs import validate_embedding_snapshot, validate_training_inputs
 
     args.train_rows = args.train_rows.resolve()
     args.validation_rows = args.validation_rows.resolve()
