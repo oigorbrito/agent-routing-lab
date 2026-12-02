@@ -85,7 +85,7 @@ Each adapter manifest records stable adapter ID, upstream repository/module, exa
 - [x] Disable the legacy combined runner so it cannot accidentally cross from training/calibration into held-out evaluation.
 - [x] Review the automatic CI gate for the partition writer, fail-closed input validator and train-only entry point (merged PR #8 CI run `46818711169`, all three jobs passed).
 - [x] Audit candidate responses in the pinned RouterBench artifact; exclude the three immutable train rows with empty weak-model answers, record their IDs/reasons in the full audit manifest, and fail closed on any changed exclusion set. Validation/test rows remain unchanged.
-- [ ] Audit external LRE router/verifier artifacts for exact RouterBench row/split and MiniLM provenance; reuse only if proven compatible, otherwise mark them as integration-only.
+- [x] Audit external LRE router/verifier artifacts: upstream split counts differ from the frozen RouterBench corpus, no immutable row-ID manifest is supplied, and no immutable MiniLM revision is recorded; classify existing weights as integration-only and not reusable for this workload.
 - [ ] Audit external FrugalGPT artifacts for RouterBench task/model-pool compatibility; the existing HEADLINES bundle is not reusable for RouterBench.
 - [ ] If compatible RouterBench artifacts are unavailable, produce only the missing artifacts through the user-scheduled Jules train-only workflow; preserve native upstream algorithms and interfaces.
 - [ ] Calibrate native policy thresholds/chain configuration on validation data only, as part of the externally scheduled Phase 2 artifact job.
