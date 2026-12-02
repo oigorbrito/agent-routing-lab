@@ -54,6 +54,7 @@ class ConditionalParallelismTests(unittest.TestCase):
             parallel_critical_path_seconds=2,
             coordination_seconds=None,
             contention_penalty_seconds=0,
+            alpha=1.5,
         )
         self.assertFalse(decision.parallel)
         self.assertIsNone(decision.estimated_ratio)
@@ -86,6 +87,16 @@ class ConditionalParallelismTests(unittest.TestCase):
             values[field] = value
             with self.subTest(field=field), self.assertRaises(ValueError):
                 choose_execution_mode(**values)
+
+    def test_rejects_overflowed_parallel_cost_sum(self):
+        with self.assertRaises(ValueError):
+            choose_execution_mode(
+                serial_seconds=10,
+                parallel_critical_path_seconds=1e308,
+                coordination_seconds=1e308,
+                contention_penalty_seconds=0,
+                alpha=1.5,
+            )
 
     def test_rejects_zero_serial_or_parallel_time(self):
         for field, value in (
