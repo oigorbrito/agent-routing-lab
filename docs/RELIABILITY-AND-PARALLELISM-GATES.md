@@ -110,6 +110,22 @@ Rules:
 
 **Fail closed:** no evidence-backed estimate or no safe merge boundary means serial execution.
 
+
+
+### Implemented offline gate — dependency and resource independence
+
+The analytical threshold function is now complemented by a pure work-layer
+safety assessment. A candidate layer must contain at least two uniquely
+identified work units; dependencies must already be declared complete; and
+cross-unit write/read or write/write conflicts block parallel execution.
+Read/read sharing is allowed. The combined layer decision requires both this
+safety assessment and the existing strict speedup threshold. It remains a
+planner only: it does not dispatch work, create agents, acquire locks, or
+claim cancellation/merge guarantees. Synthetic tests cover safe independent
+units, shared reads, resource conflicts, unresolved and intra-layer
+dependencies, malformed metadata, and the combined decision. Real concurrency
+remains deferred pending ownership, cancellation, and merge semantics.
+
 ## Evidence intake — 2026-12-02
 
 The following references and numerical claims were supplied in the project discussion and have not yet been independently verified against their primary sources in this repository:
