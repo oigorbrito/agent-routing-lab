@@ -2,6 +2,11 @@ name: FrugalGPT original artifact gate
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/core-cascade-engine
+    paths:
+      - .github/workflows/frugalgpt-original-artifact-gate.yml
 
 permissions:
   contents: read
