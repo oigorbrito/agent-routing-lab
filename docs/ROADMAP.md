@@ -98,14 +98,14 @@ Each adapter manifest records stable adapter ID, upstream repository/module, exa
 
 ## Current project status
 
-- Current phase: **Phase 1 — harness assembly**.
+- Current phase: **Phase 1 — harness assembly**; implementation is assembled and awaiting the normal PR gate/review.
 - The CLI entry point is `scripts/run_harness.py`; configuration is supplied by an importable factory and provider dependencies remain caller-owned.
 - Initial harness files exist under `harness/`; the unified `run()` entry point now requires an explicit `execution_path` and owns adapter lifecycle; see [Harness Assembly](docs/HARNESS.md).
 - LRE and FrugalGPT native adapters and their source pins are recorded in [Module Freeze](docs/MODULE-FREEZE.md).
 - RouterBench corpus and split manifest were provisioned for later use; they are not being used for benchmark execution now.
 - No training is being performed in the current phase.
 - No comparative benchmark is authorized or running.
-- The LRE trace includes engine decisions and model calls. FrugalGPT trace scope is explicitly limited to native provider/model calls until native score/stop events can be exposed safely.
+- The LRE trace includes engine decisions and model calls. FrugalGPT trace scope is explicitly limited to native provider/model calls; score/stop internals remain upstream-owned and are a deferred observability enhancement, not fabricated by the adapter.
 - Remaining Phase 1 gate: define one cross-path response/trace envelope and a runnable deployment entry point without fabricating FrugalGPT decision events.
 - PR #5 remains the integration branch; do not merge unless explicitly requested.
 
