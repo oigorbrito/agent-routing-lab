@@ -95,6 +95,7 @@ The repository now provisions three physically separate row files: `routerbench-
 - the complete split manifest for audit only.
 
 The Phase 2 validator accepts exactly the train file, validation file and train/validation-only manifest. It checks file hashes, split labels, row IDs, disjointness and counts; it has no test-path argument or test loader.
+This is an enforced entry-point/input boundary, not an OS sandbox: for a production training run, mount only the train and validation files plus their manifest into the training container. Do not mount the test partition or full audit manifest into that container.
 
 `experiments/routerbench_train_only.py` is the dedicated Phase 2 entry point. It validates the train/validation-only inputs before loading training stacks, calls `routing.learned.train_mf` and `routing.verifier.train_verifier_head` directly, and retains FrugalGPT's native `Score.train`, optimizer and `LLMChain` configuration. FrugalGPT scorer inference is limited to validation rows for calibration. It records artifact provenance without test-derived fields and refuses missing/placeholder candidate answers. The required embedding input is a local snapshot at the pinned MiniLM revision.
 
