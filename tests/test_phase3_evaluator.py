@@ -1,0 +1,100 @@
+"""Offline synthetic tests for the fail-closed Phase 3 evaluator."""
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from benchmark.phase3_evaluator import EvaluationInputError, evaluate_held_out
+from benchmark.phase2_inputs import EXPECTED_DATASET, EXPECTED_MODEL_PAIR
+
+
+class Phase3EvaluatorTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.artifacts = self.root / "artifacts"
+        self.artifacts.mkdir()
+        self.train_manifest_sha = "a" * 64
+        (self.artifacts / "provenance.json").write_text(json.dumps({
+            "input": {"manifest_sha256": self.train_manifest_sha}
+        }), encoding="utf-8")
+        self.test_dir = self.root / "test"
+        self.test_dir.mkdir()
+        self.rows = [
+            self._row("q1", 0.7, 0.01, 0.95, 0.04),
+            self._row("q2", 0.6, 0.01, 0.9, 0.04),
+        ]
+        partition = self.test_dir / "routerbench-test.jsonl"
+        partition.write_text("".join(json.dumps(row) + "\n" for row in self.rows), encoding="utf-8")
+        digest = hashlib.sha256(partition.read_bytes()).hexdigest()
+        self.manifest_path = self.test_dir / "manifest.json"
+        self.manifest = {
+            "schema_version": "routerbench-test-input-v1",
+            "dataset": EXPECTED_DATASET,
+            "upstream_lre_commit": "0e1bf796e1d9599d33776d5ae5d9f91931df5c88",
+            "model_pair": EXPECTED_MODEL_PAIR,
+            "partition_scope": "test_only",
+            "partition_file": {"file": partition.name, "sha256": digest, "rows": 2},
+            "train_validation_manifest_sha256": self.train_manifest_sha,
+            "rows": [{"query_id": row["query_id"], "source_row": i, "eval_name": "synthetic"}
+                     for i, row in enumerate(self.rows)],
+        }
+        self._write_manifest()
+        self.runs = [
+            {"query_id": "q1", "status": "completed",
+             "called_model_ids": [EXPECTED_MODEL_PAIR["weak"]], "answer_model_id": EXPECTED_MODEL_PAIR["weak"]},
+            {"query_id": "q2", "status": "completed",
+             "called_model_ids": [EXPECTED_MODEL_PAIR["weak"], EXPECTED_MODEL_PAIR["strong"]],
+             "answer_model_id": EXPECTED_MODEL_PAIR["strong"]},
+        ]
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def _row(self, query_id, weak_quality, weak_cost, strong_quality, strong_cost):
+        return {
+            "query_id": query_id, "split": "test", "prompt": "synthetic prompt",
+            "candidates": {
+                "weak": {"model_id": EXPECTED_MODEL_PAIR["weak"], "answer": "weak", "quality": weak_quality, "cost": weak_cost},
+                "strong": {"model_id": EXPECTED_MODEL_PAIR["strong"], "answer": "strong", "quality": strong_quality, "cost": strong_cost},
+            },
+        }
+
+    def _write_manifest(self):
+        self.manifest_path.write_text(json.dumps(self.manifest), encoding="utf-8")
+
+    @patch("benchmark.phase3_evaluator.validate_phase2_artifacts",
+           return_value={"status": "valid", "artifact_hashes_verified": True})
+    def test_aggregates_synthetic_completed_runs(self, _validator):
+        result = evaluate_held_out(self.artifacts, self.manifest_path, self.runs)
+        self.assertEqual(result["status"], "evaluated")
+        self.assertEqual(result["rows"], 2)
+        self.assertAlmostEqual(result["metrics"]["mean_quality"], 0.8)
+        self.assertAlmostEqual(result["metrics"]["mean_cost"], 0.03)
+        self.assertAlmostEqual(result["metrics"]["strong_model_call_rate"], 0.5)
+
+    @patch("benchmark.phase3_evaluator.validate_phase2_artifacts",
+           return_value={"status": "invalid", "artifact_hashes_verified": False})
+    def test_rejects_invalid_phase2_artifacts(self, _validator):
+        with self.assertRaisesRegex(EvaluationInputError, "Phase 2 artifacts"):
+            evaluate_held_out(self.artifacts, self.manifest_path, self.runs)
+
+    @patch("benchmark.phase3_evaluator.validate_phase2_artifacts",
+           return_value={"status": "valid", "artifact_hashes_verified": True})
+    def test_rejects_run_records_with_missing_test_query(self, _validator):
+        with self.assertRaisesRegex(EvaluationInputError, "exactly cover"):
+            evaluate_held_out(self.artifacts, self.manifest_path, self.runs[:1])
+
+    @patch("benchmark.phase3_evaluator.validate_phase2_artifacts",
+           return_value={"status": "valid", "artifact_hashes_verified": True})
+    def test_rejects_test_partition_hash_mismatch(self, _validator):
+        partition = self.test_dir / "routerbench-test.jsonl"
+        partition.write_text(partition.read_text(encoding="utf-8") + "{}\n", encoding="utf-8")
+        with self.assertRaisesRegex(EvaluationInputError, "SHA-256"):
+            evaluate_held_out(self.artifacts, self.manifest_path, self.runs)
+
+
+if __name__ == "__main__":
+    unittest.main()
