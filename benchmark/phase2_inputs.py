@@ -191,3 +191,41 @@ def validate_training_inputs(
         "partition_sha256": hashes,
         "manifest_sha256": sha256_file(manifest_file),
     }
+
+
+
+def validate_embedding_snapshot(snapshot_path: str | Path, manifest_path: str | Path) -> dict[str, Any]:
+    """Verify the exact pinned, runtime-file-only MiniLM snapshot artifact."""
+    snapshot = Path(snapshot_path)
+    manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+    if manifest.get("repo_id") != EXPECTED_EMBED_MODEL_ID:
+        raise TrainingInputError("embedding manifest model ID differs from the pinned model")
+    if manifest.get("revision") != EXPECTED_EMBED_REVISION:
+        raise TrainingInputError("embedding manifest revision differs from the pinned revision")
+    expected_files = manifest.get("files")
+    if not isinstance(expected_files, dict) or not expected_files:
+        raise TrainingInputError("embedding manifest must contain a non-empty file hash map")
+    actual_files = {}
+    for path in sorted(snapshot.rglob("*")):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(snapshot)
+        if any(part.startswith(".") for part in relative.parts):
+            continue
+        actual_files[str(relative)] = sha256_file(path)
+    if actual_files != expected_files:
+        raise TrainingInputError("local embedding snapshot files do not match the pinned manifest")
+    tree_digest = hashlib.sha256(json.dumps(actual_files, sort_keys=True).encode("utf-8")).hexdigest()
+    if manifest.get("tree_sha256") != tree_digest:
+        raise TrainingInputError("embedding snapshot tree SHA-256 does not match its manifest")
+    required = {"config.json", "modules.json", "tokenizer.json", "1_Pooling/config.json"}
+    if not required.issubset(actual_files):
+        raise TrainingInputError("embedding snapshot is missing required Sentence-Transformers files")
+    if not ({"model.safetensors", "pytorch_model.bin"} & set(actual_files)):
+        raise TrainingInputError("embedding snapshot is missing its PyTorch model weights")
+    return {
+        "repo_id": EXPECTED_EMBED_MODEL_ID,
+        "revision": EXPECTED_EMBED_REVISION,
+        "files": actual_files,
+        "tree_sha256": tree_digest,
+    }

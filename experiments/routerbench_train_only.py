@@ -41,6 +41,7 @@ def hash_tree(directory: Path) -> dict[str, str]:
         str(path.relative_to(directory)): sha256_file(path)
         for path in sorted(directory.rglob("*"))
         if path.is_file() and path.name != "provenance.json"
+        and not any(part.startswith(".") for part in path.relative_to(directory).parts)
     }
 
 
@@ -64,6 +65,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--lre-root", type=Path, required=True)
     parser.add_argument("--embed-model-path", type=Path, required=True,
                         help="local Hugging Face snapshot directory pinned to the recorded revision")
+    parser.add_argument("--embed-model-manifest", type=Path, required=True,
+                        help="file-level hash manifest for the pinned local embedding snapshot")
     parser.add_argument("--artifacts-dir", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--rank", type=int, default=64)
@@ -155,7 +158,7 @@ def batch_predict_score(scorer: Any, model: Any, texts: list[str], torch: Any) -
 
 def main() -> int:
     args = parse_args()
-    from benchmark.phase2_inputs import is_usable_candidate_answer, validate_training_inputs
+    from benchmark.phase2_inputs import is_usable_candidate_answer, validate_embedding_snapshot, validate_training_inputs
 
     args.train_rows = args.train_rows.resolve()
     args.validation_rows = args.validation_rows.resolve()
@@ -163,6 +166,7 @@ def main() -> int:
     args.frugalgpt_src = args.frugalgpt_src.resolve()
     args.lre_root = args.lre_root.resolve()
     args.embed_model_path = args.embed_model_path.resolve()
+    args.embed_model_manifest = args.embed_model_manifest.resolve()
     args.artifacts_dir = args.artifacts_dir.resolve()
     if not 0.0 < args.quality_retention <= 1.0:
         raise SystemExit("--quality-retention must be in (0, 1]")
@@ -179,10 +183,11 @@ def main() -> int:
             "embedding snapshot must be a local directory whose final path component is "
             f"the pinned revision {EMBED_MODEL_REVISION}"
         )
-    embedding_snapshot_files = hash_tree(args.embed_model_path)
-    embedding_snapshot_digest = hashlib.sha256(
-        json.dumps(embedding_snapshot_files, sort_keys=True).encode("utf-8")
-    ).hexdigest()
+    embedding_snapshot = validate_embedding_snapshot(
+        args.embed_model_path, args.embed_model_manifest
+    )
+    embedding_snapshot_files = embedding_snapshot["files"]
+    embedding_snapshot_digest = embedding_snapshot["tree_sha256"]
     if not (args.frugalgpt_src / "FrugalGPT" / "scoring.py").is_file():
         raise SystemExit("pinned FrugalGPT scoring.py was not found")
     if not (args.lre_root / "routing" / "learned.py").is_file():
@@ -393,7 +398,8 @@ def main() -> int:
         "upstream": {"frugalgpt_commit": FRUGAL_COMMIT, "llm_routing_engine_commit": LRE_COMMIT},
         "embedding": {"model_id": EMBED_MODEL_ID, "revision": EMBED_MODEL_REVISION,
                       "local_snapshot": str(args.embed_model_path),
-                      "snapshot_tree_sha256": embedding_snapshot_digest},
+                      "snapshot_tree_sha256": embedding_snapshot_digest,
+                      "manifest_sha256": sha256_file(args.embed_model_manifest)},
         "input": input_provenance,
                 "rows": {"train": len(train_rows), "validation": len(validation_rows)},
         "training_config": {

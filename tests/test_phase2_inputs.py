@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmark.phase2_inputs import TrainingInputError, validate_training_inputs
+from benchmark.phase2_inputs import TrainingInputError, validate_embedding_snapshot, validate_training_inputs
 from benchmark.routerbench import write_partition_artifacts
 
 
@@ -104,6 +104,35 @@ class Phase2InputBoundaryTests(unittest.TestCase):
                     paths["train_rows_path"], paths["validation_rows_path"],
                     paths["train_validation_manifest_path"],
                 )
+
+    def test_embedding_snapshot_manifest_is_verified(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            snapshot = root / "119db08db89d1ebea18d6ca349f22ef21052e0d5"
+            (snapshot / "1_Pooling").mkdir(parents=True)
+            payloads = {
+                "config.json": b"{}",
+                "modules.json": b"[]",
+                "tokenizer.json": b"{}",
+                "1_Pooling/config.json": b"{}",
+                "model.safetensors": b"weights",
+            }
+            for name, payload in payloads.items():
+                (snapshot / name).write_bytes(payload)
+            files = {name: hashlib.sha256(payload).hexdigest() for name, payload in payloads.items()}
+            digest = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+            manifest_path = root / "embedding-snapshot-manifest.json"
+            manifest_path.write_text(json.dumps({
+                "repo_id": "sentence-transformers/all-MiniLM-L6-v2",
+                "revision": "119db08db89d1ebea18d6ca349f22ef21052e0d5",
+                "files": files,
+                "tree_sha256": digest,
+            }))
+            result = validate_embedding_snapshot(snapshot, manifest_path)
+            self.assertEqual(result["tree_sha256"], digest)
+            (snapshot / "model.safetensors").write_bytes(b"changed")
+            with self.assertRaisesRegex(TrainingInputError, "do not match"):
+                validate_embedding_snapshot(snapshot, manifest_path)
 
     def test_validator_rejects_manifest_with_test_partition(self):
         rows, manifest = fixture()

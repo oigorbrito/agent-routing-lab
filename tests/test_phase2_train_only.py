@@ -15,6 +15,8 @@ class Phase2TrainOnlyScriptTests(unittest.TestCase):
         self.assertIsNotNone(self.tree)
         self.assertIn('"--train-rows"', self.source)
         self.assertIn('"--validation-rows"', self.source)
+        self.assertIn('"--embed-model-manifest"', self.source)
+        self.assertIn("validate_embedding_snapshot(", self.source)
         self.assertNotIn('"--test-rows"', self.source)
         self.assertNotIn("test_manifest", self.source)
         self.assertNotIn("test_idx", self.source)
