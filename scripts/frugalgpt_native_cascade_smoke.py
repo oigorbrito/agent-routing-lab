@@ -29,6 +29,48 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def validate_artifact_layout(artifact_dir: Path, strategy: dict, budget: float) -> list[str]:
+    """Fail fast unless the directory matches the native LLMCascade.load contract."""
+    budget_key = str(budget)
+    budget_data = strategy.get("budget", {}).get(budget_key)
+    if not isinstance(budget_data, dict):
+        available = sorted(strategy.get("budget", {}).keys())
+        raise SystemExit(
+            f"budget {budget_key!r} is absent from native strategy; available: {available}"
+        )
+    model_ids = budget_data.get("model_list")
+    thresholds = budget_data.get("thres_list")
+    if (not isinstance(model_ids, list) or not model_ids
+            or any(not isinstance(name, str) or not name for name in model_ids)
+            or len(set(model_ids)) != len(model_ids)):
+        raise SystemExit("native strategy model_list must contain unique non-empty service IDs")
+    if not isinstance(thresholds, list) or len(thresholds) != len(model_ids):
+        raise SystemExit("native strategy thres_list must contain one threshold per model")
+
+    # Upstream loadmodelnames() treats every leaf directory as a scorer.
+    leaf_dirs = []
+    for root, dirs, _files in os.walk(artifact_dir):
+        if not dirs and Path(root) != artifact_dir:
+            leaf_dirs.append(Path(root))
+    actual_ids = {str(path.relative_to(artifact_dir)) for path in leaf_dirs}
+    expected_ids = set(model_ids)
+    if actual_ids != expected_ids:
+        raise SystemExit(
+            "scorer directory IDs differ from strategy model_list; "
+            f"missing={sorted(expected_ids - actual_ids)}, "
+            f"unexpected={sorted(actual_ids - expected_ids)}"
+        )
+
+    for service_id in model_ids:
+        scorer_dir = artifact_dir / service_id
+        if not (scorer_dir / "config.json").is_file():
+            raise SystemExit(f"scorer config.json missing for {service_id!r}")
+        if not any((scorer_dir / name).is_file()
+                   for name in ("model.safetensors", "pytorch_model.bin")):
+            raise SystemExit(f"scorer weights missing for {service_id!r}")
+    return list(model_ids)
+
+
 def main() -> int:
     args = parse_args()
     upstream_src = args.upstream_src.resolve()
@@ -55,12 +97,8 @@ def main() -> int:
         )
 
     strategy = json.loads(strategy_file.read_text(encoding="utf-8"))
-    budget_key = str(args.budget)
-    if budget_key not in strategy.get("budget", {}):
-        available = sorted(strategy.get("budget", {}).keys())
-        raise SystemExit(
-            f"budget {budget_key!r} is absent from native strategy; available: {available}"
-        )
+    # Match upstream loadmodelnames() semantics before importing ML dependencies.
+    expected_model_ids = validate_artifact_layout(artifact_dir, strategy, args.budget)
 
     sys.path.insert(0, str(upstream_src))
     # Avoid FrugalGPT/__init__.py and llmvanilla.py import-time side effects.
@@ -95,6 +133,8 @@ def main() -> int:
     native.score_noise_injection = False
 
     model_ids = list(native.LLMChain.model_ids)
+    if model_ids != expected_model_ids:
+        raise SystemExit(f"native loaded model chain drifted from preflight: {model_ids}")
     missing = [model_id for model_id in model_ids if model_id not in fixture]
     if missing:
         raise SystemExit(f"provider fixture is missing strategy services: {missing}")
