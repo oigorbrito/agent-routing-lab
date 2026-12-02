@@ -8,6 +8,7 @@ explicit deployment/bootstrap concern, not something silently emulated here.
 """
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -42,7 +43,7 @@ class _ProviderBridge:
         text, cost = result
         if not isinstance(text, str):
             raise TypeError(f"provider {service_name!r} response text must be a string")
-        if not isinstance(cost, (int, float)) or cost < 0:
+        if not isinstance(cost, (int, float)) or not math.isfinite(float(cost)) or cost < 0:
             raise ValueError(f"provider {service_name!r} must report a non-negative actual cost")
         self._cost = float(cost)
         return text
