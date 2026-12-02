@@ -36,3 +36,31 @@ Construct a CascadeEngine with a mapping of model IDs to Model implementations a
 ## Deliberate limitations
 
 This milestone does not include live provider clients, hard cancellation, per-call timeout enforcement, dataset evaluation, aggregate quality metrics, RouterBench ingestion, or a CLI. Those remain separate roadmap deliverables.
+
+## Native LLM Routing Engine composition
+
+`LLMRoutingEngineStrategy` composes the pinned upstream `RouterGate` and
+`VerifierParams` through `LLMRoutingEngineAdapter` while leaving model
+invocation, budgets, trace, and termination under `CascadeEngine`.
+
+Execution:
+1. The strategy asks the native RouterGate to choose the weak or strong tier
+   using a caller-supplied query embedding.
+2. The engine invokes the selected model through its registered `Model`.
+3. If the weak tier ran, the strategy obtains an answer embedding through the
+   injected `answer_embedder` and asks the native LRE cascade gate to score it.
+4. A rejected weak answer causes the engine to invoke the strong tier; an
+   accepted weak answer terminates. A strong answer terminates without a second
+   verifier decision.
+
+This is now exercised in CI against the pinned LRE source and committed router
+and verifier weights. The test uses deterministic fake model calls (no provider
+API spend) but real native routing/verifier implementations and weights. It
+covers both acceptance and escalation, and checks final answer, call order,
+and accumulated cost.
+
+The embedding functions remain injected deliberately: production must use the
+same embedding model and dimensions used to train the upstream artifacts. This
+composition does not combine FrugalGPT's independent cascade controller; that
+remains an alternative cascade owner pending its large task-specific artifact
+bootstrap. Avoid stacking two controllers over the same decision boundary.
