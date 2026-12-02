@@ -4,11 +4,11 @@ The offline evaluator is implemented in `benchmark/phase3_evaluator.py`. It does
 
 1. A Phase 2 artifact directory that passes `validate_phase2_artifacts`.
 2. The test-only manifest and the exact held-out partition it hashes.
-3. One completed run record per immutable test query ID, containing the model IDs actually called and the model that supplied the final answer.
+3. One completed run record per immutable test query ID, containing the ordered call trace (each entry has `model_id` and finite non-negative `actual_cost`) and the model that supplied the final answer.
 
 The evaluator verifies dataset/model/source pins, test-only scope, partition hash, exact query-ID coverage, and the linkage between the test manifest and the train/validation manifest recorded in Phase 2 provenance. It then joins the already-completed run trace to the recorded RouterBench weak/strong outcomes and computes mean quality, mean cumulative cost, strong-model call rate, weak-only and strong-only baselines, quality retention, and cost savings.
 
-The evaluator does not execute a cascade or infer missing trace decisions. A run must be completed, each called model must belong to the frozen pair, the answer source must have been called, and every held-out query must appear exactly once. Unknown/missing values fail closed.
+The evaluator does not execute a cascade or infer missing trace decisions. A run must be completed, every call must identify a model in the frozen pair and its actual cost, the answer source must have been called, and every held-out query must appear exactly once. Observed cost is summed from per-call trace costs, not estimated by multiplying the corpus's one-shot baseline costs. Unknown/missing values fail closed.
 
 Tests use tiny synthetic fixtures only. They verify aggregation and rejection paths; they are not RouterBench benchmark evidence and must never be reported as empirical model-performance results.
 
