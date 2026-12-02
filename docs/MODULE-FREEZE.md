@@ -1,6 +1,6 @@
 # Module freeze — v1
 
-**Status: frozen for benchmark preparation, not for production deployment.**
+**Status: harness integration frozen for the initial supported scope; training artifacts and comparative evaluation remain separate downstream phases. Not a production-deployment certification.**
 
 Freeze target: `feat/core-cascade-engine` at `a62565a49d0f8b4d3752c1004f5ac256a12e1f7e`.
 Protocol: `adapter_lab.contract` v1 (`AdapterManifest`, `EvaluationRequest`, `EvaluationResult`, `Adapter.evaluate/close`).
@@ -24,7 +24,7 @@ The primary executable path is therefore **LRE RouterGate → CascadeEngine mode
 | `LLMChain.predict` | `stanford-futuredata/FrugalGPT@2b23e6acbd4b39f71912816640dcc59e45aa4b5e` | native policy method with cached responses and caller-supplied scores | integrated adapter; not a scorer-training pipeline |
 | `LLMCascade.load` + `LLMCascade.get_completion` + native `Score` | same FrugalGPT pin; official HEADLINES artifact from DataHolder release `v0.0.1` | original scorer artifact loaded and native cascade executed in Actions run [46788839266](https://github.com/oigorbrito/agent-routing-lab/actions/runs/46788839266) | artifact/inference gate passed; provider calls were deterministic fixtures |
 
-**Composition rule:** FrugalGPT's `LLMCascade` owns its sequential chain and score-based stopping policy. Do not stack it with LRE's router/verifier plus another accept/escalate controller in the same decision boundary. It remains a separate native alternative for comparative evaluation or a future deliberately designed composition. The current successful artifact gate is not live-provider validation or a quality benchmark.
+**Composition rule:** FrugalGPT's `LLMCascade` owns its sequential chain and score-based stopping policy. Do not stack it with LRE's router/verifier plus another accept/escalate controller in the same decision boundary. It remains a separate native alternative for later evaluation or a future deliberately designed composition. The current successful artifact gate is not live-provider validation or a quality benchmark.
 
 ## Deferred candidates
 
@@ -36,31 +36,57 @@ The primary executable path is therefore **LRE RouterGate → CascadeEngine mode
 
 ## Contract freeze
 
-The following are frozen for benchmark preparation:
+The following are frozen for the initial harness integration and must remain true in downstream phases:
 
 1. Protocol version `1`; adapter IDs, upstream project/module, exact upstream commit, and declared capabilities are mandatory manifest fields.
 2. Each adapter evaluates one request and returns structured output, duration, usage and metadata; `close()` releases adapter-owned resources.
 3. Upstream algorithms, weights, thresholds, and decision semantics remain upstream-owned. Adapters translate inputs/outputs only.
 4. Missing capabilities are not simulated. Provider calls, embeddings, scorer training, cache, and artifact provisioning must be identified explicitly as native, injected, fixture, or deferred.
-5. The benchmark harness owns dataset/split provenance, common outcome labels, cost accounting, aggregation, and reporting. It must not feed held-out outcome labels into policy decisions.
+5. The two native cascade policies remain distinct. FrugalGPT's native cascade must not be nested inside the LRE/CascadeEngine decision path.
 
-## Known non-equivalences and no-go constraints
+## Known non-equivalences and constraints
 
 - LRE routing/verifier decisions consume embeddings and its own trained artifacts. FrugalGPT's scorer/chain consumes query-answer scores and a task/model-specific trained chain. Their decision inputs are not interchangeable.
-- FrugalGPT `LLMCascade` and the primary LRE+engine path each own a cascade decision boundary. A comparison must execute them as distinct policies over identical held-out candidate outcomes, not nest one inside the other.
-- No common corpus, score-generation pipeline, and disjoint train/validation/test artifacts have yet been demonstrated for both policies. The head-to-head quality/cost benchmark remains **NO-GO** until the gates in [COMPARATIVE-EVALUATION.md](COMPARATIVE-EVALUATION.md) pass.
+- FrugalGPT `LLMCascade` and the primary LRE+engine path each own a cascade decision boundary. Any later comparison must execute them as distinct policies over identical held-out candidate outcomes, not nest them.
 - Published project metrics are context only. They are not lab results and cannot be combined across papers.
 
-## Freeze exit criteria
+## Phase gates
+
+### Phase 1 — harness assembly
 
 - [x] Exact upstream commits recorded for integrated LRE and FrugalGPT modules.
-- [x] Native LRE router/verifier composition tested with committed upstream artifacts.
+- [x] Native LRE router/verifier composition integrated with pinned artifacts.
 - [x] Original FrugalGPT scorer artifact loaded and native cascade executed.
 - [x] Adapter protocol v1 and capability boundaries documented.
 - [x] Deferred candidates explicitly separated from integrated modules.
-- [ ] Shared benchmark corpus and immutable row IDs selected.
-- [ ] Train/validation/test split manifest and leakage checks implemented.
-- [ ] FrugalGPT scorer predictions and LRE embeddings generated without held-out-label leakage.
-- [ ] Cost, quality, escalation, and latency accounting validated on identical test rows.
+- [x] Unified harness request/response and explicit execution paths delivered in PR #5.
 
-**Decision:** module freeze is complete for the current two native integration families and the generic execution lifecycle. Proceed to benchmark *preparation only*. Do not run or report comparative performance until every unchecked benchmark gate is closed.
+Phase 1 is complete for the initial supported scope, subject to the roadmap and execution-guard documentation PRs being reviewed and consolidated.
+
+### Phase 2 — training and artifact preparation (not started)
+
+- [ ] Freeze the task, weak/strong model pair, source dataset identity/hash, immutable row IDs, and deterministic train/validation/test split manifest.
+- [ ] Verify row alignment, split disjointness, and leakage boundaries before fitting any artifact.
+- [ ] Train FrugalGPT per-model scorers using training rows only; validation rows may be used for validation/calibration, never test labels.
+- [ ] Regenerate LRE router/verifier artifacts using the same agreed training partition and the exact pinned embedding model.
+- [ ] Calibrate native FrugalGPT chain settings and LRE thresholds using validation only.
+- [ ] Record source commits, dataset hash, row-manifest hash, model/embedding/scorer versions, configuration, and artifact hashes.
+- [ ] Inject reproducible artifacts into harness configuration without changing upstream algorithms.
+- [ ] Keep the held-out test outcomes inaccessible to training and calibration procedures.
+
+**Phase 2 exit:** all selected native modules initialize from explicit, reproducible artifacts; the harness configuration points to those artifacts; provenance and train/validation isolation are recorded. This does not authorize or imply comparative evaluation.
+
+### Phase 3 — comparative benchmark (not started; explicit user authorization required)
+
+- [ ] Execute both policies on the exact same held-out test IDs using frozen Phase 2 artifacts and configurations.
+- [ ] Verify that no held-out outcome label enters a policy decision.
+- [ ] Validate escalation cost accounting, quality, cost, escalation, and latency reporting on identical rows.
+- [ ] Store results, split manifest, artifact hashes, and exact upstream commits for reproduction.
+
+**Phase 3 remains NO-GO** until every Phase 3 gate is satisfied and the user explicitly authorizes the benchmark.
+
+## Execution boundary discovered
+
+`experiments/routerbench_personal_compare.py` currently performs LRE router/verifier training, FrugalGPT scorer training, validation calibration, and held-out test evaluation in one invocation. It is therefore **not a Phase 2 training command** and must not be run as part of artifact preparation. Before Phase 2 execution, split this workflow into independently invocable train/artifact-preparation and evaluation commands, with the training command unable to read or report test outcomes. No training or benchmark has been run as part of this documentation gate.
+
+**Decision:** the initial harness integration is frozen. Proceed only to Phase 2 preparation after the Phase 1 documentation gate is accepted; do not execute the combined experiment runner.
