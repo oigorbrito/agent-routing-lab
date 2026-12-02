@@ -1,43 +1,39 @@
 # Agent Routing Lab
 
-**Agent Routing Lab is a model-cascade harness.** Its purpose is to execute and evaluate multi-model inference strategies: start with an economical model, inspect the result, and decide whether to accept it, retry, or escalate to a stronger model under explicit quality, cost, latency, and budget constraints.
+**Agent Routing Lab is a model-cascade harness.** It executes multi-model inference strategies: start with an economical model, inspect the result, then accept, retry or escalate under explicit constraints.
 
-Adapters are replaceable integration boundaries. They connect model providers and routing strategies to the harness; they are not the product and must not define its architecture.
-
-## Product responsibilities
-
-The harness owns cascade orchestration, model invocation contracts, strategy decisions, execution budgets, retries and stop conditions, complete traces, and end-to-end evaluation.
+Adapters are replaceable integration boundaries, not the product. The core runtime owns orchestration, model invocation, budgets, trace and termination; strategy modules preserve their native decision logic.
 
 ## Architecture and roadmap
 
-See [the architecture](docs/ARCHITECTURE.md) and [the project roadmap](docs/ROADMAP.md).
+- [Architecture](docs/ARCHITECTURE.md)
+- [Assembly harness](docs/HARNESS.md)
+- [Cascade engine contract and limits](docs/CASCADE-ENGINE.md)
+- [Project roadmap](docs/ROADMAP.md)
+- [Empirical module map](docs/EMPIRICAL-MODULE-MAP.md)
+- [Frozen module set](docs/MODULE-FREEZE.md)
 
 ## Current implementation status
 
-The repository is an early integration foundation. It has a language-neutral adapter contract, a JSON-over-stdio process bridge, conformance checks, and scoped FrugalGPT and LLM Routing Engine strategy integrations. These integrations operate at specific native decision boundaries using precomputed inputs; they do not constitute a complete cascade runtime.
+The repository now contains a first assembly harness: a generic CascadeEngine with a weak-first policy and deterministic fake models, a native LLM Routing Engine path, and a separate native FrugalGPT cascade path. Provider functions, embeddings and trained artifacts are injected explicitly.
 
-The first product milestone is a working offline cascade using deterministic fake models and a built-in policy. A provider-neutral model interface, central orchestration loop, budgets, traces, and end-to-end evaluation remain roadmap work.
+This is the harness-assembly phase. It does not perform training, dataset calibration or comparative benchmarking. The FrugalGPT and LRE integrations remain separate execution paths; their independent cascade controllers are not stacked.
 
 ## Existing adapter foundation
 
-- Common Python adapter contract: manifest, declared capabilities, evaluate, close.
-- JSON-over-stdio process bridge with a fresh process per evaluation.
-- Reusable adapter conformance checks.
-- Scoped FrugalGPT integration around native `LLMChain.predict`; see [adapter evidence and limitations](docs/FRUGALGpt-LLMCHAIN-ADAPTER.md).
-- Scoped LLM Routing Engine integration around native router/verifier gates; see [adapter evidence and limitations](docs/LLM-ROUTING-ENGINE-ADAPTER.md).
-- Local RouterBench comparison runner at [experiments/routerbench_personal_compare.py](experiments/routerbench_personal_compare.py). It is opt-in and excluded from normal CI; no benchmark result is implied by the runner's existence. See the [comparative evaluation protocol](docs/COMPARATIVE-EVALUATION.md).
+- Common Python adapter contract and JSON-over-stdio process bridge.
+- Reusable adapter conformance utilities.
+- Scoped FrugalGPT and LLM Routing Engine integrations with pinned upstream revisions.
+- RouterBench corpus preparation is retained for a later phase; it is not a benchmark result.
 
 ## Development
 
-```bash
-python scripts/harness.py
-python -m unittest discover -s tests -v
-```
+See [Harness Assembly](docs/HARNESS.md) for runtime wiring and ownership boundaries. No manual tests, training runs or benchmarks are being initiated as part of this work.
 
 ## Adapter principles
 
-- Model adapters invoke a model and return a normalized result; they do not own cascade control flow.
-- Strategy adapters decide or recommend the next action; they do not invoke providers or own the run lifecycle.
-- The core engine validates decisions, enforces budgets, records traces, and handles failures.
-- Preserve upstream algorithms and native semantics; adapters translate interfaces and manage lifecycle only.
+- Model adapters invoke a model and return normalized results.
+- Strategy adapters expose routing decisions; they do not invoke providers.
+- The engine alone owns orchestration, budgets, trace and termination.
+- Preserve upstream algorithms, weights, thresholds and semantics.
 - Keep upstream integrations optional and independently replaceable.

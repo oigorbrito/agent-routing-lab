@@ -2,14 +2,25 @@
 
 ## Canonical local verification
 
-```bash
-python scripts/harness.py
-python -m unittest discover -s tests -v
-```
+Run from the repository root:
 
-## Current test scope
+    python scripts/harness.py
+    python -m unittest discover -s tests -v
 
-This template tests only the harness itself. Add your stack-specific tests and verification commands (e.g., `pytest`, `npm test`, `go test`, `dotnet test`, `cargo test`) as implementation emerges.
+The default test suite is deterministic and does not require provider credentials or external model APIs. It covers:
+- the repository's adapter contracts and protocol bridge;
+- the native cascade engine, weak-first policy, deterministic fake models, call/depth/cost budgets, retries, traces, and failure handling.
+
+## GitHub Actions
+
+The verify workflow runs the repository harness and complete default unittest suite. Separate jobs execute the pinned FrugalGPT and LLM Routing Engine decision paths. Those integration jobs do not call live model-provider APIs and do not constitute a complete model-cascade benchmark.
+
+## Scope and limitations
+
+- Native engine tests use deterministic fake models; they prove orchestration behavior, not model quality or live provider latency.
+- Upstream integration tests prove only their documented decision boundaries.
+- Hard cancellation and per-call timeout for synchronous provider calls are not implemented yet.
+- RouterBench evaluation must run complete cascades through the common engine before empirical strategy comparisons are claimed.
 
 ## Maturity trigger
 

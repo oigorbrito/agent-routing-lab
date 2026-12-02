@@ -1,190 +1,120 @@
-# Roadmap — Model Cascade Harness
+# Roadmap — Modular LLM Cascade Harness
 
 ## North star
 
-Deliver a working, measurable model-cascade harness. A user submits a task, the harness calls an economical model first, evaluates the intermediate result, and then accepts, retries, or escalates to a stronger model under explicit constraints. Every run must be inspectable and comparable.
+Build one provider-agnostic harness that can assemble and run model cascades from original modules taken from established projects. The product is the **cascade harness**. Adapters are only the thin integration boundary; they are not the product or a separate framework to optimize.
 
-**The runtime and its empirical evaluation are the product. Integrations are supporting infrastructure.** Work is not considered a milestone merely because an adapter, protocol, or upstream library works in isolation.
+Keep upstream algorithms, weights, thresholds, configuration and decision semantics intact. The harness owns module registration, dependency wiring, normalized invocation, execution lifecycle, budgets, traces and termination where that lifecycle is not already owned by a native upstream cascade.
 
-## Product acceptance test
+## Selected project modules and their roles
 
-The project is not considered an operational cascade harness until this single workflow works end to end:
+| Project | Native module(s) selected | Role in the system | Integration status / constraint |
+|---|---|---|---|
+| **LLM Routing Engine** | `gateway.router.RouterGate`; `gateway.verifier.VerifierGate` / `routing.verifier.VerifierParams` | Predictive pre-generation routing and post-generation weak-answer verification | Primary native decision modules. Preserve matching artifacts, embedding model and thresholds. Integrated through the strategy adapter into the generic engine. |
+| **FrugalGPT** | `src/FrugalGPT/llmcascade.py` (`LLMCascade`); `src/FrugalGPT/llmchain.py` (`LLMChain`); `src/FrugalGPT/scoring.py` (`Score`) | Native sequential cascade, score gates and cost/quality chain policy | Native adapter exists and the official HEADLINES scorer artifact was loaded. FrugalGPT owns its cascade decision boundary; keep it as a separate native execution policy, not nested inside the LRE controller path. |
+| **RouteLLM** | Family-specific routers in `routellm/controller.py` and `routellm/routers/` | Alternative pre-generation router | Deferred challenger. No runtime adapter selected yet; family-specific checkpoints and dependency bootstrap must be treated separately. Do not wrap the whole Controller as if every router family were interchangeable. |
+| **RouterBench** | Dataset, recorded model outcomes and replay/evaluation conventions | Common workload and recorded outcomes for the later training/evaluation phase | Data/evidence source, not a runtime agent or routing module. Corpus artifact and split manifest already exist; no benchmark execution in the current phase. |
+| **LLMRouterBench** | Baselines and comparative evaluation methodology | External evidence for candidate selection and later comparison design | Evidence source only; not a runtime module. |
+| **Haystack Components** | Typed component contract and integration conventions | Adapter-contract design reference | Reuse the pattern only. Haystack Pipeline is not a runtime dependency. |
 
-1. Submit a task and choose a weak/strong model pair.
-2. Select a routing policy and configure call, depth, cost, and time limits.
-3. Execute the weak model.
-4. Evaluate its result using decision-time signals.
-5. Accept it or invoke retry/escalation according to the policy.
-6. Return a final result with a complete ordered trace.
-7. Score the result and report quality, cost, latency, calls, and escalation.
-8. Re-run the same task/configuration and reproduce the run where model determinism permits.
+Detailed source paths, pins, evidence and caveats: [Empirical Module Map](docs/EMPIRICAL-MODULE-MAP.md). Exact integrated boundaries and upstream commits: [Module Freeze](docs/MODULE-FREEZE.md).
 
-All built-in and external strategies must use this same execution path and accounting.
+## Runtime composition
 
-## Current baseline
+There are two native execution paths. They must remain distinct unless a later design explicitly proves a safe composition boundary.
 
-The repository currently provides an integration foundation, not the product workflow:
+### Path A — primary generic harness path
 
-- [x] Generic adapter protocol and JSON-over-stdio process bridge.
-- [x] Adapter conformance and protocol tests.
-- [x] Partial FrugalGPT integration at its LLMChain decision boundary using precomputed responses/scores.
-- [x] Partial LLM Routing Engine integration at router/verifier decision boundaries using precomputed artifacts.
-- [x] Initial product/architecture documentation.
-- [ ] A first-class cascade run and execution loop.
-- [ ] A provider-neutral model invocation interface and registry.
-- [ ] A built-in policy and verifier usable without upstream projects.
-- [ ] Central execution limits, budgets, and failure semantics.
-- [ ] End-to-end traces and run-level metrics.
-- [ ] Dataset evaluator that executes complete cascades.
-- [ ] RouterBench results produced through the common runtime.
+`LLM Routing Engine RouterGate → selected model invocation → LLM Routing Engine VerifierGate for weak answers → accept or escalate through CascadeEngine`
 
-The existing FrugalGPT and LLM Routing Engine work does not yet execute a complete cascade. It must not be reported as end-to-end harness functionality.
+- RouterGate chooses the model tier before generation.
+- The model adapter invokes the selected provider/model and normalizes the response.
+- VerifierGate evaluates a weak-tier answer using its matching embedding and trained artifacts.
+- The generic CascadeEngine owns the request lifecycle, budgets, trace, retries/failure handling and termination.
+- The strategy adapter translates between the engine contract and the native LRE API. It does not replace the router or verifier algorithm.
 
----
+### Path B — native FrugalGPT alternative
 
-## Milestone 0 — Establish a reliable development gate
+`FrugalGPT LLMCascade / LLMChain → native Score gates → native chain continuation or termination`
 
-**Priority: P0 | Purpose: make every subsequent runtime change verifiable**
+- Keep FrugalGPT's native scorer, chain strategy, thresholds and stopping logic.
+- The FrugalGPT adapter translates requests/provider calls/results only.
+- Do not place LLMCascade inside CascadeEngine or stack its accept/escalate logic with LRE's verifier without a deliberately designed, separately justified composition.
 
-- [ ] Make the default test command reliable and document the supported Python/runtime environment.
-- [ ] Ensure CI installs all required dependencies from declared project requirements.
-- [ ] Separate fast deterministic unit tests from optional integration/benchmark jobs.
-- [ ] Define a required CI gate for formatting/linting (if configured), unit tests, and type/static checks (if configured).
-- [ ] Record the exact commands used locally and in CI.
+### Adapter architecture
 
-**Acceptance criteria**
-- A clean checkout can install dependencies and run the required test suite.
-- CI failures identify the failing gate and are reproducible locally.
-- External credentials and network access are not required for the default test suite.
+Use one stable contract across integrations (see [Adapter Contract](docs/ADAPTER-CONTRACT.md)):
 
-## Milestone 1 — Build the smallest complete cascade (P0)
+1. **Model adapters:** provider/model invocation only; return normalized response, usage, duration and metadata.
+2. **Strategy adapters:** expose native routing, verification or policy decisions; do not invoke providers or own the global run lifecycle.
+3. **Native-cascade adapters:** delegate to a native cascade such as FrugalGPT when that project already owns sequencing and stopping.
+4. **Harness/runtime:** registers modules, injects dependencies and artifacts, chooses an execution path, passes normalized requests, collects traces and closes adapter-owned resources.
+5. **Provider and artifact configuration:** explicit injection. No silent SDK bootstrap, credential discovery, artifact downloads or invented capabilities.
 
-**Priority: P0 | Purpose: prove the product's central behavior before adding providers**
+Each adapter manifest records stable adapter ID, upstream repository/module, exact commit, protocol version and only the capabilities actually exposed. Thin adapters may translate types, isolate dependencies and manage lifecycle; they must not port, rewrite or substitute upstream algorithms.
 
-Implement one vertical slice using deterministic fake models.
+## Delivery sequence — fixed order
 
-- [ ] Define the run request: task, model tiers, policy, execution limits, metadata, and seed.
-- [ ] Define the normalized model call/result contract, including output, usage, duration, cost/provenance, and structured errors.
-- [ ] Define typed policy decisions: call a model, accept, retry, or abort, with a reason.
-- [ ] Implement a model registry and deterministic fake weak/strong models.
-- [ ] Implement the cascade engine as the sole owner of model invocation and run-state transitions.
-- [ ] Implement a built-in weak-first policy with a deterministic verifier signal.
-- [ ] Support the core path: weak answer accepted; weak answer rejected and strong model called; strong answer accepted.
-- [ ] Define explicit terminal states and behavior for invalid decisions and model errors.
+### Phase 1 — assemble the harness (CURRENT)
 
-**Acceptance criteria**
-- A single command/test can run a complete weak-to-strong cascade offline.
-- Tests assert exact call order, final answer, decisions, and terminal state.
-- The core workflow does not import or require FrugalGPT, LLM Routing Engine, or provider SDKs.
+**Goal:** finish the executable assembly shell and its module boundaries. No training and no benchmark work in this phase.
 
-## Milestone 2 — Make execution bounded and inspectable (P0)
+- [x] Freeze the initial module choices and record upstream pins and boundaries.
+- [x] Establish the common adapter contract and generic CascadeEngine.
+- [x] Implement the native LRE strategy/adapter path in the generic engine.
+- [x] Implement the FrugalGPT native cascade adapter as a separate execution path.
+- [x] Add the first `harness/` assembly entry point and document dependency injection.
+- [x] Finish wiring the module registry and configuration so execution paths are selected explicitly.
+- [x] Complete the provider/model adapter boundary and explicit lifecycle ownership.
+- [x] Make the harness assembly configuration describe both native paths, their required artifacts, embeddings and capabilities.
+- [x] Add a unified request/response envelope and runnable deployment entry point; preserve trace-scope metadata across native paths.
+- [ ] Expose FrugalGPT native score/stop decisions in its trace without changing upstream decision semantics; current trace records model calls only.
+- [x] Record any remaining unsupported modules as deferred; do not add them just to fill a slot.
 
-**Priority: P0 | Purpose: prevent runaway cascades and explain every run**
+**Exit:** the harness can be configured to assemble either supported native execution path, with clear ownership and no hidden initialization. This is an assembly milestone, not a performance or quality claim.
 
-- [ ] Enforce maximum model calls and cascade depth centrally before each call.
-- [ ] Enforce cost and elapsed-time budgets; define behavior when a cost is unknown.
-- [ ] Support timeout, retry policy, fallback, cancellation, and explicit failure outcomes.
-- [ ] Record an ordered event trace for decisions, calls, verifier results, retries, escalations, and termination.
-- [ ] Include per-call and aggregate usage/cost/latency with provenance.
-- [ ] Add tests for every budget boundary and failure/termination path.
+### Phase 2 — training and artifact preparation (AFTER HARNESS)
 
-**Acceptance criteria**
-- No strategy can bypass engine-owned limits or invoke a model directly.
-- Every run, including failed and budget-exhausted runs, produces a valid final status and trace.
-- Accounting tests prove that calls rejected by a budget are not executed or charged.
+**Goal:** produce the task/model-pool-specific artifacts required by the selected native modules.
 
-## Milestone 3 — Add a common evaluation system (P1)
+- Regenerate LRE router and verifier artifacts using the agreed training partition and the exact pinned embedding model.
+- Train FrugalGPT Score models on training rows only; preserve the native Score interface.
+- Calibrate native policy thresholds/chain configuration on validation data only.
+- Store artifact provenance: source commits, model IDs, embedding/scorer versions, training row manifest, configuration and hashes.
+- Keep test outcomes isolated from training and calibration.
+- Inject the resulting artifacts into the harness configuration without changing upstream algorithms.
 
-**Priority: P1 | Purpose: compare cascade behavior rather than isolated components**
+**Exit:** every selected module can be initialized from explicit, reproducible artifacts and the harness configuration points to those artifacts. No comparative benchmark is implied by successful training.
 
-- [ ] Define a versioned task/dataset schema and immutable task identifiers.
-- [ ] Separate decision-time signals from evaluator-only reference labels.
-- [ ] Implement an evaluator that runs every policy through the same cascade engine.
-- [ ] Add baseline policies: always-weak, always-strong, weak-first with fixed verifier threshold, and random (seeded).
-- [ ] Measure task quality, cost/task, latency/task, calls/task, escalation rate, failure rate, and budget-exhaustion rate.
-- [ ] Report quality/cost trade-offs, Pareto frontier, and uncertainty intervals where sample size permits.
-- [ ] Persist dataset/configuration hashes, model revisions, seeds, environment metadata, and raw traces.
-- [ ] Add leakage tests proving reference outcomes cannot affect live policy decisions.
+### Phase 3 — comparative benchmark (LAST; requires explicit authorization)
 
-**Acceptance criteria**
-- Policies are compared on identical tasks, model choices, budgets, and accounting rules.
-- Results can be regenerated from versioned inputs and configuration.
-- Reports distinguish measured values from estimates or replayed dataset values.
+- Only begin after harness assembly and training are complete.
+- Use the immutable held-out test rows and common cost/quality accounting.
+- Compare the assembled LRE path, native FrugalGPT path and agreed baselines on identical inputs.
+- Preserve traces and provenance; attribute component effects only when supported by controlled comparisons.
+- Do not run a benchmark-of-benchmarks or recursively optimize the evaluation process.
 
-## Milestone 4 — Run RouterBench through the harness (P1)
+**No benchmark, metric tuning or performance testing is part of Phases 1 or 2.** Start this phase only after the user explicitly authorizes it.
 
-**Priority: P1 | Purpose: produce the first defensible empirical benchmark**
+## Current project status
 
-RouterBench is a benchmark workload, not the runtime architecture. Its data and artifacts must enter through the evaluator while all policies execute through the same engine.
+- Current phase: **Phase 1 — harness assembly**; implementation is assembled and awaiting the normal PR gate/review.
+- The CLI entry point is `scripts/run_harness.py`; configuration is supplied by an importable factory and provider dependencies remain caller-owned.
+- Initial harness files exist under `harness/`; the unified `run()` entry point now requires an explicit `execution_path` and owns adapter lifecycle; see [Harness Assembly](docs/HARNESS.md).
+- LRE and FrugalGPT native adapters and their source pins are recorded in [Module Freeze](docs/MODULE-FREEZE.md).
+- RouterBench corpus and split manifest were provisioned for later use; they are not being used for benchmark execution now.
+- No training is being performed in the current phase.
+- No comparative benchmark is authorized or running.
+- The LRE trace includes engine decisions and model calls. FrugalGPT trace scope is explicitly limited to native provider/model calls; score/stop internals remain upstream-owned and are a deferred observability enhancement, not fabricated by the adapter.
+- Remaining Phase 1 gate: define one cross-path response/trace envelope and a runnable deployment entry point without fabricating FrugalGPT decision events.
+- PR #5 remains the integration branch; do not merge unless explicitly requested.
 
-- [ ] Inspect RouterBench schema and select tasks/fields appropriate to the chosen weak/strong model pair.
-- [ ] Verify provenance and availability of candidate outputs, quality labels, token/cost data, and task IDs.
-- [ ] Implement a versioned importer and leakage-safe train/validation/test manifests.
-- [ ] Train or load calibration artifacts only from permitted training data; calibrate on validation and freeze before test.
-- [ ] Execute complete cascades on held-out tasks through the common engine.
-- [ ] Compare built-in baselines and eligible research policies on the exact same test set.
-- [ ] Report quality, cost, latency, calls, escalation, failures, budget exhaustion, and Pareto frontier.
-- [ ] Label recorded/replayed costs and latencies separately from live measured provider values.
+## Explicit non-goals for the current phase
 
-**Acceptance criteria**
-- Benchmark results represent end-to-end cascade runs, not adapter conformance or upstream-only routing scores.
-- Every policy uses the same task set, model pair, limits, and evaluator.
-- The report includes enough provenance to reproduce the experiment and inspect individual traces.
+- No new benchmark runs, local performance measurements or metric tuning.
+- No training, scorer fitting or threshold calibration.
+- No adapter-framework benchmark or benchmark-of-benchmarks.
+- No rewrite of upstream algorithms.
+- No automatic expansion into unrelated agent runtimes.
+- No merge without explicit instruction.
 
-## Milestone 5 — Connect live models and external policies (P1, after the core)
-
-**Priority: P1 | Purpose: extend a proven runtime without changing its semantics**
-
-- [ ] Add at least one real model provider behind the normalized model interface.
-- [ ] Normalize provider usage, pricing, latency, timeouts, rate limits, and errors.
-- [ ] Keep credentials out of source, fixtures, traces, and CI logs.
-- [ ] Integrate FrugalGPT only as a policy that returns typed engine decisions.
-- [ ] Integrate LLM Routing Engine only as a policy that returns typed engine decisions.
-- [ ] Ensure upstream components cannot invoke models or own retries, budgets, or run state.
-- [ ] Compare external policies against built-in baselines using the common evaluator.
-
-**Acceptance criteria**
-- At least one live-model cascade completes through the same engine used by fake models.
-- Removing either upstream integration does not affect core runtime or baseline evaluation.
-- External policies cannot bypass tracing, budget enforcement, or evaluator controls.
-
-## Milestone 6 — Make the harness usable and operable (P2)
-
-- [ ] Provide a stable CLI/API for configuring and executing runs.
-- [ ] Export JSONL traces and machine-readable aggregate reports.
-- [ ] Add optional run/result persistence.
-- [ ] Add concurrency controls, rate limiting, and safe cancellation.
-- [ ] Add vendor-neutral observability hooks.
-- [ ] Version public contracts and document compatibility guarantees.
-
-**Acceptance criteria**
-- A user can configure, run, inspect, and compare cascades without editing internal code.
-- Operational features do not change core decision or accounting semantics.
-
----
-
-## Explicit non-goals
-
-- Building an adapter-learning project or treating adapter count as progress.
-- Reproducing every upstream framework feature before a working native cascade exists.
-- Comparing routing algorithms using incompatible datasets, model pairs, budgets, or metrics.
-- Calling isolated adapter tests, mocked upstream gates, or a successful CI job an end-to-end benchmark.
-- Adding provider integrations before the fake-model cascade and its invariants are tested.
-
-## Execution order
-
-| Order | Deliverable | Gate |
-|---|---|---|
-| 1 | Reliable CI and deterministic test baseline | Clean checkout passes required tests |
-| 2 | Minimal weak-first/strong-fallback cascade | Offline end-to-end test passes |
-| 3 | Budgets, failures, cancellation, and traces | Invariant and boundary tests pass |
-| 4 | Common evaluator and baseline policies | Same tasks/configs produce comparable reports |
-| 5 | RouterBench end-to-end experiment | Held-out benchmark is reproducible |
-| 6 | Live model and external policy integrations | All integrations use the common runtime |
-| 7 | CLI, persistence, concurrency, observability | Usable operational workflow |
-
-**Rule for prioritization:** choose the next task that closes the earliest unmet acceptance gate above. Do not prioritize work merely because an upstream adapter or integration is available.
-
-## Definition of done
-
-The harness is delivered when a user can submit a task, select weak/strong models and a policy, set execution budgets, run a complete cascade, inspect every decision and model call, and obtain reproducible quality/cost/latency metrics. RouterBench must exercise that same runtime on held-out data. Adapter conformance is supporting evidence only, never the definition of product completion.

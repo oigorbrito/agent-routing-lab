@@ -84,7 +84,7 @@ def contains_placeholder(path: Path, tokens=("TBD", "STATUS: NOT_RELEASED", "STA
     return any(t in text for t in tokens)
 
 
-SOURCE_DIRS = ("src", "app", "lib", "pkg", "cmd", "internal", "packages")
+SOURCE_DIRS = ("src", "app", "lib", "pkg", "cmd", "internal", "packages", "cascade")
 TEST_DIRS = ("tests", "test", "spec", "__tests__")
 COLOCATED_TEST_PATTERNS = ("*_test.*", "*.test.*", "*.spec.*", "*Test.*", "*Tests.*")
 
