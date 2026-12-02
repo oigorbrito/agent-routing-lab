@@ -15,7 +15,7 @@
 
 The pinned upstream revision is `mangnit/llm-routing-engine@0e1bf796e1d9599d33776d5ae5d9f91931df5c88`. Its committed router/verifier weights are already used by the harness integration and CI composition path. This proves native loading/decision compatibility for that upstream artifact set.
 
-**Reuse classification for RouterBench Phase 2: UNKNOWN / NOT YET PROVEN.** The repository records no evidence that these committed weights were trained on the exact frozen RouterBench row IDs/split and the exact MiniLM snapshot pinned for this experiment (`119db08db89d1ebea18d6ca349f22ef21052e0d5`). Do not represent them as the newly prepared RouterBench artifacts unless that provenance is independently established.
+**Reuse classification for the frozen RouterBench Phase 2 workload: NOT COMPATIBLE / INTEGRATION-ONLY.** The pinned upstream configs record 26,275 train / 2,924 validation / 7,298 test rows, while this repository's frozen, prompt-grouped corpus after the three invalid train-row exclusions is 26,266 / 2,925 / 7,303. The upstream training scripts use their own stratified split and do not emit immutable row-ID manifests. The configs identify `sentence-transformers/all-MiniLM-L6-v2` but record no immutable model revision; this experiment pins `119db08db89d1ebea18d6ca349f22ef21052e0d5`. These are concrete provenance mismatches, not merely missing paperwork. Keep the upstream weights for integration/CI only; do not reuse them as RouterBench Phase 2 artifacts. Regenerate RouterBench-specific LRE weights on the frozen train/validation partitions and pinned MiniLM snapshot through the user-selected external Jules schedule.
 
 ### FrugalGPT
 
