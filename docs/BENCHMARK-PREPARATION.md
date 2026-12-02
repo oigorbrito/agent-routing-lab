@@ -52,6 +52,16 @@ The LRE source/config records the model ID but not a model revision or row-ID ma
 
 The matrix adapter is implemented in `benchmark/frugalgpt_training.py` and covered by unit tests. It uses the native FrugalGPT scorer, optimizer, and prediction path; the adapter only translates RouterBench's precomputed continuous outcomes into the optimizer's input matrices. It is distinct from the already-passed HEADLINES `LLMCascade.get_completion()` artifact/inference smoke gate. Scorer training and validation calibration have **not** yet been run.
 
+## Phase 2 artifact output gate
+
+After the external Jules train-only schedule completes, validate the complete output directory before wiring any weights into the harness:
+
+```bash
+python scripts/validate_phase2_artifacts.py --artifacts-dir /path/to/routerbench-phase2-artifacts
+```
+
+The gate verifies the exact dataset/model pair and upstream/embedding pins, train/validation-only provenance, row counts, LRE router/verifier configuration, native FrugalGPT policy/strategy agreement, required scorer/model files, and the SHA-256 of every artifact file. It rejects missing, changed, unexpected, or path-traversing files and any test-partition metadata. It does not load model weights, run inference, train, calibrate, or benchmark. A successful result is an artifact-integrity/provenance gate only; Phase 3 still requires separate authorization.
+
 ## Common test protocol
 
 Both policies must receive the same immutable test query IDs, prompt, weak/strong candidate answers, and observed costs/quality labels. Decision features are kept in a separate object from outcomes:
