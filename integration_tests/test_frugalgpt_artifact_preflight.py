@@ -4,8 +4,12 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
-from scripts.frugalgpt_native_cascade_smoke import validate_artifact_layout
+from scripts.frugalgpt_native_cascade_smoke import (
+    validate_active_scorer_heads,
+    validate_artifact_layout,
+)
 
 
 class FrugalGPTArtifactPreflightTests(unittest.TestCase):
@@ -35,15 +39,20 @@ class FrugalGPTArtifactPreflightTests(unittest.TestCase):
                 ["cheap/model", "strong/model"],
             )
 
-    def test_rejects_strategy_scorer_directory_drift(self):
+    def test_accepts_additional_native_leaf_scorer(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             strategy = self._fixture(root)
-            (root / "unexpected").mkdir()
-            (root / "unexpected" / "config.json").write_text("{}", encoding="utf-8")
-            (root / "unexpected" / "pytorch_model.bin").write_bytes(b"fixture")
-            with self.assertRaisesRegex(SystemExit, "directory IDs differ"):
-                validate_artifact_layout(root, strategy, 0.01)
+            extra = root / "unexpected"
+            extra.mkdir()
+            (extra / "config.json").write_text(
+                json.dumps({"model_type": "distilbert", "num_labels": 1}), encoding="utf-8"
+            )
+            (extra / "pytorch_model.bin").write_bytes(b"fixture")
+            self.assertEqual(
+                validate_artifact_layout(root, strategy, 0.01),
+                ["cheap/model", "strong/model"],
+            )
 
     def test_rejects_scorer_without_loadable_weights(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -70,14 +79,12 @@ class FrugalGPTArtifactPreflightTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "defaults to a DistilBERT tokenizer"):
                 validate_artifact_layout(root, strategy, 0.01)
 
-    def test_rejects_non_binary_scorer(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            strategy = self._fixture(root)
-            config = root / "cheap/model/config.json"
-            config.write_text(json.dumps({"model_type": "distilbert", "num_labels": 3}), encoding="utf-8")
-            with self.assertRaisesRegex(SystemExit, "num_labels=2"):
-                validate_artifact_layout(root, strategy, 0.01)
+    def test_rejects_non_binary_loaded_active_scorer(self):
+        score = SimpleNamespace(
+            get_model=lambda: SimpleNamespace(config=SimpleNamespace(num_labels=3))
+        )
+        with self.assertRaisesRegex(SystemExit, "num_labels=2"):
+            validate_active_scorer_heads(["cheap/model"], {"cheap/model": score})
 
     def test_rejects_path_traversal_service_id(self):
         with tempfile.TemporaryDirectory() as temp:
