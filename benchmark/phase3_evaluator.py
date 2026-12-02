@@ -210,14 +210,43 @@ def evaluate_held_out(
         strong_cost.append(float(candidates["strong"]["cost"]))
         record = indexed_runs[row["query_id"]]
         calls = record["calls"]
-        observed_cost.append(sum(float(call["actual_cost"]) for call in calls))
+        try:
+            call_cost = math.fsum(float(call["actual_cost"]) for call in calls)
+        except OverflowError as exc:
+            raise EvaluationInputError(f"run {row['query_id']} cumulative actual cost overflowed") from exc
+        if not math.isfinite(call_cost):
+            raise EvaluationInputError(f"run {row['query_id']} cumulative actual cost is not finite")
+        observed_cost.append(call_cost)
         answer_tier = "weak" if record["answer_model_id"] == EXPECTED_MODEL_PAIR["weak"] else "strong"
         observed_quality.append(float(candidates[answer_tier]["quality"]))
         strong_call_count += int(any(call["model_id"] == EXPECTED_MODEL_PAIR["strong"] for call in calls))
 
     count = len(rows)
-    mean = lambda values: sum(values) / count
-    strong_baseline_cost = mean(strong_cost)
+
+    def mean(values: list[float], label: str) -> float:
+        try:
+            value = math.fsum(values) / count
+        except OverflowError as exc:
+            raise EvaluationInputError(f"{label} aggregation overflowed") from exc
+        if not math.isfinite(value):
+            raise EvaluationInputError(f"{label} aggregation is not finite")
+        return value
+
+    weak_mean_quality = mean(weak_quality, "weak baseline quality")
+    weak_mean_cost = mean(weak_cost, "weak baseline cost")
+    strong_mean_quality = mean(strong_quality, "strong baseline quality")
+    strong_baseline_cost = mean(strong_cost, "strong baseline cost")
+    observed_mean_quality = mean(observed_quality, "observed quality")
+    observed_mean_cost = mean(observed_cost, "observed cost")
+    quality_retention = observed_mean_quality / strong_mean_quality if strong_mean_quality else None
+    cost_savings = (
+        (strong_baseline_cost - observed_mean_cost) / strong_baseline_cost
+        if strong_baseline_cost else None
+    )
+    for label, value in (("quality retention", quality_retention), ("cost savings", cost_savings)):
+        if value is not None and not math.isfinite(value):
+            raise EvaluationInputError(f"{label} metric is not finite")
+
     result = {
         "status": "evaluated",
         "evidence_scope": "held_out_recorded_outcomes_joined_to_completed_run_traces",
@@ -226,14 +255,13 @@ def evaluate_held_out(
         "phase2_artifacts_validated": True,
         "artifact_hashes_verified": True,
         "metrics": {
-            "mean_quality": mean(observed_quality),
-            "mean_cost": mean(observed_cost),
+            "mean_quality": observed_mean_quality,
+            "mean_cost": observed_mean_cost,
             "strong_model_call_rate": strong_call_count / count,
-            "weak_only_baseline": {"mean_quality": mean(weak_quality), "mean_cost": mean(weak_cost)},
-            "strong_only_baseline": {"mean_quality": mean(strong_quality), "mean_cost": strong_baseline_cost},
-            "quality_retention_vs_strong": mean(observed_quality) / mean(strong_quality) if mean(strong_quality) else None,
-            "cost_savings_vs_strong": (strong_baseline_cost - mean(observed_cost)) / strong_baseline_cost
-            if strong_baseline_cost else None,
+            "weak_only_baseline": {"mean_quality": weak_mean_quality, "mean_cost": weak_mean_cost},
+            "strong_only_baseline": {"mean_quality": strong_mean_quality, "mean_cost": strong_baseline_cost},
+            "quality_retention_vs_strong": quality_retention,
+            "cost_savings_vs_strong": cost_savings,
         },
     }
     return result
