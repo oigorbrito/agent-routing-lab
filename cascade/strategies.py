@@ -79,6 +79,11 @@ class LLMRoutingEngineStrategy:
     def decide(self, context: DecisionContext):
         from adapter_lab.contract import EvaluationRequest
 
+        if (context.request.weak_model_id, context.request.strong_model_id) != (
+            self._weak_model, self._strong_model
+        ):
+            return Abort("request model pair does not match the native LRE strategy configuration")
+
         if not context.history:
             result = self._adapter.evaluate(EvaluationRequest(
                 input={"query_embedding": self._query_embedding},
