@@ -83,6 +83,14 @@ class Phase3EvaluatorTests(unittest.TestCase):
 
     @patch("benchmark.phase3_evaluator.validate_phase2_artifacts",
            return_value={"status": "valid", "artifact_hashes_verified": True})
+    def test_counts_repeated_model_calls_in_cumulative_cost(self, _validator):
+        runs = [dict(item) for item in self.runs]
+        runs[0]["called_model_ids"] = [EXPECTED_MODEL_PAIR["weak"], EXPECTED_MODEL_PAIR["weak"]]
+        result = evaluate_held_out(self.artifacts, self.manifest_path, runs)
+        self.assertAlmostEqual(result["metrics"]["mean_cost"], 0.035)
+
+    @patch("benchmark.phase3_evaluator.validate_phase2_artifacts",
+           return_value={"status": "valid", "artifact_hashes_verified": True})
     def test_rejects_run_records_with_missing_test_query(self, _validator):
         with self.assertRaisesRegex(EvaluationInputError, "exactly cover"):
             evaluate_held_out(self.artifacts, self.manifest_path, self.runs[:1])
