@@ -36,7 +36,7 @@ There is no defensible universal winner across these papers: workloads, model po
 | Project | Repository | Relevant source paths | License / integration note |
 |---|---|---|---|
 | LLM Routing Engine | https://github.com/mangnit/llm-routing-engine | `routing/learned.py`, `routing/verifier.py`, `gateway/router.py`, `gateway/verifier.py`, `gateway/cache/semantic.py`, `gateway/backends.py` | MIT. Pin commit and matching artifacts; dependencies vary by component. |
-| FrugalGPT | https://github.com/stanford-futuredata/FrugalGPT | `src/FrugalGPT/llmcascade.py`, `src/FrugalGPT/llmchain.py`, `src/FrugalGPT/scoring.py` | Apache-2.0. Legacy dependencies and task-specific artifacts; isolate environment. |
+| FrugalGPT | https://github.com/stanford-futuredata/FrugalGPT | `src/FrugalGPT/llmcascade.py`, `src/FrugalGPT/llmchain.py`, `src/FrugalGPT/scoring.py` | Apache-2.0 (`LICENSE`; `setup.py` has a conflicting MIT classifier). Legacy dependencies and very large task-specific artifacts; isolate environment. |
 | RouteLLM | https://github.com/lm-sys/RouteLLM | `routellm/controller.py`, `routellm/routers/routers.py`, router family modules | Apache-2.0. Multiple router families/checkpoints; choose based on evidence for the target workload. |
 | RouterBench | https://github.com/withmartian/routerbench | `routers/*`, `evaluate_routers.py`, `evaluation/*` | MIT. Primarily benchmark infrastructure and recorded outcomes, not a production cascade controller. |
 | LLMRouterBench | https://github.com/ynulihao/LLMRouterBench | Benchmark framework/data | Verify code and dataset licenses separately before reuse; evidence source at this stage. |
@@ -72,3 +72,14 @@ The router families are not interchangeable artifact adapters:
 A generic adapter around `Controller` would therefore hide substantial family-specific bootstrap and artifact requirements. A family-specific MF adapter could be evaluated later, but it should be added only with a pinned commit, matching checkpoint, and a live test against the native `route` method. Do not wrap the whole Controller or silently substitute a local router implementation.
 
 **Current selection:** keep LLM Routing Engine's RouterGate + VerifierGate as the first reusable routing/gating candidate because this repository already executes both native gates against pinned upstream weights in CI. Keep RouteLLM as a challenger, not as a currently integrated module.
+
+## FrugalGPT artifact/bootstrap gate (verified)
+
+The upstream README's documented bootstrap is not a lightweight CI fixture. For the original HEADLINES strategy it downloads:
+- `HEADLINES.zip` from `lchen001/DataHolder` release `v0.0.1`: approximately 942 MiB, containing the strategy/scorer tree expected by `LLMCascade.load`.
+- `HEADLINES.sqlite`: approximately 272 MiB, plus `qa_cache.sqlite` (approximately 0.1 MiB).
+- The upstream `LLMCascade.__init__` constructs `LLMVanilla`; importing that module loads the GPT-2 tokenizer and the legacy provider/service configuration. `LLMCascade.load` then loads the JSON strategy and each scorer model from the artifact tree.
+
+The DataHolder release `v0.0.3` also exposes model bundles around 1.1–1.4 GiB each, so changing to those artifacts is not a small fix. The FrugalGPT repository's pinned `LICENSE` is Apache-2.0; its `setup.py` advertises an MIT classifier, which conflicts with the actual license file. Treat the LICENSE file as the source of truth and retain this metadata discrepancy in the inventory.
+
+**Decision:** do not make CI download nearly a gigabyte of strategy/scorer assets or initialize provider/tokenizer infrastructure merely to turn the existing adapter test green. The native adapter remains a valid thin execution boundary, but full live cascade validation is gated on selecting and provisioning a specific task/model artifact bundle and a compatible isolated runtime. The current LLMChain live test does not clear this gate.
