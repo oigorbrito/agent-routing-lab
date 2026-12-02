@@ -1,5 +1,6 @@
 name: FrugalGPT original artifact gate
 
+# The branch-scoped push trigger permits this opt-in heavyweight gate before PR merge.
 on:
   workflow_dispatch:
   push:
