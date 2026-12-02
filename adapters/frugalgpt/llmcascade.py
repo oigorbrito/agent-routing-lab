@@ -17,7 +17,7 @@ from adapter_lab.contract import AdapterManifest, EvaluationRequest, EvaluationR
 from .llmchain import FRUGALGPT_COMMIT
 
 
-Provider = Callable[[str, Any], str]
+Provider = Callable[[str, Any], tuple[str, float]]
 
 
 class _ProviderBridge:
@@ -35,13 +35,19 @@ class _ProviderBridge:
         except KeyError as exc:
             raise ValueError(f"no provider registered for FrugalGPT service {service_name!r}") from exc
         result = provider(query, genparams)
-        if not isinstance(result, str):
-            raise TypeError(f"provider {service_name!r} must return a string")
-        return result
+        if not isinstance(result, tuple) or len(result) != 2:
+            raise TypeError(
+                f"provider {service_name!r} must return (text, actual_cost)"
+            )
+        text, cost = result
+        if not isinstance(text, str):
+            raise TypeError(f"provider {service_name!r} response text must be a string")
+        if not isinstance(cost, (int, float)) or cost < 0:
+            raise ValueError(f"provider {service_name!r} must report a non-negative actual cost")
+        self._cost = float(cost)
+        return text
 
     def get_cost(self) -> float:
-        # Provider adapters may expose a cost through a richer result in a
-        # future protocol. Unknown costs must not be fabricated as zero.
         return self._cost
 
 
@@ -50,7 +56,8 @@ class FrugalGPTLLMCascadeAdapter:
 
     Pass an initialized upstream LLMCascade instance whose LLMChain and
     MyScores have been loaded from genuine FrugalGPT strategy/scorer artifacts.
-    Provider callables are keyed by the exact service names in that strategy.
+    Provider callables are keyed by the exact service names in that strategy
+    and return (generated_text, actual_cost) for every call.
     """
 
     def __init__(
