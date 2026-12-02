@@ -153,7 +153,9 @@ change after the recorded post-write version, mismatched writer identity, and
 delegated writes without verified ownership/registration. These conditions
 block resume and require reconciliation; they are never treated as successful
 commit or automatic rollback. A complete journal is classified as committed
-only when the expected ordered events and observed write agree. The classifier
+only when the expected ordered events and observed write agree. The caller must attest
+`observation_complete=True`; without that attestation the result is `refuse`, so an
+empty or partial observation is never reported as safe to resume. The classifier
 does not access the filesystem, create or append a journal, resume work, or
 invoke compensation. Deterministic tests cover the write/journal crash window,
 human changes, delegated ownership, invalid event order, and unresolved

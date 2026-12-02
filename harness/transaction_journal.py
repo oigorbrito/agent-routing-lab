@@ -40,6 +40,9 @@ class TransactionObservation:
     current_version: str | None = None
     delegated_writes: tuple[DelegatedWrite, ...] = ()
     external_effect_reference: str | None = None
+    # Caller attests that events, write observation and delegated writes are
+    # complete for this resource. Absent attestation, the classifier refuses.
+    observation_complete: bool = False
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,14 @@ def assess_transaction_observation(
         raise ValueError("expected_actor must be a non-empty string")
     if type(observation.write_observed) is not bool:
         raise ValueError("write_observed must be a boolean")
+    if type(observation.observation_complete) is not bool:
+        raise ValueError("observation_complete must be a boolean")
+    if not observation.observation_complete:
+        return RecoveryAssessment(
+            observation.operation_id, "refuse", False, True,
+            "observation_not_attested_complete",
+            unresolved_external_effect=bool(observation.external_effect_reference),
+        )
     if not isinstance(observation.events, tuple):
         raise ValueError("events must be a tuple")
     if not isinstance(observation.delegated_writes, tuple):
