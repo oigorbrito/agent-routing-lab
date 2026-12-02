@@ -77,6 +77,15 @@ class FrugalGPTLLMCascadeAdapterTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             adapter.evaluate(EvaluationRequest(input={"query": "question"}))
 
+    def test_rejects_boolean_provider_cost(self):
+        adapter = FrugalGPTLLMCascadeAdapter(
+            FakeNativeCascade(),
+            {"cheap": lambda query, params: ("answer", True)},
+            genparams=object(),
+        )
+        with self.assertRaisesRegex(ValueError, "actual cost"):
+            adapter.evaluate(EvaluationRequest(input={"query": "question"}))
+
     def test_rejects_empty_query(self):
         adapter = FrugalGPTLLMCascadeAdapter(
             FakeNativeCascade(),

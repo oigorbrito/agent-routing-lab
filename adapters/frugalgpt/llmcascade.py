@@ -54,7 +54,7 @@ class _ProviderBridge:
         text, cost = result
         if not isinstance(text, str):
             raise TypeError(f"provider {service_name!r} response text must be a string")
-        if not isinstance(cost, (int, float)) or not math.isfinite(float(cost)) or cost < 0:
+        if isinstance(cost, bool) or not isinstance(cost, (int, float)) or not math.isfinite(float(cost)) or cost < 0:
             raise ValueError(f"provider {service_name!r} must report a non-negative actual cost")
         self._cost = float(cost)
         self._calls.append({
