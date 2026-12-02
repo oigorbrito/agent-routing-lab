@@ -53,7 +53,10 @@ jobs:
           python-version: '3.11'
       - name: Install minimal native gate dependency
         run: python -m pip install numpy 'pandas>=2.2,<3'
-      - name: Execute native router and verifier against pinned upstream artifacts
+      - name: Execute native gates and Frankenstein composition against pinned upstream artifacts
         env:
           PYTHONPATH: upstream/llm-routing-engine
-        run: python -m unittest integration_tests.test_llm_routing_engine_live -v
+        run: >-
+          python -m unittest
+          integration_tests.test_llm_routing_engine_live
+          integration_tests.test_frankenstein_composition_live -v
