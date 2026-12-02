@@ -32,13 +32,24 @@ def parse_args() -> argparse.Namespace:
 
 def validate_artifact_layout(artifact_dir: Path, strategy: dict, budget: float) -> list[str]:
     """Fail fast unless the directory matches the native LLMCascade.load contract."""
-    budget_key = str(budget)
-    budget_data = strategy.get("budget", {}).get(budget_key)
-    if not isinstance(budget_data, dict):
-        available = sorted(strategy.get("budget", {}).keys())
+    budgets = strategy.get("budget", {})
+    available = sorted(budgets.keys())
+    matching_keys = []
+    for key in available:
+        try:
+            if math.isclose(float(key), budget, rel_tol=0.0, abs_tol=1e-12):
+                matching_keys.append(key)
+        except (TypeError, ValueError):
+            continue
+    if len(matching_keys) != 1:
         raise SystemExit(
-            f"budget {budget_key!r} is absent from native strategy; available: {available}"
+            f"budget {budget!r} must match exactly one native strategy key; "
+            f"matches={matching_keys}, available={available}"
         )
+    budget_key = matching_keys[0]
+    budget_data = budgets[budget_key]
+    if not isinstance(budget_data, dict):
+        raise SystemExit(f"native strategy budget entry {budget_key!r} is not an object")
     model_ids = budget_data.get("model_list")
     thresholds = budget_data.get("thres_list")
     if (not isinstance(model_ids, list) or not model_ids
