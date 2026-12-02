@@ -177,7 +177,7 @@ jobs:
           provenance_path = root / "provenance.json"
           provenance = json.loads(provenance_path.read_text())
           provenance["artifacts_sha256"] = files
-          provenance_path.write_text(json.dumps(provenance, indent=2) + "\\n")
+          provenance_path.write_text(json.dumps(provenance, indent=2) + "\n")
           print(f"packaged {len(files)} files; disposable cache omitted")
           PY
 
