@@ -27,7 +27,7 @@ Jules is read-only during its announced sunset period and is not the fresh-train
 
 1. Prefer an already-trained external artifact when its task, model pair, upstream revision, input features, embedding revision, training data/split provenance, configuration, and hashes are compatible with the frozen RouterBench workload.
 2. If provenance is incomplete or any compatibility dimension differs, do not silently reuse it as a RouterBench-trained policy. Keep it as an integration/reference artifact.
-3. The user's previously selected Jules (Google) workflow is currently unavailable for new work during the service's read-only sunset period. Do not silently substitute another provider or workflow. If the user later authorizes a currently available external method, only missing RouterBench-specific artifacts may be produced through the train-only entry point; the repository must accept externally produced artifacts with provenance and must not trigger training itself.
+3. The user's previously selected Jules (Google) workflow is currently unavailable for new work during the service's read-only sunset period. Do not silently substitute another provider or workflow. The user has authorized the fresh-training track in parallel with reuse auditing. Use the train-only entry point for missing artifacts in an available non-paid environment where feasible; explicit provider and budget confirmation is still required before paid compute or provider inference. The repository must accept externally produced artifacts with provenance and must not trigger paid training itself.
 4. Phase 3 evaluation remains separate and requires explicit authorization.
 
 ## Audited artifacts
@@ -36,7 +36,7 @@ Jules is read-only during its announced sunset period and is not the fresh-train
 
 The pinned upstream revision is `mangnit/llm-routing-engine@0e1bf796e1d9599d33776d5ae5d9f91931df5c88`. Its committed router/verifier weights are already used by the harness integration and CI composition path. This proves native loading/decision compatibility for that upstream artifact set.
 
-**Reuse classification for the frozen RouterBench Phase 2 workload: NOT COMPATIBLE / INTEGRATION-ONLY.** The pinned upstream configs record 26,275 train / 2,924 validation / 7,298 test rows, while this repository's frozen, prompt-grouped corpus after the three invalid train-row exclusions is 26,266 / 2,925 / 7,303. The upstream training scripts use their own stratified split and do not emit immutable row-ID manifests. The configs identify `sentence-transformers/all-MiniLM-L6-v2` but record no immutable model revision; this experiment pins `119db08db89d1ebea18d6ca349f22ef21052e0d5`. These are concrete provenance mismatches, not merely missing paperwork. Keep the upstream weights for integration/CI only; do not reuse them as RouterBench Phase 2 artifacts. Regenerate RouterBench-specific LRE weights on the frozen train/validation partitions and pinned MiniLM snapshot only through an external execution method separately approved by the user. Jules is read-only during its announced sunset period.
+**Reuse classification for the frozen RouterBench Phase 2 workload: NOT COMPATIBLE / INTEGRATION-ONLY.** The pinned upstream configs record 26,275 train / 2,924 validation / 7,298 test rows, while this repository's frozen, prompt-grouped corpus after the three invalid train-row exclusions is 26,266 / 2,925 / 7,303. The upstream training scripts use their own stratified split and do not emit immutable row-ID manifests. The configs identify `sentence-transformers/all-MiniLM-L6-v2` but record no immutable model revision; this experiment pins `119db08db89d1ebea18d6ca349f22ef21052e0d5`. These are concrete provenance mismatches, not merely missing paperwork. Keep the upstream weights for integration/CI only; do not reuse them as RouterBench Phase 2 artifacts. Regenerate RouterBench-specific LRE weights on the frozen train/validation partitions and pinned MiniLM snapshot through the already-authorized fresh train-only track, using a currently available non-paid execution environment where feasible. Paid compute requires explicit provider and budget confirmation. Jules is read-only during its announced sunset period.
 
 ### FrugalGPT
 
@@ -46,7 +46,7 @@ The official Stanford FrugalGPT upstream pin is `2b23e6acbd4b39f71912816640dcc59
 
 ## Jules handoff contract
 
-The repository-side train-only handoff contract remains valid for a future, separately approved external execution method. Jules was the user's prior selection, but it is currently read-only and unavailable for new work. The contract is:
+The repository-side train-only handoff contract applies to the fresh-training track the user has authorized. Use an available non-paid execution environment where feasible; confirm provider and budget before any paid compute. Jules was the user's prior selection, but it is currently read-only and unavailable for new work. The contract is:
 
 - Use only the frozen train and validation partitions plus `routerbench-train-validation-manifest.json`; mount no test partition or full audit manifest.
 - Use the dedicated `experiments/routerbench_train_only.py` entry point, pinned upstream commits, and pinned local MiniLM snapshot.
