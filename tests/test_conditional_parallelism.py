@@ -109,6 +109,7 @@ class ConditionalParallelismTests(unittest.TestCase):
                 "parallel_critical_path_seconds": 2,
                 "coordination_seconds": 1,
                 "contention_penalty_seconds": 0,
+                "alpha": 1.5,
             }
             values[field] = value
             with self.subTest(field=field), self.assertRaises(ValueError):
