@@ -1,6 +1,6 @@
 # Empirical Module Map
 
-**Status:** source-level inventory with provisional role choices. Published evidence is not a common benchmark across projects; module-level attribution is marked explicitly.
+**Status:** source-level inventory with frozen role choices. Published evidence is not a common benchmark across projects; module-level attribution is marked explicitly. See [MODULE-FREEZE.md](MODULE-FREEZE.md) for the exact integration boundary.
 
 ## Selection matrix
 
@@ -82,9 +82,9 @@ The upstream README's documented bootstrap is not a lightweight CI fixture. For 
 
 The DataHolder release `v0.0.3` also exposes model bundles around 1.1–1.4 GiB each, so changing to those artifacts is not a small fix. The FrugalGPT repository's pinned `LICENSE` is Apache-2.0; its `setup.py` advertises an MIT classifier, which conflicts with the actual license file. Treat the LICENSE file as the source of truth and retain this metadata discrepancy in the inventory.
 
-**Decision:** do not make CI download nearly a gigabyte of strategy/scorer assets or initialize provider/tokenizer infrastructure merely to turn the existing adapter test green. The native adapter remains a valid thin execution boundary, but full live cascade validation is gated on selecting and provisioning a specific task/model artifact bundle and a compatible isolated runtime. The current LLMChain live test does not clear this gate.
+**CI decision:** keep the ~942 MiB original-artifact gate opt-in rather than downloading the bundle in every routine test run. The specific HEADLINES v0.0.1 bundle was provisioned on a GitHub-hosted runner and the native artifact/inference gate subsequently passed in Actions run [46788839266](https://github.com/oigorbrito/agent-routing-lab/actions/runs/46788839266). The separate LLMChain live test does not itself establish scorer-artifact compatibility.
 
 
 **Native cascade control-flow gate:** a second opt-in boundary test now imports the pinned upstream `LLMCascade.get_completion` method unchanged and verifies weak-answer rejection, escalation to the strong service, and accumulated costs through the adapter. It substitutes deterministic Score objects and providers, so this proves native orchestration compatibility only—not real scorer loading, trained policy quality, or task-artifact compatibility. The original artifact/inference gate subsequently passed in Actions run 46788839266; live provider integration and answer-quality validation remain out of scope.
 
-**Provisioning progress:** an opt-in smoke entrypoint now accepts a pre-provisioned artifact tree and deterministic provider fixtures. It calls the pinned native `LLMCascade.load()` and `get_completion()` with real loaded scorer models, while isolating the unused legacy `LLMVanilla` provider bootstrap. The entrypoint is compile-checked in routine CI. This makes the remaining gate reproducible without downloading or fabricating the 942 MiB bundle; it does **not** clear the gate until run against a selected real artifact tree and compatible model runtime.
+**Artifact gate result — PASSED:** the opt-in workflow provisioned the official HEADLINES v0.0.1 bundle, then called pinned native `LLMCascade.load()` and `get_completion()` with the original loaded scorer models and deterministic provider fixtures. The harness isolates the unused legacy `LLMVanilla` provider bootstrap. This closes artifact loading and native inference compatibility for that exact HEADLINES bundle. It does **not** validate live provider APIs, billing, answer quality, or RouterBench scorer compatibility.
