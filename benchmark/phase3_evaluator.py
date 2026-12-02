@@ -200,7 +200,7 @@ def evaluate_held_out(
         raise EvaluationInputError("test manifest is not linked to the validated Phase 2 training inputs")
 
     indexed_runs = _index_run_records(run_records, {row["query_id"] for row in rows})
-    observed_quality, observed_cost, strong_call_count = [], [], 0
+    selected_candidate_reference_quality, observed_cost, strong_call_count = [], [], 0
     weak_quality, weak_cost, strong_quality, strong_cost = [], [], [], []
     for row in rows:
         candidates = row["candidates"]
@@ -218,7 +218,7 @@ def evaluate_held_out(
             raise EvaluationInputError(f"run {row['query_id']} cumulative actual cost is not finite")
         observed_cost.append(call_cost)
         answer_tier = "weak" if record["answer_model_id"] == EXPECTED_MODEL_PAIR["weak"] else "strong"
-        observed_quality.append(float(candidates[answer_tier]["quality"]))
+        selected_candidate_reference_quality.append(float(candidates[answer_tier]["quality"]))
         strong_call_count += int(any(call["model_id"] == EXPECTED_MODEL_PAIR["strong"] for call in calls))
 
     count = len(rows)
@@ -236,32 +236,33 @@ def evaluate_held_out(
     weak_mean_cost = mean(weak_cost, "weak baseline cost")
     strong_mean_quality = mean(strong_quality, "strong baseline quality")
     strong_baseline_cost = mean(strong_cost, "strong baseline cost")
-    observed_mean_quality = mean(observed_quality, "observed quality")
+    selected_candidate_reference_mean_quality = mean(selected_candidate_reference_quality, "observed quality")
     observed_mean_cost = mean(observed_cost, "observed cost")
-    quality_retention = observed_mean_quality / strong_mean_quality if strong_mean_quality else None
+    selected_candidate_reference_quality_retention = selected_candidate_reference_mean_quality / strong_mean_quality if strong_mean_quality else None
     cost_savings = (
         (strong_baseline_cost - observed_mean_cost) / strong_baseline_cost
         if strong_baseline_cost else None
     )
-    for label, value in (("quality retention", quality_retention), ("cost savings", cost_savings)):
+    for label, value in (("quality retention", selected_candidate_reference_quality_retention), ("cost savings", cost_savings)):
         if value is not None and not math.isfinite(value):
             raise EvaluationInputError(f"{label} metric is not finite")
 
     result = {
         "status": "evaluated",
-        "evidence_scope": "held_out_recorded_outcomes_joined_to_completed_run_traces",
+        "evidence_scope": "observed_provider_call_costs_and_trace_decisions_joined_to_historical_candidate_outcomes",
         "rows": count,
         "dataset_sha256": EXPECTED_DATASET["sha256"],
         "phase2_artifacts_validated": True,
+        "generated_answer_quality_status": "not_measured_run_record_contains_no_generated_answer_or_quality_judgment",
         "artifact_hashes_verified": True,
         "metrics": {
-            "mean_quality": observed_mean_quality,
+            "selected_candidate_reference_mean_quality": selected_candidate_reference_mean_quality,
             "mean_cost": observed_mean_cost,
             "strong_model_call_rate": strong_call_count / count,
-            "weak_only_baseline": {"mean_quality": weak_mean_quality, "mean_cost": weak_mean_cost},
-            "strong_only_baseline": {"mean_quality": strong_mean_quality, "mean_cost": strong_baseline_cost},
-            "quality_retention_vs_strong": quality_retention,
-            "cost_savings_vs_strong": cost_savings,
+            "weak_only_baseline": {"reference_mean_quality": weak_mean_quality, "mean_cost": weak_mean_cost},
+            "strong_only_baseline": {"reference_mean_quality": strong_mean_quality, "mean_cost": strong_baseline_cost},
+            "selected_candidate_reference_quality_retention_vs_strong": selected_candidate_reference_quality_retention,
+            "cost_savings_vs_recorded_strong_candidate_cost_baseline": cost_savings,
         },
     }
     return result
