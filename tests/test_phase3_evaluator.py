@@ -38,14 +38,14 @@ class Phase3EvaluatorTests(unittest.TestCase):
             "partition_scope": "test_only",
             "partition_file": {"file": partition.name, "sha256": digest, "rows": 2},
             "train_validation_manifest_sha256": self.train_manifest_sha,
-            "rows": [{"query_id": row["query_id"], "source_row": i, "eval_name": "synthetic"}
-                     for i, row in enumerate(self.rows)],
+            "rows": [{"query_id": row["query_id"], "source_row": row["source_row"], "eval_name": row["eval_name"]}
+                     for row in self.rows],
         }
         self._write_manifest()
         self.runs = [
-            {"query_id": "q1", "status": "completed",
+            {"query_id": self.rows[0]["query_id"], "status": "completed",
              "called_model_ids": [EXPECTED_MODEL_PAIR["weak"]], "answer_model_id": EXPECTED_MODEL_PAIR["weak"]},
-            {"query_id": "q2", "status": "completed",
+            {"query_id": self.rows[1]["query_id"], "status": "completed",
              "called_model_ids": [EXPECTED_MODEL_PAIR["weak"], EXPECTED_MODEL_PAIR["strong"]],
              "answer_model_id": EXPECTED_MODEL_PAIR["strong"]},
         ]
@@ -54,8 +54,15 @@ class Phase3EvaluatorTests(unittest.TestCase):
         self.temp.cleanup()
 
     def _row(self, query_id, weak_quality, weak_cost, strong_quality, strong_cost):
+        source_row = 100 if query_id == "q1" else 101
+        prompt = f"synthetic prompt {query_id}"
+        prompt_hash = hashlib.sha256(" ".join(prompt.casefold().split()).encode("utf-8")).hexdigest()
+        immutable_id = hashlib.sha256(
+            f"{EXPECTED_DATASET['sha256']}:{source_row}:{prompt_hash}".encode("utf-8")
+        ).hexdigest()
         return {
-            "query_id": query_id, "split": "test", "prompt": "synthetic prompt",
+            "query_id": immutable_id, "source_row": source_row, "eval_name": "synthetic",
+            "model_pair": EXPECTED_MODEL_PAIR, "split": "test", "prompt": prompt,
             "candidates": {
                 "weak": {"model_id": EXPECTED_MODEL_PAIR["weak"], "answer": "weak", "quality": weak_quality, "cost": weak_cost},
                 "strong": {"model_id": EXPECTED_MODEL_PAIR["strong"], "answer": "strong", "quality": strong_quality, "cost": strong_cost},
