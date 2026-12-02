@@ -143,6 +143,21 @@ jobs:
           print("frozen train/validation-only manifest verified")
           PY
 
+      - name: Preflight native FrugalGPT training imports
+        working-directory: project
+        run: |
+          python - <<'PY'
+          import importlib
+          from adapters.frugalgpt.llmchain import _load_native_llmchain
+          # Avoid the upstream package initializer: it eagerly imports
+          # provider SDKs and reads provider configuration unrelated to
+          # offline Score/optimizer/LLMChain training.
+          _load_native_llmchain()
+          importlib.import_module("FrugalGPT.scoring")
+          importlib.import_module("FrugalGPT.optimizer")
+          print("native FrugalGPT Score, optimizer and LLMChain imports passed")
+          PY
+
       - name: Train native LRE and FrugalGPT artifacts; calibrate on validation only
         working-directory: project
         run: |
