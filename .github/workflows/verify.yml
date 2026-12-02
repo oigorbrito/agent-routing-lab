@@ -19,6 +19,8 @@ jobs:
         run: python scripts/harness.py
       - name: Compile opt-in native artifact harness
         run: python -m py_compile scripts/frugalgpt_native_cascade_smoke.py
+      - name: Validate FrugalGPT artifact preflight contract
+        run: python -m unittest integration_tests.test_frugalgpt_artifact_preflight -v
       - name: Run harness tests
         run: python -m unittest discover -s tests -v
 
