@@ -52,8 +52,8 @@ Known limits: synchronous elapsed-time limits cannot interrupt an in-flight call
 
 ## Delivery order
 
-1. Complete harness assembly and explicit module/configuration wiring.
-2. Train or prepare the selected module artifacts using the agreed training partition.
-3. Run the comparative benchmark only after the first two phases and explicit user authorization.
+1. Harness assembly and explicit module/configuration wiring — complete for the initial supported scope.
+2. Phase 2 artifact preparation — preparation tooling and train/validation isolation are complete. Audit external trained artifacts first; reuse only with exact task/model/split/embedding provenance. The existing LRE weights are not yet proven compatible with the frozen RouterBench split, and the FrugalGPT HEADLINES bundle is task-specific. The user-selected Jules (Google) schedule is the external execution path for any missing RouterBench-specific artifacts; this repository does not launch training.
+3. Comparative benchmark — Phase 3 only, after artifacts and configuration are frozen and the user explicitly authorizes evaluation.
 
-No training, benchmark execution, metric tuning or benchmark-of-benchmarks is part of the current harness phase.
+No held-out inference, benchmark execution, metric tuning or benchmark-of-benchmarks is part of Phase 2.
