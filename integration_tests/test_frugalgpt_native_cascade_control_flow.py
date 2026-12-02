@@ -23,6 +23,12 @@ legacy = types.ModuleType("FrugalGPT.llmvanilla")
 legacy.LLMVanilla = object
 sys.modules["FrugalGPT.llmvanilla"] = legacy
 
+# Only the type is imported by llmcascade.py; provider/service implementations
+# are deliberately outside this control-flow test.
+modelservice = types.ModuleType("service.modelservice")
+modelservice.GenerationParameter = object
+sys.modules["service.modelservice"] = modelservice
+
 # scoring.py imports the full Transformers training stack. This gate isolates
 # orchestration, so inject minimal deterministic Score instances instead.
 scoring = types.ModuleType("FrugalGPT.scoring")
