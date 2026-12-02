@@ -72,9 +72,6 @@ class ThreeWayRecoveryTests(unittest.TestCase):
             )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 
 class ReversibilityAwareCompensationTests(unittest.TestCase):
@@ -170,3 +167,7 @@ class ReversibilityAwareCompensationTests(unittest.TestCase):
                 operation_id="x", reversibility_class="R1",
                 explicit_authorization=1,
             ))
+
+
+if __name__ == "__main__":
+    unittest.main()
