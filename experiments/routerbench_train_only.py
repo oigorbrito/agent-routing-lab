@@ -1,0 +1,399 @@
+#!/usr/bin/env python3
+"""Phase 2 only: train native policies from isolated train/validation partitions.
+
+This process accepts no test-partition argument and never opens the full split
+manifest, test manifest, test JSONL, or held-out outcomes. It calls the pinned
+LRE lower-level trainers directly (never their test-evaluating CLI wrappers)
+and retains FrugalGPT's native Score.train/optimizer/LLMChain interfaces.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+FRUGAL_COMMIT = "2b23e6acbd4b39f71912816640dcc59e45aa4b5e"
+LRE_COMMIT = "0e1bf796e1d9599d33776d5ae5d9f91931df5c88"
+EMBED_MODEL_ID = "sentence-transformers/all-MiniLM-L6-v2"
+EMBED_MODEL_REVISION = "119db08db89d1ebea18d6ca349f22ef21052e0d5"
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def hash_tree(directory: Path) -> dict[str, str]:
+    return {
+        str(path.relative_to(directory)): sha256_file(path)
+        for path in sorted(directory.rglob("*"))
+        if path.is_file() and path.name != "provenance.json"
+    }
+
+
+def verify_commit(repository: Path, expected: str) -> None:
+    actual = subprocess.check_output(
+        ["git", "-C", str(repository), "rev-parse", "HEAD"], text=True
+    ).strip()
+    if actual != expected:
+        raise RuntimeError(
+            f"upstream checkout mismatch at {repository}: expected {expected}, got {actual}"
+        )
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--train-rows", type=Path, required=True)
+    parser.add_argument("--validation-rows", type=Path, required=True)
+    parser.add_argument("--manifest", type=Path, required=True,
+                        help="train/validation-only manifest; not the full split manifest")
+    parser.add_argument("--frugalgpt-src", type=Path, required=True)
+    parser.add_argument("--lre-root", type=Path, required=True)
+    parser.add_argument("--embed-model-path", type=Path, required=True,
+                        help="local Hugging Face snapshot directory pinned to the recorded revision")
+    parser.add_argument("--artifacts-dir", type=Path, required=True)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--rank", type=int, default=64)
+    parser.add_argument("--router-epochs", type=int, default=60)
+    parser.add_argument("--verifier-hidden", type=int, default=256)
+    parser.add_argument("--verifier-epochs", type=int, default=40)
+    parser.add_argument("--quality-retention", type=float, default=0.95)
+    parser.add_argument("--budgets", type=int, default=21)
+    parser.add_argument("--grid-n", type=int, default=21)
+    return parser.parse_args()
+
+
+def load_rows(path: Path, expected_split: str) -> list[dict[str, Any]]:
+    rows = []
+    with path.open("r", encoding="utf-8") as handle:
+        for line_number, line in enumerate(handle, 1):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if not isinstance(row, dict) or row.get("split") != expected_split:
+                raise ValueError(f"{path}:{line_number} is not a {expected_split} row")
+            rows.append(row)
+    if not rows:
+        raise ValueError(f"{expected_split} partition is empty: {path}")
+    return rows
+
+
+def arrays(rows: list[dict[str, Any]], expected_pair: tuple[str, str]):
+    prompts = [str(row["prompt"]) for row in rows]
+    groups = np.asarray([str(row["eval_name"]) for row in rows])
+    quality = np.asarray([
+        [float(row["candidates"]["weak"]["quality"]),
+         float(row["candidates"]["strong"]["quality"])]
+        for row in rows
+    ], dtype=float)
+    costs = np.asarray([
+        [float(row["candidates"]["weak"]["cost"]),
+         float(row["candidates"]["strong"]["cost"])]
+        for row in rows
+    ], dtype=float)
+    for row in rows:
+        pair = row.get("model_pair", {})
+        if (pair.get("weak"), pair.get("strong")) != expected_pair:
+            raise ValueError("partition row model pair differs from the frozen manifest")
+        if row["candidates"]["weak"].get("model_id") != expected_pair[0]:
+            raise ValueError("weak candidate model ID differs from manifest")
+        if row["candidates"]["strong"].get("model_id") != expected_pair[1]:
+            raise ValueError("strong candidate model ID differs from manifest")
+    if not np.isfinite(quality).all() or ((quality < 0) | (quality > 1)).any():
+        raise ValueError("quality outcomes must be finite and in [0,1]")
+    if not np.isfinite(costs).all() or (costs < 0).any():
+        raise ValueError("cost outcomes must be finite and non-negative")
+    if any(not prompt.strip() for prompt in prompts):
+        raise ValueError("empty prompt in training input")
+    return prompts, groups, quality, costs
+
+
+def grid_axes(values: np.ndarray, count: int) -> np.ndarray:
+    quantiles = np.quantile(values, np.linspace(0.0, 1.0, count))
+    return np.unique(np.round(np.concatenate([[0.0, 1.0], quantiles]), 6))
+
+
+def batch_predict_score(scorer: Any, model: Any, texts: list[str], torch: Any) -> np.ndarray:
+    model.eval()
+    scores: list[float] = []
+    for start in range(0, len(texts), 16):
+        encoded = scorer.tokenizer(
+            texts[start:start + 16], return_tensors="pt",
+            truncation=True, padding=True, max_length=512,
+        )
+        encoded = {key: value.to(model.device) for key, value in encoded.items()}
+        with torch.no_grad():
+            logits = model(**encoded).logits
+            probabilities = torch.softmax(logits, dim=-1)[:, 1]
+        scores.extend(probabilities.detach().cpu().tolist())
+    result = np.asarray(scores, dtype=float)
+    if result.shape != (len(texts),) or not np.isfinite(result).all():
+        raise RuntimeError("native FrugalGPT scorer returned invalid validation predictions")
+    return result
+
+
+def main() -> int:
+    args = parse_args()
+    from benchmark.phase2_inputs import validate_training_inputs
+
+    args.train_rows = args.train_rows.resolve()
+    args.validation_rows = args.validation_rows.resolve()
+    args.manifest = args.manifest.resolve()
+    args.frugalgpt_src = args.frugalgpt_src.resolve()
+    args.lre_root = args.lre_root.resolve()
+    args.embed_model_path = args.embed_model_path.resolve()
+    args.artifacts_dir = args.artifacts_dir.resolve()
+
+    input_provenance = validate_training_inputs(
+        args.train_rows, args.validation_rows, args.manifest
+    )
+    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+    pair = (manifest["model_pair"]["weak"], manifest["model_pair"]["strong"])
+    if args.embed_model_path.name != EMBED_MODEL_REVISION or not args.embed_model_path.is_dir():
+        raise SystemExit(
+            "embedding snapshot must be a local directory whose final path component is "
+            f"the pinned revision {EMBED_MODEL_REVISION}"
+        )
+    if not (args.frugalgpt_src / "FrugalGPT" / "scoring.py").is_file():
+        raise SystemExit("pinned FrugalGPT scoring.py was not found")
+    if not (args.lre_root / "routing" / "learned.py").is_file():
+        raise SystemExit("pinned LRE routing/learned.py was not found")
+    verify_commit(args.frugalgpt_src.parent, FRUGAL_COMMIT)
+    verify_commit(args.lre_root, LRE_COMMIT)
+    if args.artifacts_dir.exists() and any(args.artifacts_dir.iterdir()):
+        raise SystemExit(f"refusing to overwrite non-empty artifact directory: {args.artifacts_dir}")
+
+    train_rows = load_rows(args.train_rows, "train")
+    validation_rows = load_rows(args.validation_rows, "validation")
+    train_prompts, train_groups, train_quality, train_costs = arrays(train_rows, pair)
+    val_prompts, val_groups, val_quality, val_costs = arrays(validation_rows, pair)
+    train_ids = {str(row["query_id"]) for row in train_rows}
+    val_ids = {str(row["query_id"]) for row in validation_rows}
+    if train_ids.intersection(val_ids):
+        raise SystemExit("train/validation query ID overlap detected")
+
+    # The LRE native dataset is constructed from train/validation rows only.
+    sys.path.insert(0, str(args.lre_root))
+    from routing.data import RoutingDataset
+    from routing.embeddings import embed_corpus
+    from routing.learned import MFParams, auc_score, preference_labels, train_mf
+    from routing.verifier import VerifierParams, train_verifier_head, verifier_features
+    from routing.metrics import evaluate_at, sweep
+    from routing.routers import AlwaysStrong
+    from routing.cascade import grid_sweep, pick_operating_point
+
+    def native_dataset(prompts, groups, quality, costs):
+        return RoutingDataset(
+            prompts=prompts, eval_names=groups, model_names=pair,
+            quality=quality, cost=costs, weak_idx=0, strong_idx=1,
+        )
+
+    train_ds = native_dataset(train_prompts, train_groups, train_quality, train_costs)
+    val_ds = native_dataset(val_prompts, val_groups, val_quality, val_costs)
+    router_train_y = preference_labels(train_ds)
+    router_val_y = preference_labels(val_ds)
+    verifier_val_binary = val_quality[:, 0] >= 0.5
+    if len(np.unique(router_train_y)) < 2 or len(np.unique(router_val_y)) < 2:
+        raise SystemExit("LRE router train and validation partitions each require both preference classes")
+    if len(np.unique(verifier_val_binary)) < 2:
+        raise SystemExit("LRE verifier validation partition requires both binary quality classes")
+
+    args.artifacts_dir.mkdir(parents=True, exist_ok=True)
+    cache_dir = args.artifacts_dir / "embedding-cache"
+    embed_model = str(args.embed_model_path)
+    prompt_vecs = embed_corpus(
+        train_prompts + val_prompts, model_name=embed_model,
+        cache_dir=cache_dir, tag="phase2-prompts",
+    )
+    n_train = len(train_prompts)
+    train_prompt_vecs, val_prompt_vecs = prompt_vecs[:n_train], prompt_vecs[n_train:]
+
+    router_params, router_info = train_mf(
+        train_prompt_vecs, router_train_y, val_prompt_vecs, router_val_y,
+        embed_model=embed_model, rank=args.rank, epochs=args.router_epochs, seed=args.seed,
+    )
+    from routing.learned import LearnedRouter
+    from routing.metrics import evaluate_at as evaluate_router_at
+    from routing.metrics import sweep as router_sweep
+    from routing.metrics import RoutePoint
+    router_val_probs = router_params.predict(val_prompt_vecs)
+    router_points = router_sweep(
+        LearnedRouter(router_params, vecs=val_prompt_vecs), val_ds,
+        grid_axes(router_val_probs, args.grid_n),
+    )
+    always_strong = evaluate_router_at(AlwaysStrong(), val_ds, 0.5)
+    eligible_router = [
+        point for point in router_points
+        if point.mean_quality >= args.quality_retention * always_strong.mean_quality
+    ]
+    chosen_router = min(eligible_router, key=lambda point: point.cost_per_query) if eligible_router else max(
+        router_points, key=lambda point: point.mean_quality
+    )
+    alpha_default = float(chosen_router.threshold)
+
+    train_answers = [str(row["candidates"]["weak"]["answer"]) for row in train_rows]
+    val_answers = [str(row["candidates"]["weak"]["answer"]) for row in validation_rows]
+    answer_vecs = embed_corpus(
+        train_answers + val_answers, model_name=embed_model,
+        cache_dir=cache_dir, tag="phase2-weak-answers",
+    )
+    train_answer_vecs, val_answer_vecs = answer_vecs[:n_train], answer_vecs[n_train:]
+    train_verifier_x = verifier_features(train_prompt_vecs, train_answer_vecs)
+    val_verifier_x = verifier_features(val_prompt_vecs, val_answer_vecs)
+    verifier_params, verifier_info = train_verifier_head(
+        train_verifier_x, train_quality[:, 0],
+        val_verifier_x, val_quality[:, 0],
+        embed_model=embed_model, hidden=args.verifier_hidden,
+        epochs=args.verifier_epochs, seed=args.seed,
+    )
+    val_verifier_scores = verifier_params.score(val_prompt_vecs, val_answer_vecs)
+    cascade_points = grid_sweep(
+        val_ds, router_val_probs, val_verifier_scores,
+        grid_axes(router_val_probs, args.grid_n),
+        grid_axes(val_verifier_scores, args.grid_n),
+    )
+    chosen_cascade = pick_operating_point(
+        cascade_points, always_strong.mean_quality, args.quality_retention
+    )
+
+    router_dir = args.artifacts_dir / "lre-router"
+    verifier_dir = args.artifacts_dir / "lre-verifier"
+    common_config = {
+        "weak_model": pair[0], "strong_model": pair[1],
+        "seed": args.seed, "quality_retention_target": args.quality_retention,
+        "split": {"train": len(train_rows), "val": len(validation_rows)},
+        "train_validation_manifest_sha256": input_provenance["manifest_sha256"],
+        "train_partition_sha256": input_provenance["partition_sha256"]["train"],
+        "validation_partition_sha256": input_provenance["partition_sha256"]["validation"],
+        "embed_model_id": EMBED_MODEL_ID,
+        "embed_model_revision": EMBED_MODEL_REVISION,
+    }
+    router_params.save(router_dir, extra_config={
+        **common_config, "kind": "mf-router", "alpha_default": alpha_default,
+        "rank": router_info["rank"], "best_epoch": router_info["best_epoch"],
+        "val_auc": router_info["best_val_auc"],
+    })
+    verifier_params.save(verifier_dir, extra_config={
+        **common_config, "kind": "cascade-verifier",
+        "tau_default": float(chosen_cascade.tau),
+        "alpha_cascade_default": float(chosen_cascade.alpha),
+        "hidden": verifier_info["hidden"], "best_epoch": verifier_info["best_epoch"],
+        "val_auc": verifier_info["best_val_auc"],
+    })
+
+    # Train the unchanged FrugalGPT Score implementation on training rows only.
+    sys.path.insert(0, str(args.frugalgpt_src))
+    from transformers import set_seed
+    import torch
+    Score = importlib.import_module("FrugalGPT.scoring").Score
+    optimizer_module = importlib.import_module("FrugalGPT.optimizer")
+    from benchmark.frugalgpt_training import calibrate_native_frugalgpt_policy, configure_native_llmchain
+
+    scorer_root = args.artifacts_dir / "frugalgpt-scorers"
+    scorer_root.mkdir(parents=True, exist_ok=True)
+    val_scores: dict[str, np.ndarray] = {}
+    for index, model_id in enumerate(pair):
+        set_seed(2024)
+        train_texts = [
+            f"{row['prompt']}\n\n{row['candidates']['weak' if index == 0 else 'strong']['answer']}"
+            for row in train_rows
+        ]
+        val_texts = [
+            f"{row['prompt']}\n\n{row['candidates']['weak' if index == 0 else 'strong']['answer']}"
+            for row in validation_rows
+        ]
+        train_labels = (train_quality[:, index] >= 0.5).astype(int).tolist()
+        if len(set(train_labels)) < 2 or min(train_labels.count(0), train_labels.count(1)) < 2:
+            raise SystemExit(f"FrugalGPT scorer for {model_id} needs at least two examples of each class in train")
+        scorer = Score(test_size=0.2)
+        model_dir = scorer_root / f"candidate-{index}"
+        model_dir.mkdir(parents=True, exist_ok=True)
+        previous_cwd = Path.cwd()
+        try:
+            os.chdir(model_dir)
+            native_model = scorer.train(train_texts, train_labels)
+        finally:
+            os.chdir(previous_cwd)
+        native_model.eval()
+        scorer.save(str(model_dir / "model"))
+        val_scores[model_id] = batch_predict_score(scorer, native_model, val_texts, torch)
+        del train_texts, val_texts, train_labels, scorer, native_model
+
+    # FrugalGPT's native optimizer sees validation outcomes and validation-only
+    # scorer predictions. It never receives test rows or test outcomes.
+    quality_by_model = {pair[i]: val_quality[:, i] for i in range(2)}
+    cost_by_model = {pair[i]: val_costs[:, i] for i in range(2)}
+    mean_weak_cost = float(val_costs[:, 0].mean())
+    mean_full_cost = float(val_costs.sum(axis=1).mean())
+    if mean_full_cost <= mean_weak_cost:
+        raise SystemExit("FrugalGPT validation calibration is degenerate: strong tier adds no mean cost")
+    policies = []
+    for budget in np.linspace(mean_weak_cost, mean_full_cost, max(2, args.budgets)):
+        policy = calibrate_native_frugalgpt_policy(
+            model_ids=pair, quality_by_model=quality_by_model,
+            cost_by_model=cost_by_model, scores_by_model=val_scores,
+            budget=float(budget),
+            optimizer=lambda quality, cumulative_cost, distance, value:
+                optimizer_module.optimize(quality, cumulative_cost, distance, budget=float(value)),
+        )
+        policies.append(policy)
+    target_quality = args.quality_retention * float(val_quality[:, 1].mean())
+    eligible = [policy for policy in policies if policy["objective_quality"] >= target_quality]
+    chosen_frugal = min(eligible, key=lambda policy: policy["expected_cost"]) if eligible else max(
+        policies, key=lambda policy: policy["objective_quality"]
+    )
+    frugal_policy_path = args.artifacts_dir / "frugalgpt-policy.json"
+    frugal_policy_path.write_text(json.dumps(chosen_frugal, indent=2), encoding="utf-8")
+    from adapters.frugalgpt.llmchain import _load_native_llmchain
+    native_chain = _load_native_llmchain()(metric="em", L_max=2)
+    configure_native_llmchain(
+        native_chain, chosen_frugal, str(args.artifacts_dir / "frugalgpt-strategy.json")
+    )
+
+    provenance = {
+        "schema_version": "routerbench-phase2-artifacts-v1",
+        "phase": "training_and_artifact_preparation",
+        "dataset": manifest["dataset"],
+        "model_pair": {"weak": pair[0], "strong": pair[1]},
+        "upstream": {"frugalgpt_commit": FRUGAL_COMMIT, "llm_routing_engine_commit": LRE_COMMIT},
+        "embedding": {"model_id": EMBED_MODEL_ID, "revision": EMBED_MODEL_REVISION,
+                      "local_snapshot": str(args.embed_model_path)},
+        "input": input_provenance,
+        "rows": {"train": len(train_rows), "validation": len(validation_rows)},
+        "calibration": {
+            "frugalgpt": chosen_frugal,
+            "lre_router_alpha": alpha_default,
+            "lre_cascade_alpha": float(chosen_cascade.alpha),
+            "lre_verifier_tau": float(chosen_cascade.tau),
+            "quality_retention": args.quality_retention,
+        },
+        "artifacts_sha256": hash_tree(args.artifacts_dir),
+        "held_out_test_access": False,
+    }
+    (args.artifacts_dir / "provenance.json").write_text(
+        json.dumps(provenance, indent=2), encoding="utf-8"
+    )
+    print(json.dumps({
+        "status": "phase2_artifacts_prepared",
+        "rows": provenance["rows"],
+        "artifact_dir": str(args.artifacts_dir),
+        "provenance_sha256": sha256_file(args.artifacts_dir / "provenance.json"),
+        "held_out_test_access": False,
+    }, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
