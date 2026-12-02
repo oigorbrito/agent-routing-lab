@@ -89,15 +89,27 @@ jobs:
           print(json.dumps({"revision": revision, "files": len(files), "tree_sha256": tree_digest}))
           PY
 
-      - name: Upload normalized corpus, split manifest and pinned embedding snapshot
+      - name: Verify complete partition artifact set
+        run: |
+          for file in \
+            routerbench-0shot-normalized.jsonl \
+            routerbench-split-manifest.json \
+            routerbench-train.jsonl \
+            routerbench-validation.jsonl \
+            routerbench-test.jsonl \
+            routerbench-train-validation-manifest.json \
+            routerbench-test-manifest.json; do
+            test -s "$RUNNER_TEMP/routerbench/output/$file"
+          done
+
+      - name: Upload partition corpus, audit manifests and pinned embedding snapshot
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: routerbench-0shot-corpus-gate
           path: |
-            ${{ runner.temp }}/routerbench/output/routerbench-0shot-normalized.jsonl
-            ${{ runner.temp }}/routerbench/output/routerbench-split-manifest.json
+            ${{ runner.temp }}/routerbench/output/
             ${{ runner.temp }}/models/119db08db89d1ebea18d6ca349f22ef21052e0d5
             ${{ runner.temp }}/models/embedding-snapshot-manifest.json
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
