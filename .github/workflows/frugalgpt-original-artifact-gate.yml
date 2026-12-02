@@ -95,7 +95,13 @@ jobs:
           TOKENIZERS_PARALLELISM: "false"
           OMP_NUM_THREADS: "2"
         run: |
-          python scripts/frugalgpt_native_cascade_smoke.py             --upstream-src upstream/FrugalGPT/src             --artifact-dir "$ARTIFACT_DIR"             --providers-json "$PROVIDERS_JSON"             --budget "$BUDGET"             --query "What is the capital of France?" | tee "$RUNNER_TEMP/frugalgpt/gate-result.json"
+          set -o pipefail
+          python scripts/frugalgpt_native_cascade_smoke.py \
+            --upstream-src upstream/FrugalGPT/src \
+            --artifact-dir "$ARTIFACT_DIR" \
+            --providers-json "$PROVIDERS_JSON" \
+            --budget "$BUDGET" \
+            --query "What is the capital of France?" | tee "$RUNNER_TEMP/frugalgpt/gate-result.json"
 
       - name: Upload gate diagnostics
         if: always()
