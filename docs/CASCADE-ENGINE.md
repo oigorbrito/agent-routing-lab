@@ -60,7 +60,10 @@ covers both acceptance and escalation, and checks final answer, call order,
 and accumulated cost.
 
 The embedding functions remain injected deliberately: production must use the
-same embedding model and dimensions used to train the upstream artifacts. This
+same embedding model and dimensions used to train the upstream artifacts. The
+strategy pins the upstream joint-cascade alpha for both the initial route and
+the verifier pass; otherwise the adapter's route-only and cascade defaults
+could silently disagree. This
 composition does not combine FrugalGPT's independent cascade controller; that
 remains an alternative cascade owner pending its large task-specific artifact
 bootstrap. Avoid stacking two controllers over the same decision boundary.
