@@ -125,6 +125,23 @@ jobs:
             datasets evaluate accelerate scikit-learn scipy smart-open \
             huggingface_hub redis faiss-cpu
           python -m pip install -r project/upstream/llm-routing-engine/requirements.txt
+          # FrugalGPT is pinned to an upstream revision that calls the
+          # Transformers 4.x TrainingArguments.evaluation_strategy API.
+          # Newer 4.x releases removed that keyword; pin after all upstream
+          # requirements so their broad ranges cannot silently upgrade it.
+          python -m pip install "transformers==4.45.2"
+          python - <<'PY'
+          import transformers
+          from transformers import TrainingArguments
+          assert transformers.__version__ == "4.45.2", transformers.__version__
+          TrainingArguments(
+              output_dir="/tmp/frugalgpt-training-args-preflight",
+              evaluation_strategy="epoch",
+              save_strategy="epoch",
+              load_best_model_at_end=True,
+          )
+          print(f"FrugalGPT TrainingArguments API verified with transformers {transformers.__version__}")
+          PY
 
       - name: Verify upstream pins and train/validation manifest
         working-directory: project
