@@ -37,6 +37,7 @@ class LLMRoutingEngineStrategyTests(unittest.TestCase):
             verifier_artifact_dir="verifier-artifacts",
             weak_model="weak",
             strong_model="strong",
+            alpha=0.5,
         )
 
     def test_native_gate_decisions_drive_generic_engine_escalation(self):
