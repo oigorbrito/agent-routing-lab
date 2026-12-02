@@ -16,6 +16,7 @@ class RouterBenchSplitTests(unittest.TestCase):
     def test_unwraps_routerbench_serialized_turn_lists(self):
         self.assertEqual(unwrap_response("['first', 'second']"), "first\n\nsecond")
         self.assertEqual(unwrap_response(["first", "second"]), "first\n\nsecond")
+        self.assertEqual(unwrap_response(float("nan")), "nan")
 
     def test_rejects_missing_candidate_schema(self):
         frame = pd.DataFrame({"prompt": ["q"], "eval_name": ["task"]})
