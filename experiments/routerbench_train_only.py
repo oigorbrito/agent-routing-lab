@@ -179,6 +179,10 @@ def main() -> int:
             "embedding snapshot must be a local directory whose final path component is "
             f"the pinned revision {EMBED_MODEL_REVISION}"
         )
+    embedding_snapshot_files = hash_tree(args.embed_model_path)
+    embedding_snapshot_digest = hashlib.sha256(
+        json.dumps(embedding_snapshot_files, sort_keys=True).encode("utf-8")
+    ).hexdigest()
     if not (args.frugalgpt_src / "FrugalGPT" / "scoring.py").is_file():
         raise SystemExit("pinned FrugalGPT scoring.py was not found")
     if not (args.lre_root / "routing" / "learned.py").is_file():
@@ -377,6 +381,10 @@ def main() -> int:
         native_chain, chosen_frugal, str(args.artifacts_dir / "frugalgpt-strategy.json")
     )
 
+    final_snapshot_files = hash_tree(args.embed_model_path)
+    if final_snapshot_files != embedding_snapshot_files:
+        raise RuntimeError("pinned embedding snapshot changed during Phase 2 preparation")
+
     provenance = {
         "schema_version": "routerbench-phase2-artifacts-v1",
         "phase": "training_and_artifact_preparation",
@@ -384,9 +392,17 @@ def main() -> int:
         "model_pair": {"weak": pair[0], "strong": pair[1]},
         "upstream": {"frugalgpt_commit": FRUGAL_COMMIT, "llm_routing_engine_commit": LRE_COMMIT},
         "embedding": {"model_id": EMBED_MODEL_ID, "revision": EMBED_MODEL_REVISION,
-                      "local_snapshot": str(args.embed_model_path)},
+                      "local_snapshot": str(args.embed_model_path),\n                      "snapshot_tree_sha256": embedding_snapshot_digest},
         "input": input_provenance,
-        "rows": {"train": len(train_rows), "validation": len(validation_rows)},
+                "rows": {"train": len(train_rows), "validation": len(validation_rows)},
+        "training_config": {
+            "seed": args.seed,
+            "lre_router": {"rank": args.rank, "epochs": args.router_epochs},
+            "lre_verifier": {"hidden": args.verifier_hidden, "epochs": args.verifier_epochs},
+            "frugalgpt_score": {"native_internal_validation_fraction": 0.2, "seed": 2024},
+            "frugalgpt_budget_candidates": args.budgets,
+            "lre_calibration_grid": args.grid_n,
+        },
         "calibration": {
             "frugalgpt": chosen_frugal,
             "lre_router_alpha": alpha_default,
