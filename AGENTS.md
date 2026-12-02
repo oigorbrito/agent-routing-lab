@@ -6,10 +6,19 @@ These instructions are a repository adapter built on externally defined controls
 > **IMPLEMENTED != EXECUTED, EXECUTED != VERIFIED**
 > No agent should assume something works or is compliant merely because code was written. Observable, executable evidence is the only accepted criterion.
 
+## Project phase and execution guard
+
+The current delivery sequence is fixed: harness assembly → training/artifact preparation → comparative benchmark. Follow the current phase recorded in `docs/ROADMAP.md`.
+
+- During harness assembly, do not start training, benchmark runs, metric tuning, performance experiments, or manual test campaigns unless the user explicitly authorizes a change to scope. Automatic CI triggered by a repository change is allowed and should be observed rather than manually rerun.
+- Training and artifact preparation belong only to Phase 2, after the harness gate is accepted. Do not begin it merely because Phase 1 code exists or a documentation PR is open.
+- Comparative benchmarking belongs only to Phase 3, after training is complete and the user explicitly authorizes it.
+- A green CI result is evidence for the checks that actually ran; it is not evidence of model quality, training completion, or benchmark results.
+
 Before modifying code or documentation:
 
 1. Read `policy/project-state.json`, `docs/MATURITY.md`, `docs/ARCHITECTURE.md`, and `docs/TESTING.md`.
-2. Run `python scripts/harness.py` before claiming the repository is ready.
+2. Check the applicable CI gate before claiming a change is verified. Run `python scripts/harness.py` locally only when the current phase and user authorization permit manual verification, or when the user explicitly requests it.
 3. Never convert missing, stale, inaccessible, or unexecuted evidence into `PASS`.
 4. Use these exact meanings for findings:
    - `PASS`: evidence was found or executed and satisfies the local check.
@@ -21,4 +30,4 @@ Before modifying code or documentation:
 7. If maintainer count or user population changes materially, signal `MATURITY_REASSESSMENT_REQUIRED`; never silently promote the target level.
 8. Do not add any security, release, architecture, or compliance claim without versioned or externally verifiable supporting evidence.
 9. Prefer the smallest change that closes a documented gap. Do not add controls for appearance only.
-10. After material project changes, rerun the harness and tests.
+10. After material project changes, rely on the automatically triggered CI gate during phases where manual verification is out of scope; run local harness/tests only when permitted by the current phase and user authorization.
