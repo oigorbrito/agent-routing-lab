@@ -50,6 +50,12 @@ def validate_training_inputs(
     manifest_file = Path(manifest_path)
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
 
+    allowed_manifest_keys = {
+        "schema_version", "dataset", "upstream_lre_commit", "model_pair",
+        "split", "partition_scope", "partition_files", "rows",
+    }
+    if set(manifest) != allowed_manifest_keys:
+        raise TrainingInputError("training manifest contains unknown fields or held-out partition metadata")
     if manifest.get("schema_version") != "routerbench-train-validation-input-v1":
         raise TrainingInputError("unsupported train/validation manifest schema")
     if manifest.get("partition_scope") != "train_validation_only":
@@ -59,6 +65,13 @@ def validate_training_inputs(
         raise TrainingInputError("training manifest must contain exactly train and validation row IDs")
     if "test" in expected_rows or "test" in manifest.get("partition_files", {}):
         raise TrainingInputError("training manifest must not expose a test partition")
+    split_metadata = manifest.get("split")
+    expected_split_keys = {
+        "method", "seed", "validation_seed", "validation_fraction_of_train",
+        "prompt_cross_split_duplicates", "counts",
+    }
+    if not isinstance(split_metadata, dict) or set(split_metadata) != expected_split_keys:
+        raise TrainingInputError("training manifest split metadata contains unexpected fields")
     partition_files = manifest.get("partition_files")
     if not isinstance(partition_files, dict) or set(partition_files) != {"train", "validation"}:
         raise TrainingInputError("training manifest must describe exactly train and validation files")
@@ -69,12 +82,16 @@ def validate_training_inputs(
     hashes: dict[str, str] = {}
     for split_name, path in observed_paths.items():
         metadata = partition_files[split_name]
+        if set(metadata) != {"file", "sha256", "rows"}:
+            raise TrainingInputError(f"{split_name} manifest entry contains unexpected metadata")
         if path.name != metadata.get("file"):
             raise TrainingInputError(f"{split_name} input filename does not match its manifest")
         actual_hash = sha256_file(path)
         if actual_hash != metadata.get("sha256"):
             raise TrainingInputError(f"{split_name} input SHA-256 does not match its manifest")
         rows = read_jsonl(path)
+        if len(rows) != metadata.get("rows"):
+            raise TrainingInputError(f"{split_name} row count does not match its manifest")
         ids = [str(row.get("query_id", "")) for row in rows]
         if not rows or any(not value for value in ids) or len(ids) != len(set(ids)):
             raise TrainingInputError(f"{split_name} input is empty or contains missing/duplicate query IDs")
