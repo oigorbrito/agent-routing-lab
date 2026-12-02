@@ -1,0 +1,204 @@
+"""Fail-closed offline evaluator for frozen RouterBench Phase 3 runs.
+
+This module performs no model inference and never launches providers. It consumes
+completed run decisions/traces plus the pinned held-out outcomes, after Phase 2
+artifacts have passed their provenance and integrity gate.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from pathlib import Path
+from typing import Any
+
+from benchmark.phase2_artifacts import validate_phase2_artifacts
+from benchmark.phase2_inputs import EXPECTED_DATASET, EXPECTED_MODEL_PAIR
+
+
+class EvaluationInputError(ValueError):
+    """Raised when held-out evaluation inputs or run records are inconsistent."""
+
+
+def _read_json(path: Path, label: str) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise EvaluationInputError(f"{label} is missing or invalid JSON: {exc}") from exc
+    if not isinstance(value, dict):
+        raise EvaluationInputError(f"{label} must be a JSON object")
+    return value
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _finite_nonnegative(value: Any, label: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+        raise EvaluationInputError(f"{label} must be a finite non-negative number")
+    return float(value)
+
+
+def _read_jsonl(path: Path, label: str) -> list[dict[str, Any]]:
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError) as exc:
+        raise EvaluationInputError(f"{label} cannot be read: {exc}") from exc
+    rows = []
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise EvaluationInputError(f"{label}:{number} is invalid JSON: {exc}") from exc
+        if not isinstance(row, dict):
+            raise EvaluationInputError(f"{label}:{number} must be a JSON object")
+        rows.append(row)
+    return rows
+
+
+def _load_test_partition(test_manifest_path: str | Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    manifest_path = Path(test_manifest_path)
+    manifest = _read_json(manifest_path, "test manifest")
+    expected_keys = {
+        "schema_version", "dataset", "upstream_lre_commit", "model_pair",
+        "partition_scope", "partition_file", "train_validation_manifest_sha256", "rows",
+    }
+    if set(manifest) != expected_keys:
+        raise EvaluationInputError("test manifest has unknown or missing fields")
+    if manifest["schema_version"] != "routerbench-test-input-v1":
+        raise EvaluationInputError("unsupported test manifest schema")
+    if manifest["dataset"] != EXPECTED_DATASET or manifest["model_pair"] != EXPECTED_MODEL_PAIR:
+        raise EvaluationInputError("test manifest dataset/model pair differs from frozen inputs")
+    if manifest["partition_scope"] != "test_only":
+        raise EvaluationInputError("evaluator requires an explicitly test-only manifest")
+    if manifest["upstream_lre_commit"] != "0e1bf796e1d9599d33776d5ae5d9f91931df5c88":
+        raise EvaluationInputError("test manifest LRE source pin differs from frozen revision")
+    linkage = manifest["train_validation_manifest_sha256"]
+    if not isinstance(linkage, str) or len(linkage) != 64 or any(c not in "0123456789abcdef" for c in linkage):
+        raise EvaluationInputError("test manifest has an invalid train/validation manifest digest")
+    file_info = manifest["partition_file"]
+    if not isinstance(file_info, dict) or set(file_info) != {"file", "sha256", "rows"}:
+        raise EvaluationInputError("test partition file metadata is malformed")
+    filename = file_info["file"]
+    if not isinstance(filename, str) or Path(filename).name != filename:
+        raise EvaluationInputError("test partition filename must be a local basename")
+    partition_path = manifest_path.parent / filename
+    if not partition_path.is_file() or _sha256(partition_path) != file_info["sha256"]:
+        raise EvaluationInputError("test partition is missing or its SHA-256 differs from manifest")
+    rows = _read_jsonl(partition_path, "test partition")
+    identities = manifest["rows"]
+    if not isinstance(identities, list) or not identities:
+        raise EvaluationInputError("test manifest must contain a non-empty row identity list")
+    expected_ids = []
+    for item in identities:
+        if not isinstance(item, dict) or set(item) != {"query_id", "source_row", "eval_name"}:
+            raise EvaluationInputError("test manifest row identity is malformed")
+        expected_ids.append(item["query_id"])
+    observed_ids = [row.get("query_id") for row in rows]
+    if len(rows) != file_info["rows"] or len(observed_ids) != len(set(observed_ids)):
+        raise EvaluationInputError("test partition row count or query IDs are invalid")
+    if set(observed_ids) != set(expected_ids) or len(observed_ids) != len(expected_ids):
+        raise EvaluationInputError("test partition query IDs differ from its frozen manifest")
+    for row in rows:
+        if row.get("split") != "test":
+            raise EvaluationInputError("test partition contains a non-test row")
+        candidates = row.get("candidates")
+        if not isinstance(candidates, dict) or set(candidates) != {"weak", "strong"}:
+            raise EvaluationInputError("test row has an invalid candidate map")
+        for tier in ("weak", "strong"):
+            candidate = candidates[tier]
+            if not isinstance(candidate, dict) or candidate.get("model_id") != EXPECTED_MODEL_PAIR[tier]:
+                raise EvaluationInputError(f"test row has invalid {tier} candidate metadata")
+            quality = candidate.get("quality")
+            if isinstance(quality, bool) or not isinstance(quality, (int, float)) or not math.isfinite(quality) or not 0 <= quality <= 1:
+                raise EvaluationInputError(f"test row has invalid {tier} quality outcome")
+            _finite_nonnegative(candidate.get("cost"), f"{tier} candidate cost")
+    return rows, manifest
+
+
+def _index_run_records(run_records: list[dict[str, Any]], expected_ids: set[str]) -> dict[str, dict[str, Any]]:
+    indexed = {}
+    required = {"query_id", "status", "called_model_ids", "answer_model_id"}
+    for record in run_records:
+        if not isinstance(record, dict) or set(record) != required:
+            raise EvaluationInputError("each run record must contain exactly query_id, status, called_model_ids and answer_model_id")
+        query_id = record["query_id"]
+        if not isinstance(query_id, str) or query_id in indexed:
+            raise EvaluationInputError("run records contain a missing or duplicate query_id")
+        if record["status"] != "completed":
+            raise EvaluationInputError(f"run {query_id} did not complete successfully")
+        called = record["called_model_ids"]
+        if not isinstance(called, list) or not called or len(called) != len(set(called)):
+            raise EvaluationInputError(f"run {query_id} has an invalid called_model_ids list")
+        if any(model_id not in EXPECTED_MODEL_PAIR.values() for model_id in called):
+            raise EvaluationInputError(f"run {query_id} called a model outside the frozen pair")
+        if record["answer_model_id"] not in called:
+            raise EvaluationInputError(f"run {query_id} answer source was not among its model calls")
+        indexed[query_id] = record
+    if set(indexed) != expected_ids:
+        raise EvaluationInputError("run-record query IDs do not exactly cover the held-out test partition")
+    return indexed
+
+
+def evaluate_held_out(
+    artifact_dir: str | Path,
+    test_manifest_path: str | Path,
+    run_records: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Aggregate already-completed held-out runs; never invokes a model/provider."""
+    artifact_validation = validate_phase2_artifacts(artifact_dir)
+    if artifact_validation.get("status") != "valid" or not artifact_validation.get("artifact_hashes_verified"):
+        raise EvaluationInputError("Phase 2 artifacts did not pass the required integrity gate")
+
+    artifact_root = Path(artifact_dir)
+    provenance = _read_json(artifact_root / "provenance.json", "Phase 2 provenance")
+    rows, test_manifest = _load_test_partition(test_manifest_path)
+    if test_manifest["train_validation_manifest_sha256"] != provenance["input"]["manifest_sha256"]:
+        raise EvaluationInputError("test manifest is not linked to the validated Phase 2 training inputs")
+
+    indexed_runs = _index_run_records(run_records, {row["query_id"] for row in rows})
+    observed_quality, observed_cost, strong_call_count = [], [], 0
+    weak_quality, weak_cost, strong_quality, strong_cost = [], [], [], []
+    for row in rows:
+        candidates = row["candidates"]
+        weak_quality.append(float(candidates["weak"]["quality"]))
+        weak_cost.append(float(candidates["weak"]["cost"]))
+        strong_quality.append(float(candidates["strong"]["quality"]))
+        strong_cost.append(float(candidates["strong"]["cost"]))
+        record = indexed_runs[row["query_id"]]
+        calls = record["called_model_ids"]
+        observed_cost.append(sum(float(candidates["weak" if model_id == EXPECTED_MODEL_PAIR["weak"] else "strong"]["cost"])
+                                 for model_id in calls))
+        answer_tier = "weak" if record["answer_model_id"] == EXPECTED_MODEL_PAIR["weak"] else "strong"
+        observed_quality.append(float(candidates[answer_tier]["quality"]))
+        strong_call_count += int(EXPECTED_MODEL_PAIR["strong"] in calls)
+
+    count = len(rows)
+    mean = lambda values: sum(values) / count
+    strong_baseline_cost = mean(strong_cost)
+    result = {
+        "status": "evaluated",
+        "evidence_scope": "held_out_recorded_outcomes_joined_to_completed_run_traces",
+        "rows": count,
+        "dataset_sha256": EXPECTED_DATASET["sha256"],
+        "phase2_artifacts_validated": True,
+        "artifact_hashes_verified": True,
+        "metrics": {
+            "mean_quality": mean(observed_quality),
+            "mean_cost": mean(observed_cost),
+            "strong_model_call_rate": strong_call_count / count,
+            "weak_only_baseline": {"mean_quality": mean(weak_quality), "mean_cost": mean(weak_cost)},
+            "strong_only_baseline": {"mean_quality": mean(strong_quality), "mean_cost": strong_baseline_cost},
+            "quality_retention_vs_strong": mean(observed_quality) / mean(strong_quality) if mean(strong_quality) else None,
+            "cost_savings_vs_strong": (strong_baseline_cost - mean(observed_cost)) / strong_baseline_cost
+            if strong_baseline_cost else None,
+        },
+    }
+    return result
