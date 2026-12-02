@@ -1,6 +1,6 @@
 # FrugalGPT: LLMChain policy adapter
 
-**Status: adapter implementation added; upstream runtime execution still requires a pinned FrugalGPT installation.**
+**Status: native policy adapter and native cascade execution wrapper implemented; full upstream bootstrap remains an explicit integration prerequisite.**
 
 ## Upstream evidence
 
@@ -59,6 +59,30 @@ The caller supplies an already-selected chain and thresholds. This keeps API cos
 ```
 
 The response is FrugalGPT's native `LLMChain.predict` result. Metadata records the exact upstream commit and the intentionally limited semantic scope.
+
+## Full native cascade execution
+
+A second adapter, `adapters/frugalgpt/llmcascade.py`, wraps the pinned
+`LLMCascade.get_completion(query, genparams)` method. Unlike the cached
+`LLMChain.predict` adapter above, this path invokes the upstream sequential
+generation loop: it advances the native chain, calls the native scorer for each
+candidate response, and stops according to FrugalGPT's trained thresholds.
+
+The wrapper accepts an already initialized upstream `LLMCascade` instance.
+Its `LLMChain` and `MyScores` must come from the genuine strategy and trained
+scorer artifacts. It replaces only `MyLLMEngine` with a narrow provider bridge.
+Each provider is keyed by the exact service name in the native strategy and
+must return `(generated_text, actual_cost)`. Missing or invalid costs are
+rejected rather than silently reported as zero.
+
+This is deliberately not a replacement implementation of FrugalGPT. The
+upstream initialization path imports legacy provider, tokenizer, database,
+and ML dependencies; those are not imported by the base harness. The remaining
+deployment work is to provision the pinned upstream runtime and its trained
+strategy/scorer artifacts, construct the native cascade, then inject providers
+through this wrapper. The wrapper's unit tests use a controlled native-shaped
+test double and prove delegation/normalization only; they are not an upstream
+live integration test or a quality benchmark.
 
 ## Dependency and verification boundary
 
