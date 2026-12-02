@@ -73,7 +73,7 @@ def prepare_rows(frame: pd.DataFrame):
     splits = split_indices(selected["eval_name"].astype(str).to_numpy())
     row_split = {int(index): name for name, indices in splits.items() for index in indices.tolist()}
     rows, prompt_split, cross_split_duplicates = [], {}, set()
-    missing_response_cells = {"weak": 0, "strong": 0}
+    missing_response_cells = {"weak": 0, "strong": 0}\n    empty_response_cells = {"weak": 0, "strong": 0}
     for selected_position, (_, source_row) in enumerate(selected.iterrows()):
         prompt = str(source_row["prompt"])
         if not prompt.strip() or prompt.casefold() == "nan":
@@ -97,12 +97,10 @@ def prepare_rows(frame: pd.DataFrame):
         # Match the pinned LRE replay backend exactly: NaN response cells are
         # stringified as "nan" and remain in the same split rather than being
         # silently dropped. Count them so later evaluation can report them.
-        if not weak_answer.strip():
-            raise RouterBenchPreflightError(f"empty weak answer at selected row {selected_position}")
-        if not strong_answer.strip():
-            raise RouterBenchPreflightError(f"empty strong answer at selected row {selected_position}")
         missing_response_cells["weak"] += int(weak_answer.casefold() == "nan")
         missing_response_cells["strong"] += int(strong_answer.casefold() == "nan")
+        empty_response_cells["weak"] += int(not weak_answer.strip())
+        empty_response_cells["strong"] += int(not strong_answer.strip())
         original_position = int(original_positions[selected_position])
         rows.append({
             "query_id": _query_id(original_position, prompt),
@@ -132,7 +130,7 @@ def prepare_rows(frame: pd.DataFrame):
         "split": {"method": "eval_name_stratified", "test_fraction": 0.2, "seed": 42,
                   "validation_fraction_of_train": 0.1, "validation_seed": 43,
                   "counts": counts, "prompt_cross_split_duplicates": 0,
-                  "missing_response_cells": missing_response_cells},
+                  "missing_response_cells": missing_response_cells,\n                  "empty_response_cells": empty_response_cells},
         "rows": {name: [{"query_id": row["query_id"], "source_row": row["source_row"], "eval_name": row["eval_name"]}
                         for row in rows if row["split"] == name] for name in ("train", "validation", "test")},
     }
