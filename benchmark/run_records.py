@@ -1,8 +1,8 @@
 """Convert completed native harness responses into Phase 3 run records.
 
-No costs or answer sources are inferred: every call must carry an explicitly
-provider-reported actual cost. The final answer source is the last recorded
-call, matching CascadeEngine Accept behavior and the pinned FrugalGPT loop.
+No cost is inferred: every call must carry an explicitly provider-reported
+actual cost. The answer source is derived from the final-call semantics of
+CascadeEngine and the pinned FrugalGPT LLMCascade loop.
 """
 from __future__ import annotations
 
