@@ -21,7 +21,7 @@ The pinned upstream revision is `mangnit/llm-routing-engine@0e1bf796e1d9599d3377
 
 The official Stanford FrugalGPT upstream pin is `2b23e6acbd4b39f71912816640dcc59e45aa4b5e`. The official DataHolder `HEADLINES` v0.0.1 scorer/strategy bundle was provisioned and loaded by the native `LLMCascade.load()` / `get_completion()` gate (Actions run `46788839266`), with deterministic provider fixtures.
 
-**Reuse classification for RouterBench Phase 2: NOT COMPATIBLE.** The bundle is task- and model-pool-specific to HEADLINES. It proves original-artifact bootstrap and native inference compatibility, but it is not a RouterBench scorer/strategy and must not be substituted for one.
+**Reuse classification for RouterBench Phase 2: NOT COMPATIBLE.** The pinned official upstream repository inventory contains task-specific data/config bundles for AGNEWS, COQA, HEADLINES, OVERRULING and SCIQ, but no RouterBench task/model-pool artifact. The provisioned DataHolder `HEADLINES` v0.0.1 bundle is task- and model-pool-specific to HEADLINES. It proves original-artifact bootstrap and native inference compatibility, but it is not a RouterBench scorer/strategy and must not be substituted for one. The upstream inventory audit is complete; producing a RouterBench-specific scorer/chain still requires the user-selected external Jules train-only workflow.
 
 ## Jules handoff contract
 
