@@ -74,7 +74,7 @@ Charge weak + strong cost whenever a policy escalates after the weak call. Do no
 - [x] Native policy training/calibration path identified without provider calls.
 - [x] Normalized corpus validator and leakage checks added.
 - [ ] Isolated dataset download, SHA verification, and safe deserialization completed.
-- [ ] Row IDs and exact train/validation/test manifests generated; duplicate-prompt split check passes.
+- [ ] Row IDs and exact train/validation/test manifests generated with duplicate prompt groups co-located.
 - [x] Candidate MiniLM snapshot pinned for this experiment: `119db08db89d1ebea18d6ca349f22ef21052e0d5`.
 - [ ] LRE artifacts regenerated with that snapshot (or old artifact row/snapshot provenance independently proven).
 - [ ] FrugalGPT train-only scorers trained and validation-only chain calibrated.
