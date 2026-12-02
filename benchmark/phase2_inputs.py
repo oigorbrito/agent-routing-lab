@@ -23,6 +23,8 @@ EXPECTED_MODEL_PAIR = {
     "strong": "gpt-4-1106-preview",
 }
 EXPECTED_LRE_COMMIT = "0e1bf796e1d9599d33776d5ae5d9f91931df5c88"
+EXPECTED_EMBED_MODEL_ID = "sentence-transformers/all-MiniLM-L6-v2"
+EXPECTED_EMBED_REVISION = "119db08db89d1ebea18d6ca349f22ef21052e0d5"
 
 
 def is_usable_candidate_answer(value: Any) -> bool:
