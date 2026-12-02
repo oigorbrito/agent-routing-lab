@@ -392,7 +392,8 @@ def main() -> int:
         "model_pair": {"weak": pair[0], "strong": pair[1]},
         "upstream": {"frugalgpt_commit": FRUGAL_COMMIT, "llm_routing_engine_commit": LRE_COMMIT},
         "embedding": {"model_id": EMBED_MODEL_ID, "revision": EMBED_MODEL_REVISION,
-                      "local_snapshot": str(args.embed_model_path),\n                      "snapshot_tree_sha256": embedding_snapshot_digest},
+                      "local_snapshot": str(args.embed_model_path),
+                      "snapshot_tree_sha256": embedding_snapshot_digest},
         "input": input_provenance,
                 "rows": {"train": len(train_rows), "validation": len(validation_rows)},
         "training_config": {
