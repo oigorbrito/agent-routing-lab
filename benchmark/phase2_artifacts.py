@@ -206,6 +206,14 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
             raise ArtifactValidationError(f"{name} split counts differ from provenance")
         for key in ("alpha_default",) if kind == "mf-router" else ("tau_default", "alpha_cascade_default"):
             _require_finite_number(config.get(key), f"{name}.{key}")
+        calibrated = (
+            {"alpha_default": calibration["lre_router_alpha"]} if kind == "mf-router"
+            else {"tau_default": calibration["lre_verifier_tau"],
+                  "alpha_cascade_default": calibration["lre_cascade_alpha"]}
+        )
+        for key, value in calibrated.items():
+            if config.get(key) != value:
+                raise ArtifactValidationError(f"{name}.{key} differs from the calibrated provenance value")
 
     policy = _json(root / "frugalgpt-policy.json", "frugalgpt-policy.json")
     if calibration["frugalgpt"] != policy:

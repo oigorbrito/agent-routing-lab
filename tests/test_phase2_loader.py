@@ -1,0 +1,132 @@
+"""Synthetic-fixture tests for loading a validated Phase 2 package into harness bindings."""
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from benchmark.phase2_artifacts import ArtifactValidationError
+from benchmark.phase2_inputs import (
+    EXPECTED_DATASET, EXPECTED_EMBED_MODEL_ID, EXPECTED_EMBED_REVISION,
+    EXPECTED_LRE_COMMIT, EXPECTED_MODEL_PAIR,
+)
+from harness.artifacts import lre_bindings, load_phase2_package
+from harness.runtime import HarnessRuntime, ModelBinding
+from cascade.contracts import ModelResponse
+
+FRUGAL = "2b23e6acbd4b39f71912816640dcc59e45aa4b5e"
+
+
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def write_valid_package(root: Path) -> None:
+    """Write a synthetic package that passes validate_phase2_artifacts."""
+    def write(relative, value):
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(value, bytes):
+            path.write_bytes(value)
+        else:
+            path.write_text(json.dumps(value), encoding="utf-8")
+
+    common = {
+        "weak_model": EXPECTED_MODEL_PAIR["weak"], "strong_model": EXPECTED_MODEL_PAIR["strong"],
+        "embed_model_id": EXPECTED_EMBED_MODEL_ID, "embed_model_revision": EXPECTED_EMBED_REVISION,
+        "train_validation_manifest_sha256": "a" * 64, "train_partition_sha256": "d" * 64,
+        "validation_partition_sha256": "e" * 64, "seed": 42, "quality_retention_target": 0.95,
+        "split": {"train": 10, "val": 2},
+    }
+    write("lre-router/config.json", {**common, "kind": "mf-router", "alpha_default": 0.5})
+    write("lre-router/weights.npz", b"router weights")
+    write("lre-verifier/config.json", {**common, "kind": "cascade-verifier", "tau_default": 0.4,
+                                       "alpha_cascade_default": 0.6})
+    write("lre-verifier/weights.npz", b"verifier weights")
+    write("frugalgpt-scorers/candidate-0/model.bin", b"scorer weak")
+    write("frugalgpt-scorers/candidate-1/model.bin", b"scorer strong")
+    policy = {"model_ids": list(EXPECTED_MODEL_PAIR.values()), "budget": 0.02, "thresholds": [0.5],
+              "quantiles": [0.5], "objective_quality": 0.9, "expected_cost": 0.01}
+    write("frugalgpt-policy.json", policy)
+    write("frugalgpt-strategy.json", {"budget": {"0.02": {
+        "model_list": list(EXPECTED_MODEL_PAIR.values()), "thres_list": [0.5], "quantile": [0.5]}}})
+    provenance = {
+        "schema_version": "routerbench-phase2-artifacts-v1",
+        "phase": "training_and_artifact_preparation", "dataset": EXPECTED_DATASET,
+        "model_pair": EXPECTED_MODEL_PAIR,
+        "upstream": {"frugalgpt_commit": FRUGAL, "llm_routing_engine_commit": EXPECTED_LRE_COMMIT},
+        "embedding": {"model_id": EXPECTED_EMBED_MODEL_ID, "revision": EXPECTED_EMBED_REVISION,
+                      "snapshot_tree_sha256": "b" * 64, "manifest_sha256": "c" * 64},
+        "input": {"dataset_sha256": EXPECTED_DATASET["sha256"], "model_pair": EXPECTED_MODEL_PAIR,
+                  "rows": {"train": 10, "validation": 2}, "manifest_sha256": "a" * 64,
+                  "partition_sha256": {"train": "d" * 64, "validation": "e" * 64}},
+        "rows": {"train": 10, "validation": 2},
+        "training_config": {"seed": 42, "lre_router": {}, "lre_verifier": {}, "frugalgpt_score": {},
+                            "frugalgpt_budget_candidates": 2, "lre_calibration_grid": 2},
+        "calibration": {"frugalgpt": policy, "lre_router_alpha": 0.5, "lre_cascade_alpha": 0.6,
+                        "lre_verifier_tau": 0.4, "quality_retention": 0.95},
+        "held_out_test_access": False,
+        "artifacts_sha256": {
+            p.relative_to(root).as_posix(): _digest(p)
+            for p in sorted(root.rglob("*")) if p.is_file()
+        },
+    }
+    (root / "provenance.json").write_text(json.dumps(provenance), encoding="utf-8")
+
+
+class LoaderTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name) / "artifacts"
+        write_valid_package(self.root)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_loads_validated_package_with_calibrated_values(self):
+        package = load_phase2_package(self.root)
+        self.assertEqual(package.lre_cascade_alpha, 0.6)
+        self.assertEqual(package.lre_verifier_tau, 0.4)
+        self.assertEqual(package.lre_router_alpha, 0.5)
+        self.assertEqual(package.lre_router_dir, self.root.resolve() / "lre-router")
+        self.assertEqual(len(package.frugalgpt_scorer_dirs), 2)
+        self.assertEqual(package.rows, {"train": 10, "validation": 2})
+
+    def test_rejects_tampered_weights_before_any_binding(self):
+        (self.root / "lre-verifier" / "weights.npz").write_bytes(b"tampered")
+        with self.assertRaisesRegex(ArtifactValidationError, "integrity mismatch"):
+            load_phase2_package(self.root)
+
+    def test_rejects_missing_package(self):
+        with self.assertRaises(ArtifactValidationError):
+            load_phase2_package(self.root / "does-not-exist")
+
+    def test_bindings_use_cascade_alpha_and_verifier_tau(self):
+        package = load_phase2_package(self.root)
+        bindings = lre_bindings(package, query_embedding=[0.1, 0.2],
+                                answer_embedder=lambda text: [0.0, 0.0])
+        self.assertEqual(bindings.alpha, 0.6)
+        self.assertEqual(bindings.tau, 0.4)
+        self.assertEqual(bindings.router_artifact_dir, str(package.lre_router_dir))
+        self.assertEqual(bindings.verifier_artifact_dir, str(package.lre_verifier_dir))
+        self.assertEqual((bindings.weak_model_id, bindings.strong_model_id),
+                         (EXPECTED_MODEL_PAIR["weak"], EXPECTED_MODEL_PAIR["strong"]))
+
+    def test_bindings_are_accepted_by_harness_runtime_without_loading_weights(self):
+        package = load_phase2_package(self.root)
+        bindings = lre_bindings(package, query_embedding=[0.1, 0.2],
+                                answer_embedder=lambda text: [0.0, 0.0])
+
+        def generate(task):
+            return ModelResponse(model_id="x", output="ok", cost=0.0)
+
+        models = {
+            EXPECTED_MODEL_PAIR["weak"]: ModelBinding(EXPECTED_MODEL_PAIR["weak"], generate),
+            EXPECTED_MODEL_PAIR["strong"]: ModelBinding(EXPECTED_MODEL_PAIR["strong"], generate),
+        }
+        with HarnessRuntime(models=models, lre=bindings, execution_path="lre") as runtime:
+            self.assertEqual(runtime.execution_path, "lre")
+
+
+if __name__ == "__main__":
+    unittest.main()
