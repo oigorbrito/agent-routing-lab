@@ -112,6 +112,20 @@ Rules:
 
 
 
+### Implemented offline gate — dependency and resource independence
+
+The analytical threshold function is now complemented by a pure work-layer
+safety assessment. A candidate layer must contain at least two uniquely
+identified work units; dependencies must already be declared complete; and
+cross-unit write/read or write/write conflicts block parallel execution.
+Read/read sharing is allowed. The combined layer decision requires both this
+safety assessment and the existing strict speedup threshold. It remains a
+planner only: it does not dispatch work, create agents, acquire locks, or
+claim cancellation/merge guarantees. Synthetic tests cover safe independent
+units, shared reads, resource conflicts, unresolved and intra-layer
+dependencies, malformed metadata, and the combined decision. Real concurrency
+remains deferred pending ownership, cancellation, and merge semantics.
+
 ### Implemented offline compensation decision primitive
 
 A pure reversibility-aware planner now distinguishes R0 irreversible effects,
