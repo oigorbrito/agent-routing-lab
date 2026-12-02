@@ -223,6 +223,7 @@ def write_partition_artifacts(
     partition_paths: dict[str, Path] = {}
     partition_hashes: dict[str, str] = {}
     partition_counts: dict[str, int] = {}
+    all_partition_ids: set[str] = set()
     for split_name in ("train", "validation", "test"):
         partition = [row for row in rows if row.get("split") == split_name]
         actual_ids = [str(row.get("query_id", "")) for row in partition]
@@ -231,11 +232,17 @@ def write_partition_artifacts(
             raise RouterBenchPreflightError(f"{split_name} partition is empty or has duplicate query IDs")
         if set(actual_ids) != set(expected_ids) or len(actual_ids) != len(expected_ids):
             raise RouterBenchPreflightError(f"{split_name} partition does not match the frozen split manifest")
+        if all_partition_ids.intersection(actual_ids):
+            raise RouterBenchPreflightError("query IDs overlap across frozen partitions")
+        all_partition_ids.update(actual_ids)
         path = output_dir / f"routerbench-{split_name}.jsonl"
         _write_jsonl(path, partition)
         partition_paths[split_name] = path
         partition_hashes[split_name] = _sha256_file(path)
         partition_counts[split_name] = len(partition)
+
+    if len(all_partition_ids) != len(rows):
+        raise RouterBenchPreflightError("rows contain an unknown split or duplicate query IDs")
 
     train_validation = {
         "schema_version": "routerbench-train-validation-input-v1",
