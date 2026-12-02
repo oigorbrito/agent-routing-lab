@@ -72,14 +72,16 @@ def validate_artifact_layout(artifact_dir: Path, strategy: dict, budget: float) 
             leaf_dirs.append(Path(root))
     actual_ids = {str(path.relative_to(artifact_dir)) for path in leaf_dirs}
     expected_ids = set(model_ids)
-    if actual_ids != expected_ids:
+    missing_ids = expected_ids - actual_ids
+    if missing_ids:
         raise SystemExit(
-            "scorer directory IDs differ from strategy model_list; "
-            f"missing={sorted(expected_ids - actual_ids)}, "
-            f"unexpected={sorted(actual_ids - expected_ids)}"
+            "native strategy references scorer directories absent from the artifact; "
+            f"missing={sorted(missing_ids)}"
         )
 
-    for service_id in model_ids:
+    # Upstream LLMCascade.load() loads every leaf directory, including scorers
+    # not selected by the budget's active model chain. Validate all of them.
+    for service_id in sorted(actual_ids):
         scorer_dir = artifact_dir / service_id
         config_path = scorer_dir / "config.json"
         if not config_path.is_file():
