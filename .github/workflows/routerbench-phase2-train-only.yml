@@ -1,0 +1,196 @@
+name: RouterBench Phase 2 train-only artifact build
+
+on:
+  # Manual only: no push/PR trigger, no held-out test input.
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Deterministic training seed
+        required: true
+        default: "42"
+        type: string
+      quality_retention:
+        description: Validation-only quality-retention target
+        required: true
+        default: "0.95"
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: routerbench-phase2-train-only
+  cancel-in-progress: false
+
+jobs:
+  train:
+    # Public-repository standard runner: CPU only, no paid GPU runner.
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      PYTHONPATH: upstream/llm-routing-engine:upstream/FrugalGPT/src:.
+      TOKENIZERS_PARALLELISM: "false"
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+    steps:
+      - name: Check out project
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          path: project
+          persist-credentials: false
+
+      - name: Download and selectively extract train/validation inputs only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive="${RUNNER_TEMP}/routerbench-corpus.zip"
+          curl --fail --location --retry 3 \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/15573244069/zip" \
+            --output "${archive}"
+          python - <<'PY'
+          import os, shutil, stat, zipfile
+          from pathlib import Path, PurePosixPath
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+          target = temp / "phase2-input"
+          target.mkdir(parents=True, exist_ok=True)
+          archive = temp / "routerbench-corpus.zip"
+          exact = {
+              "routerbench/output/routerbench-train.jsonl",
+              "routerbench/output/routerbench-validation.jsonl",
+              "routerbench/output/routerbench-train-validation-manifest.json",
+              "models/embedding-snapshot-manifest.json",
+          }
+          model_prefix = "models/119db08db89d1ebea18d6ca349f22ef21052e0d5/"
+          selected = []
+          with zipfile.ZipFile(archive) as bundle:
+              for info in bundle.infolist():
+                  name = info.filename
+                  path = PurePosixPath(name)
+                  if path.is_absolute() or ".." in path.parts or "\\" in name:
+                      raise SystemExit(f"unsafe path in corpus artifact: {name!r}")
+                  if info.is_dir():
+                      continue
+                  if stat.S_ISLNK(info.external_attr >> 16):
+                      raise SystemExit(f"symlink in corpus artifact: {name!r}")
+                  if name in exact or name.startswith(model_prefix):
+                      selected.append(name)
+                      destination = target.joinpath(*path.parts)
+                      destination.parent.mkdir(parents=True, exist_ok=True)
+                      with bundle.open(info) as src, destination.open("wb") as dst:
+                          shutil.copyfileobj(src, dst)
+          missing = exact - set(selected)
+          if missing:
+              raise SystemExit(f"required train-only inputs missing from artifact: {sorted(missing)}")
+          model_files = [name for name in selected if name.startswith(model_prefix)]
+          if not model_files:
+              raise SystemExit("pinned MiniLM snapshot is empty")
+          print(f"Extracted {len(selected)} allowlisted files; test partition was not extracted.")
+          PY
+          test -s "${RUNNER_TEMP}/phase2-input/routerbench/output/routerbench-train.jsonl"
+          test -s "${RUNNER_TEMP}/phase2-input/routerbench/output/routerbench-validation.jsonl"
+          test -s "${RUNNER_TEMP}/phase2-input/routerbench/output/routerbench-train-validation-manifest.json"
+          test -s "${RUNNER_TEMP}/phase2-input/models/embedding-snapshot-manifest.json"
+
+      - name: Check out pinned native upstream projects
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: stanford-futuredata/FrugalGPT
+          ref: 2b23e6acbd4b39f71912816640dcc59e45aa4b5e
+          path: project/upstream/FrugalGPT
+          persist-credentials: false
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: mangnit/llm-routing-engine
+          ref: 0e1bf796e1d9599d33776d5ae5d9f91931df5c88
+          path: project/upstream/llm-routing-engine
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU-only training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install \
+            "numpy>=1.26,<3" "pandas>=2.2,<3" \
+            "sentence-transformers>=3,<6" "transformers>=4.40,<5" \
+            datasets evaluate accelerate scikit-learn scipy smart-open \
+            huggingface_hub redis faiss-cpu
+          python -m pip install -r project/upstream/llm-routing-engine/requirements.txt
+
+      - name: Verify upstream pins and train/validation manifest
+        working-directory: project
+        run: |
+          test "$(git -C upstream/FrugalGPT rev-parse HEAD)" = "2b23e6acbd4b39f71912816640dcc59e45aa4b5e"
+          test "$(git -C upstream/llm-routing-engine rev-parse HEAD)" = "0e1bf796e1d9599d33776d5ae5d9f91931df5c88"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "phase2-input/routerbench/output"
+          manifest = json.loads((root / "routerbench-train-validation-manifest.json").read_text())
+          counts = manifest["split"]["counts"]
+          assert counts == {"train": 26266, "validation": 2925}, counts
+          assert set(manifest["rows"]) == {"train", "validation"}
+          assert set(manifest["partition_files"]) == {"train", "validation"}
+          print("frozen train/validation-only manifest verified")
+          PY
+
+      - name: Train native LRE and FrugalGPT artifacts; calibrate on validation only
+        working-directory: project
+        run: |
+          python experiments/routerbench_train_only.py \
+            --train-rows "${RUNNER_TEMP}/phase2-input/routerbench/output/routerbench-train.jsonl" \
+            --validation-rows "${RUNNER_TEMP}/phase2-input/routerbench/output/routerbench-validation.jsonl" \
+            --manifest "${RUNNER_TEMP}/phase2-input/routerbench/output/routerbench-train-validation-manifest.json" \
+            --frugalgpt-src upstream/FrugalGPT/src \
+            --lre-root upstream/llm-routing-engine \
+            --embed-model-path "${RUNNER_TEMP}/phase2-input/models/119db08db89d1ebea18d6ca349f22ef21052e0d5" \
+            --embed-model-manifest "${RUNNER_TEMP}/phase2-input/models/embedding-snapshot-manifest.json" \
+            --artifacts-dir "${RUNNER_TEMP}/phase2-artifacts" \
+            --seed "${{ inputs.seed }}" \
+            --quality-retention "${{ inputs.quality_retention }}"
+
+      - name: Remove disposable embedding cache and refresh package hashes
+        working-directory: project
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, shutil
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "phase2-artifacts"
+          cache = root / "embedding-cache"
+          if cache.exists():
+              shutil.rmtree(cache)
+          files = {}
+          for path in sorted(root.rglob("*")):
+              if path.is_symlink():
+                  raise SystemExit(f"symlink not allowed: {path}")
+              if path.is_file() and path.name != "provenance.json":
+                  files[path.relative_to(root).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+          provenance_path = root / "provenance.json"
+          provenance = json.loads(provenance_path.read_text())
+          provenance["artifacts_sha256"] = files
+          provenance_path.write_text(json.dumps(provenance, indent=2) + "\n")
+          print(f"packaged {len(files)} files; disposable cache omitted")
+          PY
+
+      - name: Validate artifact provenance and every file hash
+        working-directory: project
+        run: |
+          python scripts/validate_phase2_artifacts.py --artifacts-dir "${RUNNER_TEMP}/phase2-artifacts"
+          du -sh "${RUNNER_TEMP}/phase2-artifacts"
+
+      - name: Upload validated Phase 2 artifact package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: routerbench-phase2-trained-artifacts
+          path: ${{ runner.temp }}/phase2-artifacts/
+          if-no-files-found: error
+          retention-days: 1
