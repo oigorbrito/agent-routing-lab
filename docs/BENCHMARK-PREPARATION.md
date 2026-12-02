@@ -40,14 +40,15 @@ The LRE source/config records the model ID but not a model revision or row-ID ma
 - Freeze weights, embedder revision, alpha/tau, and artifact hashes before test evaluation.
 
 **FrugalGPT**
-- Train a native `Score` model for each candidate model using only train prompts + that model's recorded answer + observed quality label.
+- Train a native `Score` model per candidate model using only train prompts + that model's recorded answer. The upstream `Score` is a two-class classifier, so binarize its training target as `quality >= 0.5`; keep the original continuous quality values for policy optimization.
 - Generate predicted scores for validation/test; never pass observed quality/cost values as scorer inputs.
-- Use native `LLMChain.train(responses, labels, scores)` on validation only to choose the chain and thresholds.
+- Do not use native `LLMChain.train()` for this corpus: its upstream data-construction path derives quality through exact-match/F1 evaluation against reference-answer labels, while RouterBench supplies precomputed graded quality values. Instead, the thin adapter builds the native optimizer matrices from validation outcomes: `L_mat = observed quality`, `C_mat = cumulative observed cost`, and `d_mat = 1 - predicted score`.
+- Enumerate the two-model chain orders as upstream `LLMChain.train()` does, but call the **unchanged native** `FrugalGPT.optimizer.optimize()` for each order/budget. Persist the selected order and thresholds in the native `LLMChain` strategy format.
 - Evaluate with native `LLMChain.predict(responses, scores)` on test rows.
 - Do **not** call `LLMCascade.train()` for this offline comparison: its upstream path invokes model providers to regenerate answers and performs its own random split. The common corpus already contains the recorded answers and outcomes.
 - Do not reuse the HEADLINES-trained FrugalGPT scorers/strategy for RouterBench. They are task/model-pool-specific and would not be a fair RouterBench policy artifact.
 
-This preserves native FrugalGPT scoring and chain policy while using cached recorded responses. It is distinct from the already-passed HEADLINES `LLMCascade.get_completion()` artifact/inference smoke gate.
+This uses the native FrugalGPT scorer, optimizer, and prediction path; the adapter only translates RouterBench's precomputed continuous outcomes into the optimizer's input matrices. It is distinct from the already-passed HEADLINES `LLMCascade.get_completion()` artifact/inference smoke gate.
 
 ## Common test protocol
 
