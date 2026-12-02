@@ -1,5 +1,9 @@
 # Roadmap — Modular LLM Cascade Harness
 
+## Current status snapshot
+
+For the dated implementation inventory, open PRs, remaining code, completion classifications and acceptance evidence, see [Project Status and Remaining Work](PROJECT-STATUS-AND-REMAINING-WORK.md). This companion report is a snapshot; this roadmap remains the canonical sequencing and scope document.
+
 ## North star
 
 Build one provider-agnostic harness that can assemble and run model cascades from original modules taken from established projects. The product is the **cascade harness**. Adapters are only the thin integration boundary; they are not the product or a separate framework to optimize.
