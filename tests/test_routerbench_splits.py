@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 import pandas as pd
-from benchmark.routerbench import RouterBenchPreflightError, split_indices, unwrap_response
+from benchmark.routerbench import RouterBenchPreflightError, split_indices, unwrap_response, _usable_candidate_answer
 
 class RouterBenchSplitTests(unittest.TestCase):
     def test_split_is_deterministic_and_disjoint(self):
@@ -28,6 +28,11 @@ class RouterBenchSplitTests(unittest.TestCase):
         self.assertEqual(unwrap_response("['first', 'second']"), "first\n\nsecond")
         self.assertEqual(unwrap_response(["first", "second"]), "first\n\nsecond")
         self.assertEqual(unwrap_response(float("nan")), "nan")
+
+    def test_candidate_answer_quality_gate_rejects_empty_and_missing_placeholders(self):
+        for answer in ("", "   ", "nan", "None", "<missing>"):
+            self.assertFalse(_usable_candidate_answer(answer), answer)
+        self.assertTrue(_usable_candidate_answer("A recorded answer"))
 
     def test_rejects_missing_candidate_schema(self):
         frame = pd.DataFrame({"prompt": ["q"], "eval_name": ["task"]})

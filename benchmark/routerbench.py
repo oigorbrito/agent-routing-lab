@@ -13,7 +13,13 @@ DATASET_SHA256 = "ba4f77f19517610a707c374e99322d7750c30fc4ae7ff5527888595a1e65d3
 DATASET_BYTES = 99_567_659
 WEAK_MODEL = "mistralai/mistral-7b-chat"
 STRONG_MODEL = "gpt-4-1106-preview"
-EXPECTED_TOTAL_ROWS = 36_497
+EXPECTED_SOURCE_ROWS = 36_497
+EXPECTED_NORMALIZED_ROWS = 36_494
+EXPECTED_EXCLUDED_QUERY_IDS = frozenset({
+    "9155ce77539ce55fddae91f18602103c5039f6c9844960e00a5f0be76db68811",
+    "cea78b970fdb68923f06d472610701f75d15961fbf969efe9dc32e97283b9c2b",
+    "8748add60945f117d087d5945279f1ddad4dd77d0538b00d86fcb6fcc1c56f55",
+})
 
 class RouterBenchPreflightError(ValueError):
     pass
@@ -98,6 +104,13 @@ def unwrap_response(raw: Any) -> str:
 def _normalized_prompt(prompt: str) -> str:
     return " ".join(prompt.casefold().split())
 
+
+def _usable_candidate_answer(answer: str) -> bool:
+    """Reject empty or serialized-missing candidate responses before partitioning."""
+    return bool(answer.strip()) and answer.strip().casefold() not in {
+        "nan", "none", "null", "n/a", "[missing]", "<missing>"
+    }
+
 def _query_id(original_position: int, prompt: str) -> str:
     prompt_hash = hashlib.sha256(_normalized_prompt(prompt).encode("utf-8")).hexdigest()
     return hashlib.sha256(f"{DATASET_SHA256}:{original_position}:{prompt_hash}".encode()).hexdigest()
@@ -117,6 +130,10 @@ def prepare_rows(frame: pd.DataFrame):
     outcomes = numeric.loc[keep]
     if selected.empty:
         raise RouterBenchPreflightError("no rows contain complete outcomes for the frozen model pair")
+    if len(selected) != EXPECTED_SOURCE_ROWS:
+        raise RouterBenchPreflightError(
+            f"selected source row count differs from pinned artifact: expected {EXPECTED_SOURCE_ROWS}, got {len(selected)}"
+        )
     groups = selected["eval_name"].astype(str).to_numpy()
     prompts_for_split = selected["prompt"].astype(str).tolist()
     splits, split_diagnostics = split_indices(groups, prompts_for_split)
@@ -124,6 +141,7 @@ def prepare_rows(frame: pd.DataFrame):
     rows, prompt_split, cross_split_duplicates = [], {}, set()
     missing_response_cells = {"weak": 0, "strong": 0}
     empty_response_cells = {"weak": 0, "strong": 0}
+    excluded_rows = []
     for selected_position, (_, source_row) in enumerate(selected.iterrows()):
         prompt = str(source_row["prompt"])
         if not prompt.strip() or prompt.casefold() == "nan":
@@ -152,8 +170,22 @@ def prepare_rows(frame: pd.DataFrame):
         empty_response_cells["weak"] += int(not weak_answer.strip())
         empty_response_cells["strong"] += int(not strong_answer.strip())
         original_position = int(original_positions[selected_position])
+        query_id = _query_id(original_position, prompt)
+        invalid_tiers = [
+            tier for tier, answer in (("weak", weak_answer), ("strong", strong_answer))
+            if not _usable_candidate_answer(answer)
+        ]
+        if invalid_tiers:
+            excluded_rows.append({
+                "query_id": query_id,
+                "source_row": original_position,
+                "split": split_name,
+                "reason": "missing_or_empty_candidate_answer",
+                "tiers": invalid_tiers,
+            })
+            continue
         rows.append({
-            "query_id": _query_id(original_position, prompt),
+            "query_id": query_id,
             "source_row": original_position,
             "split": split_name,
             "eval_name": str(source_row["eval_name"]),
@@ -164,13 +196,23 @@ def prepare_rows(frame: pd.DataFrame):
                 "strong": {"model_id": STRONG_MODEL, "answer": strong_answer, "quality": strong_quality, "cost": strong_cost},
             },
         })
+    observed_excluded_ids = {item["query_id"] for item in excluded_rows}
+    if observed_excluded_ids != EXPECTED_EXCLUDED_QUERY_IDS:
+        raise RouterBenchPreflightError(
+            "candidate-answer exclusion set differs from the pinned RouterBench audit: "
+            f"expected {sorted(EXPECTED_EXCLUDED_QUERY_IDS)}, got {sorted(observed_excluded_ids)}"
+        )
+    if any(item["split"] != "train" for item in excluded_rows):
+        raise RouterBenchPreflightError("incomplete candidate answers are no longer confined to train; review split policy")
     if cross_split_duplicates:
         raise RouterBenchPreflightError(
             f"{len(cross_split_duplicates)} normalized prompts occur across different splits; "
             "group/deduplicate them and retrain LRE rather than accepting split leakage")
     counts = {name: sum(row["split"] == name for row in rows) for name in ("train", "validation", "test")}
-    if len(rows) != EXPECTED_TOTAL_ROWS:
-        raise RouterBenchPreflightError(f"normalized row count differs from pinned LRE corpus: expected {EXPECTED_TOTAL_ROWS}, got {len(rows)}")
+    if len(rows) != EXPECTED_NORMALIZED_ROWS:
+        raise RouterBenchPreflightError(
+            f"complete normalized row count differs from pinned audit: expected {EXPECTED_NORMALIZED_ROWS}, got {len(rows)}"
+        )
     if any(counts[name] == 0 for name in ("train", "validation", "test")):
         raise RouterBenchPreflightError(f"prompt grouping produced an empty partition: {counts}")
     manifest = {
@@ -182,9 +224,11 @@ def prepare_rows(frame: pd.DataFrame):
         "split": {"method": "eval_name_stratified_prompt_grouped", "test_fraction": 0.2, "seed": 42,
                   "validation_fraction_of_train": 0.1, "validation_seed": 43,
                   "counts": counts, "prompt_cross_split_duplicates": 0,
+                  "excluded_incomplete_candidate_rows": len(excluded_rows),
                   "missing_response_cells": missing_response_cells,
                   "empty_response_cells": empty_response_cells,
                   "duplicate_prompt_adjustment": split_diagnostics},
+        "excluded_rows": excluded_rows,
         "rows": {name: [{"query_id": row["query_id"], "source_row": row["source_row"], "eval_name": row["eval_name"]}
                         for row in rows if row["split"] == name] for name in ("train", "validation", "test")},
     }
