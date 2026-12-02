@@ -100,3 +100,14 @@ Charge weak + strong cost whenever a policy escalates after the weak call. Do no
 The train-only validator checks the two file hashes, row IDs, split labels, disjointness and counts. The corpus provisioner excludes only the three pinned train rows with empty weak-model answers; it fails closed if any other missing/placeholder response appears or if the exclusions move outside train. The full audit manifest records each excluded ID and reason, while the train/validation manifest contains only retained train/validation rows. `experiments/routerbench_train_only.py` calls the pinned lower-level LRE trainers and native FrugalGPT scorer/optimizer interfaces; it refuses missing candidate answers and does not accept a test path. The former combined runner is disabled.
 
 The full split manifest and partition files are retained as provisioning artifacts (not committed to Git). The three excluded training rows remain listed in the full audit manifest, not in any training or evaluation partition. RouterBench-trained FrugalGPT scorers, regenerated LRE artifacts and comparative results do not yet exist. No training, calibration or test evaluation has been run.
+
+
+## Independent implementation while training is pending
+
+RouterBench-specific LRE training, FrugalGPT scorer training, and validation calibration remain `PENDING_EXTERNAL` until the user-selected external schedule supplies the artifacts. This is not a reason to pause evaluator implementation or other independent engineering work.
+
+The Phase 3 evaluator may be implemented, reviewed, and tested using small synthetic fixtures that are not derived from the held-out partition. Its input schema, metric calculations, cost accounting, baseline definitions, trace format, and report serialization can all be validated offline.
+
+**Still prohibited until real Phase 2 artifacts are validated and frozen:** loading the held-out test manifest/data for a benchmark run, held-out inference, producing RouterBench comparative metrics, or claiming model quality/cost improvements. No synthetic fixture result may be represented as a RouterBench benchmark result.
+
+Ordinary CI must stay offline. Paid APIs, Jules execution, model training, and provider-backed inference must not be prerequisites for required CI checks.

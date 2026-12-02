@@ -131,3 +131,20 @@ Each adapter manifest records stable adapter ID, upstream repository/module, exa
 - No automatic expansion into unrelated agent runtimes.
 - No merge without explicit instruction.
 
+
+
+## Parallel progress policy — external cost/quota dependency
+
+The pending Jules/Google training and calibration task is a scoped external dependency, not a global project gate. It remains `PENDING_EXTERNAL` until RouterBench-specific LRE and FrugalGPT artifacts are delivered and validated. Lack of API budget, quota, credentials, or an available external schedule must not stop independent repository work.
+
+While those artifacts are pending, continue:
+- implement the Phase 3 evaluator and its input/provenance validation;
+- add deterministic tests with synthetic fixtures only;
+- improve the offline harness, adapter contracts, observability, documentation, and CI;
+- prepare reports and metric aggregation code without reading held-out rows.
+
+The evaluator may be implemented and tested with synthetic fixtures now. It must not run against the real held-out test partition, perform held-out inference, or emit benchmark metrics until Phase 2 artifacts pass the real artifact validator and the evaluation configuration is frozen. Implementation can advance independently while empirical execution remains gated.
+
+Required CI must remain offline and must not require paid provider APIs, Jules, model-training quotas, or live model credentials. Any live/cost-bearing checks must be opt-in and must not block ordinary development.
+
+**Gate semantics:** a missing external artifact blocks only tasks that consume that artifact. It does not block code implementation, offline tests, documentation, or unrelated project milestones. Report the exact blocked task rather than marking the entire project NO-GO.
