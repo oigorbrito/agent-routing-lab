@@ -90,20 +90,23 @@ def validate_artifact_layout(artifact_dir: Path, strategy: dict, budget: float) 
             config = json.loads(config_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise SystemExit(f"invalid scorer config for {service_id!r}: {exc}") from exc
-        # Pinned upstream LLMCascade.load() constructs Score() with its default
-        # DistilBERT tokenizer, and get_score() reads class probability [1].
-        if config.get("model_type") != "distilbert":
-            raise SystemExit(
-                f"scorer {service_id!r} has model_type={config.get('model_type')!r}; "
-                "pinned upstream load() defaults to a DistilBERT tokenizer"
-            )
-        if config.get("num_labels") != 2:
-            raise SystemExit(
-                f"scorer {service_id!r} must have num_labels=2 because native get_score() reads probability index 1"
-            )
         if not any((scorer_dir / name).is_file()
                    for name in ("model.safetensors", "pytorch_model.bin")):
             raise SystemExit(f"scorer weights missing for {service_id!r}")
+
+        # The upstream loader loads every leaf scorer, even if the active
+        # budget's chain never calls it. Only active-chain scorers are passed
+        # to get_score(), whose native implementation reads probability [1].
+        if service_id in expected_ids:
+            if config.get("model_type") != "distilbert":
+                raise SystemExit(
+                    f"active scorer {service_id!r} has model_type={config.get('model_type')!r}; "
+                    "pinned upstream Score() defaults to a DistilBERT tokenizer"
+                )
+            if config.get("num_labels") != 2:
+                raise SystemExit(
+                    f"active scorer {service_id!r} must have num_labels=2 because native get_score() reads probability index 1"
+                )
     return list(model_ids)
 
 
