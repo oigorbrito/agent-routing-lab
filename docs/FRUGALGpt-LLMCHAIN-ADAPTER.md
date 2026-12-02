@@ -96,9 +96,18 @@ service ID in the selected strategy, with no missing or unexpected scorer
 directories. Each scorer directory must contain a Transformers
 `config.json` and either `model.safetensors` or `pytorch_model.bin`.
 The selected strategy must also provide one threshold per model in its chain.
+The preflight also enforces the exact scorer assumptions in this pinned
+upstream implementation: `LLMCascade.load()` constructs `Score()` without a
+score-type argument, so the default DistilBERT tokenizer is used, and
+`Score.get_score()` reads probability index 1. Therefore the bundle must expose
+a DistilBERT config with exactly two labels. Service IDs are checked for
+path traversal, and thresholds must be finite numbers.
+
 These checks prevent an expensive load attempt against a structurally
 incompatible or incomplete bundle; they do not establish that weights are
-semantically compatible or that inference quality is correct.
+semantically compatible or that inference quality is correct. The upstream
+default tokenizer may still need to be downloaded from Hugging Face or already
+present in the local cache.
 
 Four fixture tests cover valid layout, extra scorer directories, missing
 weights, and threshold/model-chain drift. They run in routine CI without
