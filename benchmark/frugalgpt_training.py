@@ -87,7 +87,7 @@ def calibrate_native_frugalgpt_policy(
             order, quality_by_model, cost_by_model, scores_by_model
         )
         objective, thresholds, quantiles = optimizer(quality, cumulative_cost, distance, budget)
-        if not thresholds or not quantiles or not np.isfinite(objective) or objective < -100:
+        if thresholds is None or quantiles is None or len(thresholds) == 0 or len(quantiles) == 0 or not np.isfinite(objective) or objective < -100:
             continue
         expected_cost = _expected_policy_cost(cumulative_cost, distance, thresholds)
         candidates.append({
