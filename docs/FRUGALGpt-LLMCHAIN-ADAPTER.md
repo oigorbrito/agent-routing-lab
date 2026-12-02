@@ -89,29 +89,34 @@ live integration test or a quality benchmark.
 
 ### Artifact layout preflight
 
-Before importing the heavyweight ML stack, the opt-in smoke script now checks
-the artifact tree against the exact behavior of the pinned upstream
-`LLMCascade.loadmodelnames()`: every leaf directory must map one-to-one to a
-service ID in the selected strategy, with no missing or unexpected scorer
-directories. Each scorer directory must contain a Transformers
-`config.json` and either `model.safetensors` or `pytorch_model.bin`.
-The selected strategy must also provide one threshold per model in its chain.
-The preflight also enforces the exact scorer assumptions in this pinned
-upstream implementation: `LLMCascade.load()` constructs `Score()` without a
-score-type argument, so the default DistilBERT tokenizer is used, and
-`Score.get_score()` reads probability index 1. Therefore the bundle must expose
-a DistilBERT config with exactly two labels. Service IDs are checked for
-path traversal, and thresholds must be finite numbers.
+Before importing the heavyweight ML stack, the opt-in smoke script checks
+the artifact tree against the pinned upstream `LLMCascade.loadmodelnames()`
+behavior: every leaf directory is treated as a scorer and loaded by native
+`LLMCascade.load()`. The active strategy chain must be a subset of those leaf
+directories; additional scorer leaves are valid and are still loaded. Every
+leaf scorer must contain a Transformers `config.json` and either
+`model.safetensors` or `pytorch_model.bin`. The selected strategy must provide
+one finite threshold per active model. Service IDs are checked for path
+traversal.
+
+The active chain uses the upstream default DistilBERT tokenizer, and native
+`Score.get_score()` reads probability index 1. The smoke therefore checks
+that active scorers use DistilBERT and, after `from_pretrained()`, verifies
+that each instantiated active classifier head has two labels. This runtime
+check matters because some upstream `config.json` files omit `num_labels`
+while Transformers infers the effective classifier dimensions. Additional
+scorers outside the active chain are loaded but are not subject to the active
+chain's binary-output requirement.
 
 These checks prevent an expensive load attempt against a structurally
-incompatible or incomplete bundle; they do not establish that weights are
-semantically compatible or that inference quality is correct. The upstream
-default tokenizer may still need to be downloaded from Hugging Face or already
-present in the local cache.
+incompatible or incomplete bundle; they do not establish answer quality or
+provider integration. The upstream default tokenizer may still need to be
+downloaded from Hugging Face or already present in the local cache.
 
-Eight fixture tests cover valid layout, extra scorer directories, missing
-weights, threshold/model-chain drift, scorer architecture/label assumptions, path traversal, and non-finite thresholds. They run in routine CI without
-downloading model artifacts.
+Fixture tests cover exact and additional native leaf scorers, missing weights,
+threshold/model-chain drift, scorer architecture, loaded classifier-head
+dimensions, path traversal, and non-finite thresholds. They run in routine CI
+without downloading model artifacts.
 
 ## Dependency and verification boundary
 
@@ -163,10 +168,19 @@ The fixture JSON must contain every service ID in the selected native strategy:
 }
 ```
 
-This is an executable opt-in gate, not yet a passing integration result: the
-large trained artifact bundle and its compatible model/tokenizer runtime have
-not been provisioned in CI. The normal workflow therefore continues to avoid
-downloading or fabricating those artifacts.
+This gate has now passed on a GitHub-hosted runner. Run
+`46788839266` provisioned the official bundle, loaded the original scorer
+artifacts through native `LLMCascade.load()`, and completed
+`LLMCascade.get_completion()` using the pinned upstream source. The selected
+budget was `0.000465`; its native chain was
+`textsynth/gptj_6B` → `openaichat/gpt-3.5-turbo` → `openaichat/gpt-4`.
+The trained scorers accepted the second candidate, so the third provider was
+not called. The two injected provider fixtures contributed synthetic costs
+of `0.001` and `0.002` (reported total `0.003`); no live provider generation
+or billing occurred.
+
+The normal workflow still avoids downloading or fabricating the large bundle;
+the full artifact gate remains an opt-in, branch-triggered workflow.
 
 
 ### Reproducible artifact provisioning
@@ -188,16 +202,17 @@ A fixture test covers safe extraction and overwrite refusal without downloading 
 ### Manual GitHub Actions gate
 
 The opt-in workflow `.github/workflows/frugalgpt-original-artifact-gate.yml`
-runs only through **Actions → FrugalGPT original artifact gate → Run workflow**.
-It checks out the pinned upstream source, downloads and validates the official
-988 MB HEADLINES archive, installs the CPU PyTorch/Transformers runtime,
-discovers a budget and service chain from the original strategy, and invokes
-the smoke harness. The harness calls the original `LLMCascade.load()`, loads
-the original DistilBERT scorer weights, and executes the original
-`LLMCascade.get_completion()` control flow.
+has a branch-scoped `push` trigger on `feat/core-cascade-engine`, so it can
+run before PR merge without adding the workflow to the default branch. It also
+retains `workflow_dispatch` for manual use when available. The workflow checks
+out the pinned upstream source, downloads and validates the official 988 MB
+HEADLINES archive, installs the CPU PyTorch/Transformers runtime, derives a
+budget and service chain from the original strategy, and invokes the smoke
+harness. The passing run loaded the original scorer weights through native
+`LLMCascade.load()` and executed native `LLMCascade.get_completion()`.
 
-Boundary: the scorer weights and tokenizer/model architecture are original;
-provider responses and costs are deterministic fixtures, not live model
-generation or billing. This gate validates artifact loading and scorer-driven
-cascade execution, not answer quality, provider integration, or comparative
-performance. It is deliberately manual and is not a benchmark.
+Boundary: scorer weights and model architecture are original; provider
+responses and costs are deterministic fixtures, not live generation or
+billing. The gate validates artifact loading and scorer-driven cascade
+execution, not answer quality, provider integration, or comparative
+performance. It is an integration gate, not a benchmark.
