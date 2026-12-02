@@ -1,7 +1,6 @@
 name: repository-harness
 
 on:
-  push:
   pull_request:
 
 permissions:
