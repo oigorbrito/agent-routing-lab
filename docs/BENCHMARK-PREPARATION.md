@@ -29,7 +29,7 @@ Reuse the pinned LRE split algorithm, not a newly invented random split:
 
 Generate and persist immutable row IDs from the dataset SHA-256, original row index, and prompt hash. Persist the exact row IDs for each split. Reject duplicate normalized prompts crossing splits; if found, deduplicate/group before splitting and **retrain LRE** rather than reusing weights trained on a different partition.
 
-The existing LRE configs record model pair and split counts but not row-ID manifests or the exact Hugging Face embedding-model revision. Counts alone do not prove split identity. Before reuse, either reproduce and verify row-level split membership and the embedder revision, or regenerate LRE router/verifier artifacts on the frozen partitions with a pinned embedding-model revision.
+The LRE source/config records the model ID but not a model revision or row-ID manifest. For this experiment, pin `sentence-transformers/all-MiniLM-L6-v2` to Hugging Face revision `119db08db89d1ebea18d6ca349f22ef21052e0d5`. This is a reproducibility pin for the new experiment, **not** proof that it is the exact snapshot used to train the already-committed LRE weights. Counts alone do not prove split identity. Regenerate LRE router/verifier artifacts on the frozen partitions with this pinned snapshot, or independently prove the old artifact's exact row and model-revision provenance before reuse.
 
 ## Policy training without leakage
 
@@ -75,7 +75,8 @@ Charge weak + strong cost whenever a policy escalates after the weak call. Do no
 - [x] Normalized corpus validator and leakage checks added.
 - [ ] Isolated dataset download, SHA verification, and safe deserialization completed.
 - [ ] Row IDs and exact train/validation/test manifests generated; duplicate-prompt split check passes.
-- [ ] Exact MiniLM revision pinned; LRE artifact/split provenance verified or LRE artifacts regenerated.
+- [x] Candidate MiniLM snapshot pinned for this experiment: `119db08db89d1ebea18d6ca349f22ef21052e0d5`.
+- [ ] LRE artifacts regenerated with that snapshot (or old artifact row/snapshot provenance independently proven).
 - [ ] FrugalGPT train-only scorers trained and validation-only chain calibrated.
 - [ ] Both frozen policies produce features for the same held-out test IDs.
 - [ ] Validator passes on the real normalized corpus and all artifact hashes are recorded.
