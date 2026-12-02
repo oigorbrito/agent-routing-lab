@@ -74,6 +74,19 @@ Consequently, this script must **not** be used as the Phase 2 training entry poi
 
 The train-only boundary must be enforced by code and input separation, not merely by a command-line flag or operator convention. Until this refactor exists, no training run should be started through the combined script.
 
+### Pinned upstream trainer constraint
+
+Inspection of the exact pinned LRE revision found that its CLI wrappers are also unsuitable as Phase 2 commands:
+
+- `scripts/train_router.py` computes test AUC/accuracy, performs a test-split policy sweep, prints test metrics, and writes `test_auc` / `test_acc` into the router artifact config.
+- `scripts/train_verifier.py` computes verifier test AUC, evaluates the held-out cascade frontier, prints test results, and writes `test_auc` into the verifier artifact config.
+
+Therefore the train-only implementation must **not invoke either CLI wrapper**. It should call the pinned lower-level training functions (`routing.learned.train_mf` and `routing.verifier.train_verifier_head`) with only train and validation arrays, then save serving weights/config without test-derived fields or sweep outputs. This preserves the upstream learning algorithms while removing the wrappers' Phase 3 behavior.
+
+For FrugalGPT, retain the pinned native `Score.train` implementation. Its internal validation split must be drawn exclusively from the training partition; during Phase 2, scorer inference may be used on validation rows for calibration, but must not be run on test rows. The train-only process must receive only the train and validation partition artifacts—no test partition path or test outcomes.
+
+This constraint is based on source inspection at the pinned commits; no upstream training function was executed.
+
 ## Gate to reopen the comparison
 
 The NO-GO can become GO only when all of these are true:
