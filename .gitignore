@@ -34,3 +34,9 @@ dist/
 build/
 out/
 node_modules/
+
+# Local benchmark data and generated artifacts (never commit)
+data/
+artifacts/
+runs/
+upstream/

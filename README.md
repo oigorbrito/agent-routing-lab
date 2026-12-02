@@ -10,6 +10,11 @@ A language-agnostic experiment harness for testing modules from independent proj
 - Tests for round-trip execution, protocol validation, and manifest validation.
 - A scoped FrugalGPT adapter for the native `LLMChain.predict` policy over precomputed responses; see [the adapter evidence and limitations](docs/FRUGALGpt-LLMCHAIN-ADAPTER.md).
 - A scoped LLM Routing Engine adapter for its native MF router and cascade-verifier decision gates over precomputed embeddings; see [the adapter evidence and limitations](docs/LLM-ROUTING-ENGINE-ADAPTER.md).
+- An opt-in local RouterBench comparison runner at [experiments/routerbench_personal_compare.py](experiments/routerbench_personal_compare.py). It trains native FrugalGPT scorers and LRE policies on aligned splits; it is excluded from CI and writes all data/artifacts locally.
+
+## Project roadmap
+
+See the [project roadmap](docs/ROADMAP.md) for phased implementation, measurable exit gates, benchmark requirements, composition milestones, and the recommended execution order.
 
 ## Verification
 
@@ -20,7 +25,7 @@ python -m unittest discover -s tests -v
 
 ## Comparative evaluation status
 
-A direct FrugalGPT vs LLM Routing Engine quality/cost ranking is currently blocked on non-equivalent decision inputs and missing FrugalGPT scorer training in the adapter. See [the comparative evaluation gate](docs/COMPARATIVE-EVALUATION.md) for the no-leakage protocol and exact evidence required to reopen it.
+A local personal benchmark pipeline is implemented, but no head-to-head result has been produced yet. It uses the pinned RouterBench 0-shot file, train-only FrugalGPT scorers, the pinned LRE training scripts, validation-only calibration, and one shared held-out test split. See [the comparative evaluation protocol and run instructions](docs/COMPARATIVE-EVALUATION.md).
 
 ## Adapter contract
 
