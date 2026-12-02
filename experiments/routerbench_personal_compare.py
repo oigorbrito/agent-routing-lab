@@ -101,6 +101,7 @@ def main() -> int:
     # different pair when a hint does not match.
     sys.path.insert(0, str(lre_root))
     from routing.data import build_dataset, discover_schema
+    from gateway.backends import _unwrap_response
     preflight_frame = pd.read_pickle(data_path)
     preflight_models = discover_schema(preflight_frame)
     def resolve_preflight(hint: str) -> str:
@@ -160,7 +161,6 @@ def main() -> int:
     from routing.learned import MFParams, load_json_config
     from routing.verifier import VerifierParams
     from routing.cascade import evaluate_cascade
-    from gateway.backends import _unwrap_response
     from adapters.frugalgpt.llmchain import _load_native_llmchain
     LLMChain = _load_native_llmchain()
     Score = importlib.import_module("FrugalGPT.scoring").Score
@@ -198,7 +198,21 @@ def main() -> int:
     # Retain only two response columns. The complete frame contains 11 model
     # responses and can expand beyond 1 GB in memory after unpickling.
     numeric = frame[[q_w, c_w, q_s, c_s]].apply(pd.to_numeric, errors="coerce")
-    keep = numeric.notna().all(axis=1)
+
+    def has_nonempty_text(value: Any) -> bool:
+        if value is None or (np.isscalar(value) and pd.isna(value)):
+            return False
+        return bool(_unwrap_response(value).strip())
+
+    # Keep the response text and numeric outcomes on the same original rows.
+    # RouterBench contains rows with valid scores/costs but blank response cells;
+    # those rows cannot be used by either native policy or its scorer.
+    text_keep = (
+        frame["prompt"].map(has_nonempty_text)
+        & frame[response_w].map(has_nonempty_text)
+        & frame[response_s].map(has_nonempty_text)
+    )
+    keep = numeric.notna().all(axis=1) & text_keep
     sub = frame.loc[keep, selected_columns].copy()
     del frame, numeric
     if sub.empty:
