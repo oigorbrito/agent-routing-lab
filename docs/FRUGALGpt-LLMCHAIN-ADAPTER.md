@@ -179,3 +179,21 @@ python scripts/provision_frugalgpt_artifact.py --output-dir strategy
 ```
 
 A fixture test covers safe extraction and overwrite refusal without downloading the upstream bundle. A successful provisioning run is still not the real-scorer gate: that gate requires running the native smoke script with the downloaded artifact and compatible Transformers/PyTorch/tokenizer runtime.
+
+
+### Manual GitHub Actions gate
+
+The opt-in workflow `.github/workflows/frugalgpt-original-artifact-gate.yml`
+runs only through **Actions → FrugalGPT original artifact gate → Run workflow**.
+It checks out the pinned upstream source, downloads and validates the official
+988 MB HEADLINES archive, installs the CPU PyTorch/Transformers runtime,
+discovers a budget and service chain from the original strategy, and invokes
+the smoke harness. The harness calls the original `LLMCascade.load()`, loads
+the original DistilBERT scorer weights, and executes the original
+`LLMCascade.get_completion()` control flow.
+
+Boundary: the scorer weights and tokenizer/model architecture are original;
+provider responses and costs are deterministic fixtures, not live model
+generation or billing. This gate validates artifact loading and scorer-driven
+cascade execution, not answer quality, provider integration, or comparative
+performance. It is deliberately manual and is not a benchmark.
