@@ -109,8 +109,8 @@ semantically compatible or that inference quality is correct. The upstream
 default tokenizer may still need to be downloaded from Hugging Face or already
 present in the local cache.
 
-Four fixture tests cover valid layout, extra scorer directories, missing
-weights, and threshold/model-chain drift. They run in routine CI without
+Eight fixture tests cover valid layout, extra scorer directories, missing
+weights, threshold/model-chain drift, scorer architecture/label assumptions, path traversal, and non-finite thresholds. They run in routine CI without
 downloading model artifacts.
 
 ## Dependency and verification boundary
