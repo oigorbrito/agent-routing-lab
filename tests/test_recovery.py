@@ -169,6 +169,33 @@ class ReversibilityAwareCompensationTests(unittest.TestCase):
             ))
 
 
+    def test_missing_current_version_after_post_write_checkpoint_fails_closed(self):
+        from harness.transaction_journal import (
+            TransactionObservation, assess_transaction_observation,
+        )
+        result = assess_transaction_observation(TransactionObservation(
+            operation_id="op-10", expected_actor="agent-a",
+            events=("intent_recorded", "write_applied"),
+            write_observed=True, observed_actor="agent-a",
+            expected_post_write_version="v2", current_version=None,
+        ))
+        self.assertEqual(result.disposition, "ownership_conflict")
+        self.assertFalse(result.safe_to_resume)
+
+    def test_delegated_owner_flags_must_be_real_booleans(self):
+        from harness.transaction_journal import (
+            DelegatedWrite, TransactionObservation, assess_transaction_observation,
+        )
+        result = assess_transaction_observation(TransactionObservation(
+            operation_id="op-11", expected_actor="parent",
+            delegated_writes=(
+                DelegatedWrite("child.txt", "subagent-1", 1, True),
+            ),
+        ))
+        self.assertEqual(result.disposition, "delegated_work_unverified")
+        self.assertEqual(result.unresolved_resources, ("child.txt",))
+
+
 if __name__ == "__main__":
     unittest.main()
 
