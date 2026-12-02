@@ -10,6 +10,18 @@ The evaluator verifies dataset/model/source pins, test-only scope, partition has
 
 `benchmark.run_records.to_evaluator_run_record(query_id, response)` converts a completed `HarnessResponse` into the exact run-record schema. The query ID must be taken from the frozen RouterBench row. It accepts the LRE engine trace and FrugalGPT native provider-call trace, but only when every call has an explicit `provider-reported` cost source and a finite non-negative cost. It rejects estimated/unknown costs, failed runs, unsupported trace scopes, and model IDs outside the frozen pair. The answer source is the last call: `CascadeEngine` accepts the latest call output, and the pinned FrugalGPT `LLMCascade.get_completion` returns the response from its final provider invocation.
 
+A command-line entry point is available as `scripts/evaluate_phase3.py`. It reads one JSON run record per line and requires the explicit `--confirm-held-out-evaluation` flag before joining records to the held-out partition. Example (only after the Phase 2 artifact gate and separate benchmark authorization are satisfied):
+
+```bash
+python scripts/evaluate_phase3.py \\
+  --artifacts-dir path/to/phase2-artifacts \\
+  --test-manifest path/to/routerbench-test-manifest.json \\
+  --run-records path/to/completed-runs.jsonl \\
+  --confirm-held-out-evaluation
+```
+
+The command is offline: it does not call model providers, train, calibrate, or schedule Jules. The confirmation flag is an execution guard, not a substitute for the project-level authorization and artifact gates.
+
 The evaluator does not execute a cascade or infer missing trace decisions. A run must be completed, every call must identify a model in the frozen pair and its actual cost, the answer source must have been called, and every held-out query must appear exactly once. Observed cost is summed from per-call trace costs, not estimated by multiplying the corpus's one-shot baseline costs. Unknown/missing values fail closed.
 
 Tests use tiny synthetic fixtures only. They verify aggregation and rejection paths; they are not RouterBench benchmark evidence and must never be reported as empirical model-performance results.
