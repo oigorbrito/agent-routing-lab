@@ -136,8 +136,22 @@ def main() -> int:
     legacy_engine.LLMVanilla = object
     sys.modules["FrugalGPT.llmvanilla"] = legacy_engine
 
+    # Importing service.modelservice executes provider-specific module-level
+    # setup (API-key reads, SDK imports, and a GPT-2 tokenizer download).
+    # The injected provider bridge does not consume GenerationParameter, so
+    # provide only its inert data-carrier surface; scorer/cascade code stays native.
+    service_model = types.ModuleType("service.modelservice")
+
+    class GenerationParameter:
+        def __init__(self, max_tokens=50, temperature=0.1, stop=None):
+            self.max_tokens = max_tokens
+            self.temperature = temperature
+            self.stop = ["\\n"] if stop is None else stop
+
+    service_model.GenerationParameter = GenerationParameter
+    sys.modules["service.modelservice"] = service_model
+
     from FrugalGPT.llmcascade import LLMCascade
-    from service.modelservice import GenerationParameter
 
     from adapter_lab.contract import EvaluationRequest
     from adapters.frugalgpt.llmcascade import FrugalGPTLLMCascadeAdapter
