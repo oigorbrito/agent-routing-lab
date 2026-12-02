@@ -103,6 +103,17 @@ class Phase3EvaluatorTests(unittest.TestCase):
 
     @patch("benchmark.phase3_evaluator.validate_phase2_artifacts",
            return_value={"status": "valid", "artifact_hashes_verified": True})
+    def test_rejects_overflowing_cumulative_actual_cost(self, _validator):
+        runs = [dict(item) for item in self.runs]
+        runs[0]["calls"] = [
+            {"model_id": EXPECTED_MODEL_PAIR["weak"], "actual_cost": 1e308},
+            {"model_id": EXPECTED_MODEL_PAIR["weak"], "actual_cost": 1e308},
+        ]
+        with self.assertRaisesRegex(EvaluationInputError, "cumulative actual cost overflowed"):
+            evaluate_held_out(self.artifacts, self.manifest_path, runs)
+
+    @patch("benchmark.phase3_evaluator.validate_phase2_artifacts",
+           return_value={"status": "valid", "artifact_hashes_verified": True})
     def test_rejects_run_records_with_missing_test_query(self, _validator):
         with self.assertRaisesRegex(EvaluationInputError, "exactly cover"):
             evaluate_held_out(self.artifacts, self.manifest_path, self.runs[:1])
