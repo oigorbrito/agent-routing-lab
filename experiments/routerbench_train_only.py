@@ -389,7 +389,6 @@ def main() -> int:
     )
     frugal_policy_path = args.artifacts_dir / "frugalgpt-policy.json"
     frugal_policy_path.write_text(json.dumps(chosen_frugal, indent=2), encoding="utf-8")
-    from adapters.frugalgpt.llmchain import _load_native_llmchain
     native_chain = _load_native_llmchain()(metric="em", L_max=2)
     configure_native_llmchain(
         native_chain, chosen_frugal, str(args.artifacts_dir / "frugalgpt-strategy.json")
