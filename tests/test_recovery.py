@@ -196,10 +196,6 @@ class ReversibilityAwareCompensationTests(unittest.TestCase):
         self.assertEqual(result.unresolved_resources, ("child.txt",))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 
 class TransactionJournalBoundaryTests(unittest.TestCase):
     def test_write_between_filesystem_and_journal_is_uncertain_not_committed(self):
