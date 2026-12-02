@@ -155,7 +155,9 @@ block resume and require reconciliation; they are never treated as successful
 commit or automatic rollback. A complete journal is classified as committed
 only when the expected ordered events and observed write agree. The caller must attest
 `observation_complete=True`; without that attestation the result is `refuse`, so an
-empty or partial observation is never reported as safe to resume. The classifier
+empty or partial observation is never reported as safe to resume.
+
+**Trust boundary:** `observation_complete=True` is a contract between trusted components, not proof of completeness. The classifier cannot discover writes on its own. The observed write, the delegated-write enumeration and the current version must come from a trusted discovery and reconciliation mechanism, which is not implemented in this repository yet. The classifier
 does not access the filesystem, create or append a journal, resume work, or
 invoke compensation. Deterministic tests cover the write/journal crash window,
 human changes, delegated ownership, invalid event order, and unresolved
