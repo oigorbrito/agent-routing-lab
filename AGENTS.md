@@ -32,3 +32,15 @@ Before modifying code or documentation:
 8. Do not add any security, release, architecture, or compliance claim without versioned or externally verifiable supporting evidence.
 9. Prefer the smallest change that closes a documented gap. Do not add controls for appearance only.
 10. After material project changes, rely on the automatically triggered CI gate during phases where manual verification is out of scope; run local harness/tests only when permitted by the current phase and user authorization.
+
+
+## Independent-work rule while external artifacts are pending
+
+A pending external cost, quota, credential, or scheduling dependency is a **scoped blocker**, not a repository-wide stop condition.
+
+- Keep the affected external training/calibration task marked `PENDING_EXTERNAL` until its required artifacts are available. Do not fake completion, substitute unapproved training, or weaken its provenance gate.
+- Continue technically independent work: implement the Phase 3 evaluator, improve offline harness/runtime code, add deterministic synthetic-fixture tests, document protocols, and resolve ordinary CI defects.
+- Phase 3 evaluator implementation and tests using synthetic fixtures do not consume held-out RouterBench rows and may proceed while Phase 2 training is pending.
+- Do not execute held-out inference, compute benchmark metrics, or claim a comparison until real Phase 2 artifacts pass `scripts/validate_phase2_artifacts.py` and evaluation inputs/configuration are frozen.
+- Required CI must not depend on paid provider APIs, external Jules execution, or model-training quota. Keep live/cost-bearing checks opt-in and isolated from required offline checks.
+- Report blockers at the narrowest affected task; do not mark all subsequent implementation work as blocked.
