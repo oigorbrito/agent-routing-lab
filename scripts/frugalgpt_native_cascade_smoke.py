@@ -24,8 +24,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--query", required=True)
     parser.add_argument("--budget", type=float, required=True,
                         help="Exact budget key present in cascade_strategy.json")
-    parser.add_argument("--db-path", type=Path, default=Path(":memory:"),
-                        help="Unused by injected provider; retained as a native constructor context")
     return parser.parse_args()
 
 
@@ -57,6 +55,7 @@ def main() -> int:
     # The native load(), LLMChain, Score objects, and get_completion() remain
     # the actual pinned upstream implementation. The adapter injects providers.
     native = LLMCascade.__new__(LLMCascade)
+    native.MyScores = {}
     native.load(loadpath=str(artifact_dir) + os.sep, budget=args.budget)
     native.prefix = ""
     native.score_noise_injection = False
