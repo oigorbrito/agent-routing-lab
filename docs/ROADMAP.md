@@ -2,7 +2,7 @@
 
 ## Current status snapshot
 
-For the dated implementation inventory, open PRs, remaining code, completion classifications and acceptance evidence, see [Project Status and Remaining Work](PROJECT-STATUS-AND-REMAINING-WORK.md). This companion report is a snapshot; this roadmap remains the canonical sequencing and scope document.
+For the dated implementation inventory, merged reliability work, open PRs, Phase 2 training/artifact state and remaining acceptance gates, see [Project Status and Remaining Work](PROJECT-STATUS-AND-REMAINING-WORK.md). The companion report is a dated snapshot; this roadmap remains the canonical sequencing and scope document.
 
 ## North star
 
@@ -103,7 +103,10 @@ Jules is read-only during its announced sunset period and is not the fresh-train
 
 **Exit:** the harness can be configured to assemble either supported native execution path, with clear ownership and no hidden initialization. This is an assembly milestone, not a performance or quality claim.
 
-### Phase 2 — training and artifact preparation (IN PROGRESS; EXECUTION NOT STARTED)
+### Phase 2 — training and artifact preparation (IN PROGRESS; TRAINING ATTEMPT CANCELLED — 2026-12-02)
+
+**Execution update:** Run [46920349972](https://github.com/oigorbrito/agent-routing-lab/actions/runs/46920349972) was manually cancelled on attempt 2 after the CPU training loop showed an estimated ~54-hour runtime at its observed rate. No artifact was uploaded; cleanup, provenance/hash validation and upload were skipped. Phase 2 remains incomplete. Do not rerun the same configuration; redesign for checkpointed/resumable execution or identify an already-available non-paid compute path. See the dated [Project Status and Remaining Work](PROJECT-STATUS-AND-REMAINING-WORK.md) report for the exact run evidence.
+
 
 **Goal:** produce the task/model-pool-specific artifacts required by the selected native modules, with a process-level boundary that cannot access held-out test outcomes.
 

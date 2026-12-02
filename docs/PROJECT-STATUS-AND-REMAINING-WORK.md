@@ -107,3 +107,51 @@ An isolated smoke matrix previously exercised ten classifier scenarios, but it w
 - Do not use held-out/test data for training, calibration or iterative tuning.
 - Do not merge PRs without explicit authorization.
 - Report evidence precisely: a narrow green CI job proves only its tested scope; synthetic tests do not establish production safety; training completion is not a benchmark; evaluator implementation is not empirical evaluation.
+
+
+---
+
+## Live status update — 2026-12-02 (after snapshot)
+
+This dated update supersedes the execution and reliability statuses recorded in the historical snapshot above. The original snapshot is intentionally retained unchanged for audit history.
+
+### Phase 2 — RouterBench training execution
+
+GitHub Actions run [46920349972](https://github.com/oigorbrito/agent-routing-lab/actions/runs/46920349972), workflow `RouterBench Phase 2 train-only artifact build`, ended with **`completed / cancelled`** on attempt 2. The user manually cancelled the run after confirming that repeating the same CPU training configuration was not viable.
+
+- Attempt 1 had reached approximately 1,918 / 21,016 training iterations (about 9.1%) before it was cancelled at the six-hour job limit.
+- Attempt 2 reached 234 / 21,016 iterations (about 1.1%) before manual cancellation. Its observed iteration rate was approximately 9.2 seconds per iteration, implying roughly 54 hours for that training loop alone; this is an estimate from the observed rate, not a completed runtime measurement.
+- Setup, train/validation extraction, pinned upstream checkout, CPU dependency installation, train/validation manifest verification and native FrugalGPT import preflight passed in attempt 2.
+- The training/calibration step was cancelled. Cache cleanup, provenance/hash validation and artifact upload were skipped.
+- The run published **no artifacts**. No trained RouterBench package is accepted or available for harness injection.
+
+**Conclusion:** Phase 2 training/calibration and artifact validation remain incomplete. Do not repeat the same configuration. Before another run, redesign the execution as resumable/checkpointed work or otherwise establish a feasible non-paid compute plan. Any paid provider or compute still requires explicit provider and budget authorization. The train-only boundary remains in force; no held-out/test data was used by this run.
+
+### Reliability PRs — integrated on main
+
+The following implementation PRs are merged and present on `main`:
+
+| PR | Merge commit | Scope now present on main | Remaining boundary |
+|---|---|---|---|
+| [#21 — dependency-aware parallelism gate](https://github.com/oigorbrito/agent-routing-lab/pull/21) | `0de15d3` | Pure dependency/conflict planner and synthetic tests. | No dispatch, locks, cancellation, agent creation or merge execution. |
+| [#22 — reversibility-aware compensation policy](https://github.com/oigorbrito/agent-routing-lab/pull/22) | `92d7a83` | Pure fail-closed compensation/retry decision primitive. | No rollback/compensation/retry executor or file writes. `safe_to_apply` is true only for a `merged` plan. The compensator registry is caller-supplied and must be trusted; the executor still lacks an atomic version comparison before an `agent_change_only` write. |
+| [#23 — transaction interruption reconciliation](https://github.com/oigorbrito/agent-routing-lab/pull/23) | `536d3fc` | Pure interruption/journal observation classifier and deterministic synthetic tests. | `observation_complete=True` is a trusted caller contract, not independent proof. Reliable write discovery, delegated-write enumeration and current-version discovery are not implemented. The classifier does not resume work or execute compensation. |
+
+These merges establish the listed decision/classification code on `main`; they do not establish operational recovery, safe concurrent execution or production readiness.
+
+### PR #25 — portable Phase 2 handoff and artifact loader
+
+[PR #25](https://github.com/oigorbrito/agent-routing-lab/pull/25) is **OPEN, non-draft, not merged**, at head `3b241f5`, with the three required CI jobs green at that head. Its branch contains:
+- a portable train/validation-only handoff builder and hash/file-set verification;
+- a loader that exposes artifacts only after Phase 2 artifact validation and checks calibrated LRE configuration values;
+- synthetic-fixture tests and handoff documentation.
+
+This is implementation on the PR branch only. It does not mean RouterBench training artifacts exist, have been validated, or are injected into the harness. No merge is authorized by this status update.
+
+### Phase 3
+
+Comparative held-out evaluation remains **not started and blocked**. It requires validated RouterBench-specific Phase 2 artifacts, frozen evaluation configuration and separate explicit user authorization. No test/held-out rows may be used for training, calibration, tuning or development feedback.
+
+### Current execution rule
+
+Keep independent offline engineering and documentation moving. Do not restart the same CPU training job, incur paid compute/provider charges without explicit approval, or treat a green workflow setup/preflight as artifact completion. Do not merge PR #24 or #25 without separate explicit authorization.

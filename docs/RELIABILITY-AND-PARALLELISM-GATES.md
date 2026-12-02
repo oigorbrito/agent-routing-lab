@@ -1,6 +1,6 @@
 # Reliability, Recovery, and Parallelism Evidence Gates
 
-**Status:** design policy; implementation and empirical validation are pending.
+**Status:** partially implemented with deterministic offline primitives; broader implementation and empirical validation remain pending.
 
 This document converts the 2026-12-02 Agent Engineering Intelligence evidence intake into testable engineering gates. The cited study results below were supplied in the project discussion; they are treated as **external evidence claims pending independent source/version verification**, not as measurements made by this repository.
 
@@ -110,6 +110,33 @@ Rules:
 
 **Fail closed:** no evidence-backed estimate or no safe merge boundary means serial execution.
 
+
+
+### Implemented offline gate — dependency and resource independence
+
+The analytical threshold function is now complemented by a pure work-layer
+safety assessment. A candidate layer must contain at least two uniquely
+identified work units; dependencies must already be declared complete; and
+cross-unit write/read or write/write conflicts block parallel execution.
+Read/read sharing is allowed. The combined layer decision requires both this
+safety assessment and the existing strict speedup threshold. It remains a
+planner only: it does not dispatch work, create agents, acquire locks, or
+claim cancellation/merge guarantees. Synthetic tests cover safe independent
+units, shared reads, resource conflicts, unresolved and intra-layer
+dependencies, malformed metadata, and the combined decision. Real concurrency
+remains deferred pending ownership, cancellation, and merge semantics.
+
+### Implemented offline compensation decision primitive
+
+A pure reversibility-aware planner now distinguishes R0 irreversible effects,
+R1 explicitly authorized compensators, R2 versioned three-way merges, and R3
+idempotency-scoped retries. It records unresolved external effects in its
+result and never executes a compensator, performs a retry, writes files, or
+claims that a side effect was undone. Synthetic tests cover authorization,
+missing compensators, missing version lineage, merge conflicts, idempotency
+contracts, and unknown classes. This is a decision primitive, not a production
+transaction journal or rollback executor.
+
 ## Evidence intake — 2026-12-02
 
 The following references and numerical claims were supplied in the project discussion and have not yet been independently verified against their primary sources in this repository:
@@ -130,3 +157,22 @@ Before promoting any numerical claim to verified project evidence, archive the p
 5. Keep all required CI tests deterministic, offline and independent of Phase 2 training artifacts.
 
 These gates do not authorize held-out RouterBench evaluation, provider inference, paid compute, or changes to the currently running Phase 2 workflow.
+
+
+### Implemented transaction interruption classifier
+
+A pure observation classifier now distinguishes an unjournaled write after an
+intent record, out-of-order or contradictory journal events, a resource version
+change after the recorded post-write version, mismatched writer identity, and
+delegated writes without verified ownership/registration. These conditions
+block resume and require reconciliation; they are never treated as successful
+commit or automatic rollback. A complete journal is classified as committed
+only when the expected ordered events and observed write agree. The caller must attest
+`observation_complete=True`; without that attestation the result is `refuse`, so an
+empty or partial observation is never reported as safe to resume.
+
+**Trust boundary:** `observation_complete=True` is a contract between trusted components, not proof of completeness. The classifier cannot discover writes on its own. The observed write, the delegated-write enumeration and the current version must come from a trusted discovery and reconciliation mechanism, which is not implemented in this repository yet. The classifier
+does not access the filesystem, create or append a journal, resume work, or
+invoke compensation. Deterministic tests cover the write/journal crash window,
+human changes, delegated ownership, invalid event order, and unresolved
+external effects.
