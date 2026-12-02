@@ -69,7 +69,7 @@ class Phase2InputBoundaryTests(unittest.TestCase):
             self.assertEqual(set(train_manifest["rows"]), {"train", "validation"})
             self.assertNotIn("test", train_manifest["partition_files"])
             self.assertEqual(test_manifest["partition_scope"], "test_only")
-            self.assertEqual(test_manifest["rows"][0]["query_id"], "q3")
+            self.assertEqual(test_manifest["rows"][0]["query_id"], rows[2]["query_id"])
 
             result = validate_training_inputs(
                 paths["train_rows_path"],
