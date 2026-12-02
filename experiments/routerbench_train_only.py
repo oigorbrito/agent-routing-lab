@@ -121,7 +121,7 @@ def arrays(rows: list[dict[str, Any]], expected_pair: tuple[str, str]):
     for row in rows:
         for tier in ("weak", "strong"):
             answer = str(row["candidates"][tier]["answer"])
-            if not answer.strip() or answer.strip().casefold() == "nan":
+            if not is_usable_candidate_answer(answer):
                 raise ValueError(
                     f"missing {tier} candidate answer at query_id={row['query_id']}; "
                     "resolve response completeness before training"
@@ -155,7 +155,7 @@ def batch_predict_score(scorer: Any, model: Any, texts: list[str], torch: Any) -
 
 def main() -> int:
     args = parse_args()
-    from benchmark.phase2_inputs import validate_training_inputs
+    from benchmark.phase2_inputs import is_usable_candidate_answer, validate_training_inputs
 
     args.train_rows = args.train_rows.resolve()
     args.validation_rows = args.validation_rows.resolve()

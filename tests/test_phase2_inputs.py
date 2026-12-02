@@ -19,7 +19,10 @@ def fixture():
         ).hexdigest()
         return {
             "query_id": query_id, "split": split, "source_row": source_row,
-            "eval_name": eval_name, "prompt": prompt, "candidates": {},
+            "eval_name": eval_name, "prompt": prompt, "candidates": {
+                "weak": {"model_id": "mistralai/mistral-7b-chat", "answer": "weak answer"},
+                "strong": {"model_id": "gpt-4-1106-preview", "answer": "strong answer"},
+            },
         }
 
     rows = [
@@ -88,6 +91,17 @@ class Phase2InputBoundaryTests(unittest.TestCase):
             with self.assertRaisesRegex(TrainingInputError, "SHA-256"):
                 validate_training_inputs(
                     train_path, paths["validation_rows_path"],
+                    paths["train_validation_manifest_path"],
+                )
+
+    def test_validator_rejects_empty_or_placeholder_candidate_answer(self):
+        rows, manifest = fixture()
+        rows[0]["candidates"]["weak"]["answer"] = ""
+        with tempfile.TemporaryDirectory() as temp:
+            paths = write_partition_artifacts(rows, manifest, temp)
+            with self.assertRaisesRegex(TrainingInputError, "missing/empty weak candidate answer"):
+                validate_training_inputs(
+                    paths["train_rows_path"], paths["validation_rows_path"],
                     paths["train_validation_manifest_path"],
                 )
 

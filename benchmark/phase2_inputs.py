@@ -25,6 +25,15 @@ EXPECTED_MODEL_PAIR = {
 EXPECTED_LRE_COMMIT = "0e1bf796e1d9599d33776d5ae5d9f91931df5c88"
 
 
+def is_usable_candidate_answer(value: Any) -> bool:
+    """Return false for empty or serialized-missing candidate responses."""
+    return (
+        isinstance(value, str)
+        and bool(value.strip())
+        and value.strip().casefold() not in {"nan", "none", "null", "n/a", "[missing]", "<missing>"}
+    )
+
+
 class TrainingInputError(ValueError):
     """Raised when train/validation inputs violate the frozen partition contract."""
 
@@ -137,6 +146,17 @@ def validate_training_inputs(
         if len(ids) != len(expected_by_id) or set(ids) != set(expected_by_id):
             raise TrainingInputError(f"{split_name} row IDs do not match the frozen manifest")
         for row in rows:
+            candidates = row.get("candidates")
+            if not isinstance(candidates, dict) or set(candidates) != {"weak", "strong"}:
+                raise TrainingInputError(f"{split_name} row has invalid candidate response fields")
+            for tier in ("weak", "strong"):
+                candidate = candidates[tier]
+                if not isinstance(candidate, dict) or candidate.get("model_id") != EXPECTED_MODEL_PAIR[tier]:
+                    raise TrainingInputError(f"{split_name} row has invalid {tier} candidate metadata")
+                if not is_usable_candidate_answer(candidate.get("answer")):
+                    raise TrainingInputError(
+                        f"{split_name} row contains a missing/empty {tier} candidate answer"
+                    )
             query_id = str(row["query_id"])
             source_row = row.get("source_row")
             prompt = row.get("prompt")
