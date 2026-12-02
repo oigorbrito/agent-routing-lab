@@ -154,21 +154,28 @@ def _load_test_partition(test_manifest_path: str | Path) -> tuple[list[dict[str,
 
 def _index_run_records(run_records: list[dict[str, Any]], expected_ids: set[str]) -> dict[str, dict[str, Any]]:
     indexed = {}
-    required = {"query_id", "status", "called_model_ids", "answer_model_id"}
+    required = {"query_id", "status", "calls", "answer_model_id"}
     for record in run_records:
         if not isinstance(record, dict) or set(record) != required:
-            raise EvaluationInputError("each run record must contain exactly query_id, status, called_model_ids and answer_model_id")
+            raise EvaluationInputError("each run record must contain exactly query_id, status, calls and answer_model_id")
         query_id = record["query_id"]
         if not isinstance(query_id, str) or query_id in indexed:
             raise EvaluationInputError("run records contain a missing or duplicate query_id")
         if record["status"] != "completed":
             raise EvaluationInputError(f"run {query_id} did not complete successfully")
-        called = record["called_model_ids"]
-        if not isinstance(called, list) or not called:
-            raise EvaluationInputError(f"run {query_id} has an invalid called_model_ids list")
-        if any(not isinstance(model_id, str) or model_id not in EXPECTED_MODEL_PAIR.values() for model_id in called):
-            raise EvaluationInputError(f"run {query_id} called a model outside the frozen pair")
-        if record["answer_model_id"] not in called:
+        calls = record["calls"]
+        if not isinstance(calls, list) or not calls:
+            raise EvaluationInputError(f"run {query_id} has an invalid calls trace")
+        called_model_ids = []
+        for call in calls:
+            if not isinstance(call, dict) or set(call) != {"model_id", "actual_cost"}:
+                raise EvaluationInputError(f"run {query_id} contains a malformed model-call trace")
+            model_id = call["model_id"]
+            if not isinstance(model_id, str) or model_id not in EXPECTED_MODEL_PAIR.values():
+                raise EvaluationInputError(f"run {query_id} called a model outside the frozen pair")
+            _finite_nonnegative(call["actual_cost"], f"run {query_id} actual call cost")
+            called_model_ids.append(model_id)
+        if record["answer_model_id"] not in called_model_ids:
             raise EvaluationInputError(f"run {query_id} answer source was not among its model calls")
         indexed[query_id] = record
     if set(indexed) != expected_ids:
@@ -202,12 +209,11 @@ def evaluate_held_out(
         strong_quality.append(float(candidates["strong"]["quality"]))
         strong_cost.append(float(candidates["strong"]["cost"]))
         record = indexed_runs[row["query_id"]]
-        calls = record["called_model_ids"]
-        observed_cost.append(sum(float(candidates["weak" if model_id == EXPECTED_MODEL_PAIR["weak"] else "strong"]["cost"])
-                                 for model_id in calls))
+        calls = record["calls"]
+        observed_cost.append(sum(float(call["actual_cost"]) for call in calls))
         answer_tier = "weak" if record["answer_model_id"] == EXPECTED_MODEL_PAIR["weak"] else "strong"
         observed_quality.append(float(candidates[answer_tier]["quality"]))
-        strong_call_count += int(EXPECTED_MODEL_PAIR["strong"] in calls)
+        strong_call_count += int(any(call["model_id"] == EXPECTED_MODEL_PAIR["strong"] for call in calls))
 
     count = len(rows)
     mean = lambda values: sum(values) / count
