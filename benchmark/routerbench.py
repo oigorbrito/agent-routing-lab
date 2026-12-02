@@ -13,7 +13,7 @@ DATASET_SHA256 = "ba4f77f19517610a707c374e99322d7750c30fc4ae7ff5527888595a1e65d3
 DATASET_BYTES = 99_567_659
 WEAK_MODEL = "mistralai/mistral-7b-chat"
 STRONG_MODEL = "gpt-4-1106-preview"
-EXPECTED_COUNTS = {"train": 26_275, "validation": 2_924, "test": 7_298}
+EXPECTED_TOTAL_ROWS = 36_497
 
 class RouterBenchPreflightError(ValueError):
     pass
@@ -29,10 +29,56 @@ def stratified_split(groups: np.ndarray, test_frac: float, seed: int):
         test_mask[indices[:n_test]] = True
     return np.flatnonzero(~test_mask), np.flatnonzero(test_mask)
 
-def split_indices(groups: np.ndarray):
+def split_indices(groups: np.ndarray, prompts: list[str]):
+    """Reproduce LRE's stratified split, then co-locate duplicate prompts.
+
+    Any prompt group spanning partitions is moved wholly to its majority split;
+    ties prefer test, then validation, then train. This minimally perturbs the
+    upstream split while preventing exact-prompt leakage. The resulting LRE
+    models must be retrained on these adjusted partitions.
+    """
     trainval_idx, test_idx = stratified_split(groups, 0.2, 42)
     train_rel, validation_rel = stratified_split(groups[trainval_idx], 0.1, 43)
-    return {"train": trainval_idx[train_rel], "validation": trainval_idx[validation_rel], "test": test_idx}
+    initial = np.full(len(groups), "", dtype=object)
+    initial[trainval_idx[train_rel]] = "train"
+    initial[trainval_idx[validation_rel]] = "validation"
+    initial[test_idx] = "test"
+
+    prompt_groups: dict[str, list[int]] = {}
+    for index, prompt in enumerate(prompts):
+        key = hashlib.sha256(_normalized_prompt(prompt).encode("utf-8")).hexdigest()
+        prompt_groups.setdefault(key, []).append(index)
+
+    priority = {"train": 0, "validation": 1, "test": 2}
+    reassigned_groups = []
+    reassigned_rows = 0
+    for key, indices in prompt_groups.items():
+        if len({str(initial[index]) for index in indices}) <= 1:
+            continue
+        counts = {name: sum(initial[index] == name for index in indices)
+                  for name in ("train", "validation", "test")}
+        destination = max(counts, key=lambda name: (counts[name], priority[name]))
+        moved = sum(initial[index] != destination for index in indices)
+        for index in indices:
+            initial[index] = destination
+        reassigned_rows += moved
+        reassigned_groups.append({
+            "prompt_sha256": key,
+            "original_split_counts": counts,
+            "assigned_split": destination,
+            "rows_reassigned": moved,
+        })
+
+    result = {name: np.flatnonzero(initial == name)
+              for name in ("train", "validation", "test")}
+    diagnostics = {
+        "initial_counts": {name: int(np.sum(initial == name))
+                           for name in ("train", "validation", "test")},
+        "prompt_groups_reassigned": len(reassigned_groups),
+        "rows_reassigned": reassigned_rows,
+        "reassigned_groups": reassigned_groups,
+    }
+    return result, diagnostics
 
 def unwrap_response(raw: Any) -> str:
     """Match the pinned LRE replay backend's parsing of RouterBench response cells."""
@@ -70,7 +116,9 @@ def prepare_rows(frame: pd.DataFrame):
     outcomes = numeric.loc[keep]
     if selected.empty:
         raise RouterBenchPreflightError("no rows contain complete outcomes for the frozen model pair")
-    splits = split_indices(selected["eval_name"].astype(str).to_numpy())
+    groups = selected["eval_name"].astype(str).to_numpy()
+    prompts_for_split = selected["prompt"].astype(str).tolist()
+    splits, split_diagnostics = split_indices(groups, prompts_for_split)
     row_split = {int(index): name for name, indices in splits.items() for index in indices.tolist()}
     rows, prompt_split, cross_split_duplicates = [], {}, set()
     missing_response_cells = {"weak": 0, "strong": 0}
@@ -120,19 +168,22 @@ def prepare_rows(frame: pd.DataFrame):
             f"{len(cross_split_duplicates)} normalized prompts occur across different splits; "
             "group/deduplicate them and retrain LRE rather than accepting split leakage")
     counts = {name: sum(row["split"] == name for row in rows) for name in ("train", "validation", "test")}
-    if counts != EXPECTED_COUNTS:
-        raise RouterBenchPreflightError(f"split counts differ from pinned LRE artifacts: expected {EXPECTED_COUNTS}, got {counts}")
+    if len(rows) != EXPECTED_TOTAL_ROWS:
+        raise RouterBenchPreflightError(f"normalized row count differs from pinned LRE corpus: expected {EXPECTED_TOTAL_ROWS}, got {len(rows)}")
+    if any(counts[name] == 0 for name in ("train", "validation", "test")):
+        raise RouterBenchPreflightError(f"prompt grouping produced an empty partition: {counts}")
     manifest = {
         "schema_version": "routerbench-split-manifest-v1",
         "dataset": {"repo": DATASET_REPO, "revision": DATASET_REVISION, "file": DATASET_FILE,
                     "sha256": DATASET_SHA256, "bytes": DATASET_BYTES},
         "upstream_lre_commit": "0e1bf796e1d9599d33776d5ae5d9f91931df5c88",
         "model_pair": {"weak": WEAK_MODEL, "strong": STRONG_MODEL},
-        "split": {"method": "eval_name_stratified", "test_fraction": 0.2, "seed": 42,
+        "split": {"method": "eval_name_stratified_prompt_grouped", "test_fraction": 0.2, "seed": 42,
                   "validation_fraction_of_train": 0.1, "validation_seed": 43,
                   "counts": counts, "prompt_cross_split_duplicates": 0,
                   "missing_response_cells": missing_response_cells,
-                  "empty_response_cells": empty_response_cells},
+                  "empty_response_cells": empty_response_cells,
+                  "duplicate_prompt_adjustment": split_diagnostics},
         "rows": {name: [{"query_id": row["query_id"], "source_row": row["source_row"], "eval_name": row["eval_name"]}
                         for row in rows if row["split"] == name] for name in ("train", "validation", "test")},
     }
