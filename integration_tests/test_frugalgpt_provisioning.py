@@ -3,9 +3,10 @@ from __future__ import annotations
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 from pathlib import Path
 
-from scripts.provision_frugalgpt_artifact import validate_member_names, provision, EXPECTED_SIZE
+from scripts.provision_frugalgpt_artifact import validate_member_names, provision
 
 
 class FrugalGPTProvisioningTests(unittest.TestCase):
@@ -32,16 +33,14 @@ class FrugalGPTProvisioningTests(unittest.TestCase):
             with zipfile.ZipFile(archive_path, "w") as archive:
                 archive.writestr("HEADLINES/cascade_strategy.json", "{}")
                 archive.writestr("HEADLINES/model/config.json", "{}")
-            # The pinned upstream asset's published byte size is part of the
-            # provisioning contract; pad this local fixture to exercise the
-            # extraction path without downloading the 988 MB bundle.
-            with archive_path.open("ab") as output:
-                output.write(b" " * (EXPECTED_SIZE - archive_path.stat().st_size))
-            artifact = provision(root / "out", archive_path)
-            self.assertEqual(artifact, root / "out" / "HEADLINES")
-            self.assertTrue((artifact / "cascade_strategy.json").is_file())
-            with self.assertRaises(FileExistsError):
-                provision(root / "out", archive_path)
+            # Keep the fixture tiny; patch the pinned asset-size contract only
+            # for this local extraction test.
+            with patch("scripts.provision_frugalgpt_artifact.EXPECTED_SIZE", archive_path.stat().st_size):
+                artifact = provision(root / "out", archive_path)
+                self.assertEqual(artifact, root / "out" / "HEADLINES")
+                self.assertTrue((artifact / "cascade_strategy.json").is_file())
+                with self.assertRaises(FileExistsError):
+                    provision(root / "out", archive_path)
 
 
 if __name__ == "__main__":
