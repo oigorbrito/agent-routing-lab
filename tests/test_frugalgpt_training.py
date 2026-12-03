@@ -1,3 +1,4 @@
+import pickle
 import unittest
 import numpy as np
 
@@ -11,6 +12,11 @@ from benchmark.frugalgpt_training import (
     train_native_frugalgpt_scorer,
     frugalgpt_validation_metrics,
 )
+
+
+class _PickleableFakeTrainingArguments:
+    def __init__(self, **kwargs):
+        self.kwargs = kwargs
 
 
 class FrugalGPTTrainingAdapterTests(unittest.TestCase):
@@ -109,8 +115,9 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
 
         original_tokenizer = FakeTokenizer()
 
-        class FakeTrainingArguments:
+        class FakeTrainingArguments(_PickleableFakeTrainingArguments):
             def __init__(self, **kwargs):
+                super().__init__(**kwargs)
                 captured["training_arguments"] = kwargs
 
         scoring = types.ModuleType("FrugalGPT.scoring")
@@ -142,7 +149,7 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
                 captured["texts"] = list(texts)
                 captured["labels"] = list(labels)
                 captured["patched_training_arguments"] = scoring.TrainingArguments
-                scoring.TrainingArguments(
+                captured["training_arguments_instance"] = scoring.TrainingArguments(
                     output_dir="ignored",
                     num_train_epochs=99,
                     per_device_train_batch_size=1,
@@ -186,6 +193,9 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
         self.assertIs(scoring.TrainingArguments, original_arguments)
         self.assertIs(score.tokenizer, original_tokenizer)
         self.assertIsNot(captured["patched_training_arguments"], original_arguments)
+        self.assertIs(type(captured["training_arguments_instance"]), original_arguments)
+        restored = pickle.loads(pickle.dumps(captured["training_arguments_instance"]))
+        self.assertEqual(restored.kwargs, captured["training_arguments"])
         self.assertEqual(captured["seed"], 2024)
         self.assertEqual(captured["encoded_max_length"], 128)
         args = captured["training_arguments"]
