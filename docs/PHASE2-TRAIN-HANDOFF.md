@@ -50,7 +50,7 @@ The CPU workflow now uses an explicit FrugalGPT Score training profile rather th
 
 - pinned native DistilBERT architecture and tokenizer remain unchanged;
 - native IMDbDataset, Hugging Face Trainer, internal train-only validation split, and native Score.save/prediction interfaces remain in use;
-- 3 epochs, batch size 32, maximum sequence length 256, warmup ratio 0.1, weight decay 0.01, deterministic seed 2024;
+- 1 epoch, batch size 32, maximum sequence length 128, warmup ratio 0.1, weight decay 0.01, deterministic seed 2024;
 - best checkpoint selection remains eval_accuracy, with evaluation and checkpoint saves at each epoch;
 - the configuration, trainer throughput/loss, internal validation accuracy, and external validation metrics are recorded in artifact provenance.
 
