@@ -116,15 +116,15 @@ def configure_native_llmchain(chain, policy: Mapping, strategy_path: str | None 
 
 
 def native_score_training_config(
-    *, epochs: int = 3, batch_size: int = 32, max_length: int = 256, seed: int = 2024,
+    *, epochs: int = 1, batch_size: int = 32, max_length: int = 128, seed: int = 2024,
 ) -> dict:
     """Return the bounded CPU profile for the pinned native DistilBERT scorer."""
     for name, value in (("epochs", epochs), ("batch_size", batch_size), ("max_length", max_length), ("seed", seed)):
         if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
             raise FrugalGPTCalibrationError(f"{name} must be a positive integer")
-    if epochs > 3 or batch_size > 32 or max_length > 256:
+    if epochs > 1 or batch_size > 32 or max_length > 128:
         raise FrugalGPTCalibrationError(
-            "CPU profile is bounded to at most 3 epochs, batch size 32 and 256 tokens"
+            "CPU profile is bounded to at most 1 epoch, batch size 32 and 128 tokens"
         )
     return {
         "architecture": "distilbert-base-uncased",
@@ -146,9 +146,9 @@ def train_native_frugalgpt_scorer(
     train_labels: Sequence[int],
     *,
     output_dir: str,
-    epochs: int = 3,
+    epochs: int = 1,
     batch_size: int = 32,
-    max_length: int = 256,
+    max_length: int = 128,
     seed: int = 2024,
 ):
     """Train the pinned native Score model with an explicit, bounded Trainer profile.
