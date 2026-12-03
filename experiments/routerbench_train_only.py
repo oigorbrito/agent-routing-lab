@@ -78,9 +78,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--quality-retention", type=float, default=0.95)
     parser.add_argument("--budgets", type=int, default=21)
     parser.add_argument("--grid-n", type=int, default=21)
-    parser.add_argument("--frugalgpt-epochs", type=int, default=3)
+    parser.add_argument("--frugalgpt-epochs", type=int, default=1)
     parser.add_argument("--frugalgpt-batch-size", type=int, default=32)
-    parser.add_argument("--frugalgpt-max-length", type=int, default=256)
+    parser.add_argument("--frugalgpt-max-length", type=int, default=128)
     return parser.parse_args()
 
 
@@ -179,8 +179,8 @@ def main() -> int:
         raise SystemExit("--budgets and --grid-n must both be at least 2")
     if min(args.frugalgpt_epochs, args.frugalgpt_batch_size, args.frugalgpt_max_length) < 1:
         raise SystemExit("FrugalGPT epochs, batch size and max length must be positive")
-    if args.frugalgpt_max_length > 512:
-        raise SystemExit("--frugalgpt-max-length cannot exceed 512")
+    if args.frugalgpt_max_length > 128:
+        raise SystemExit("--frugalgpt-max-length cannot exceed the 128-token CPU profile")
 
     input_provenance = validate_training_inputs(
         args.train_rows, args.validation_rows, args.manifest
