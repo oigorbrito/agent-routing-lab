@@ -1,8 +1,8 @@
-## Current verified status — 2026-12-02
+## Current verified status — 2026-12-03
 
 Phase 1 harness assembly remains complete for the initial supported scope. Phase 2 training/artifact production remains incomplete: run [46920349972](https://github.com/oigorbrito/agent-routing-lab/actions/runs/46920349972) was cancelled, no artifact was published, and the next step is a resumable/checkpointed execution design or feasible non-paid compute. Phase 3 held-out evaluation remains blocked pending validated Phase 2 artifacts and separate explicit authorization.
 
-Reliability PRs #21, #22 and #23 are merged. PR #25 (portable Phase 2 handoff/loader) and PR #27 (synthetic recovery invariants) are also merged. PR #26 was closed without merge as superseded by #27. PR #24 is a documentation PR still open and unmerged; its branch is being refreshed against current main before its updated checks and diff can be assessed.
+Reliability PRs #21, #22 and #23 are merged. PR #25 (portable Phase 2 handoff/loader) and PR #27 (synthetic recovery invariants) are also merged. PR #26 was closed without merge as superseded by #27. PR #24 was closed without merge and replaced by PR #28, a clean documentation-only PR based on current main. PR #28's initial head passed all three required CI jobs; its current head and CI must be rechecked after the live-status correction commit. No merge is implied or authorized.
 
 See [Project Status and Remaining Work](PROJECT-STATUS-AND-REMAINING-WORK.md) for the dated evidence and limitations. The planning detail below should be read subject to this current status update.
 
