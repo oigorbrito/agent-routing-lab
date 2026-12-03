@@ -179,8 +179,16 @@ def main() -> int:
         raise SystemExit("--budgets and --grid-n must both be at least 2")
     if min(args.frugalgpt_epochs, args.frugalgpt_batch_size, args.frugalgpt_max_length) < 1:
         raise SystemExit("FrugalGPT epochs, batch size and max length must be positive")
-    if args.frugalgpt_max_length > 128:
-        raise SystemExit("--frugalgpt-max-length cannot exceed the 128-token CPU profile")
+    from benchmark.frugalgpt_training import native_score_training_config
+    try:
+        native_score_training_config(
+            epochs=args.frugalgpt_epochs,
+            batch_size=args.frugalgpt_batch_size,
+            max_length=args.frugalgpt_max_length,
+            seed=2024,
+        )
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
 
     input_provenance = validate_training_inputs(
         args.train_rows, args.validation_rows, args.manifest
