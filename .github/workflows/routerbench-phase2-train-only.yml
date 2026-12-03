@@ -189,9 +189,9 @@ jobs:
             --artifacts-dir "${RUNNER_TEMP}/phase2-artifacts" \
             --seed "${{ inputs.seed }}" \
             --quality-retention "${{ inputs.quality_retention }}" \
-            --frugalgpt-epochs 3 \
+            --frugalgpt-epochs 1 \
             --frugalgpt-batch-size 32 \
-            --frugalgpt-max-length 256
+            --frugalgpt-max-length 128
 
       - name: Remove disposable embedding cache and refresh package hashes
         working-directory: project
