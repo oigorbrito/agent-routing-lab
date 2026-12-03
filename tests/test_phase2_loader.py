@@ -122,6 +122,7 @@ class LoaderTests(unittest.TestCase):
         self.assertEqual(package.lre_router_dir, self.root.resolve() / "lre-router")
         self.assertEqual(len(package.frugalgpt_scorer_dirs), 2)
         self.assertEqual(package.rows, {"train": 10, "validation": 2})
+        self.assertEqual(package.frugalgpt_score_max_length, 128)
 
     def test_rejects_tampered_weights_before_any_binding(self):
         (self.root / "lre-verifier" / "weights.npz").write_bytes(b"tampered")
