@@ -198,7 +198,7 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
         raise ArtifactValidationError("calibration metadata is incomplete")
     for key in (
         "lre_router_alpha", "lre_cascade_alpha", "lre_verifier_tau", "quality_retention",
-        "lre_router_validation_quality", "lre_router_quality_floor",
+        "lre_reference_quality", "lre_router_validation_quality", "lre_router_quality_floor",
         "lre_cascade_validation_quality", "lre_cascade_quality_floor",
     ):
         _require_finite_number(calibration.get(key), f"calibration.{key}")
