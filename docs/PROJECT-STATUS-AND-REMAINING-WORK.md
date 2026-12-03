@@ -186,3 +186,28 @@ PRs #21–23 provide decision/classification primitives; PR #27 adds synthetic i
 ### Current sequencing
 
 Continue independent offline engineering and documentation. Keep the fixed order: harness → Phase 2 training/artifact validation → separately authorized held-out benchmark. No paid costs and no PR merge without the required explicit authorization.
+
+
+---
+
+## Live status update — 2026-12-03 (after PR #28 refresh)
+
+This update supersedes earlier live-status statements above where they conflict; earlier dated entries remain as audit history.
+
+### Verified pull-request state
+
+- PRs #21, #22 and #23 are merged into `main`; their decision/classification limitations remain as documented above.
+- PR #25 is merged into `main` (merge commit `c9b21592945c9cb43d8c61879962b3f77c5f6bc3`); its handoff/loader does not create or imply trained RouterBench artifacts.
+- PR #26 is closed without merge; PR #27 is merged into `main` (merge commit `cdbaa4c15574296a461775b37394bd6cbfddd1ec`).
+- PR #24 is closed without merge and superseded by PR #28; it was not merged.
+- PR #28 is the clean documentation replacement: [docs: record project status and remaining work](https://github.com/oigorbrito/agent-routing-lab/pull/28). Its initial head `6e1eee7d6d5eecee8a802c38ef1a336e610e0c7d` contained exactly two documentation files and passed all three CI jobs (verify, frugalgpt-live and llm-routing-engine-live). A review then found stale historical-status wording in the live section; this update corrects that record. Re-check the PR's latest head and CI after this commit before merge.
+
+### Phase 2 and Phase 3
+
+Phase 2 training/calibration remains incomplete. Run `46920349972` was cancelled on attempt 2; no artifact was published, and provenance/hash validation and artifact upload were skipped. Do not repeat the same CPU configuration. Redesign as resumable/checkpointed work or use a feasible non-paid compute path. Paid compute/provider use requires explicit provider and budget approval.
+
+Phase 3 remains not started and blocked pending validated RouterBench-specific Phase 2 artifacts, frozen evaluation configuration and separate explicit user authorization. Keep held-out/test data out of training, calibration, tuning and development feedback.
+
+### Current sequencing
+
+Continue independent offline engineering and documentation. Preserve the order harness → Phase 2 training/artifact validation → separately authorized held-out benchmark. No paid costs and no PR merge without the required explicit authorization.
