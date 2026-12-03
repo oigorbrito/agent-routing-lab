@@ -20,7 +20,7 @@ from benchmark.phase2_inputs import (
 )
 
 FRUGALGPT_COMMIT = "2b23e6acbd4b39f71912816640dcc59e45aa4b5e"
-SCHEMA = "routerbench-phase2-artifacts-v1"
+SCHEMA = "routerbench-phase2-artifacts-v2"
 
 
 class ArtifactValidationError(ValueError):
