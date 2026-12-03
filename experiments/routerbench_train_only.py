@@ -474,6 +474,7 @@ def main() -> int:
         "calibration": {
             "frugalgpt": chosen_frugal,
             "lre_router_alpha": alpha_default,
+            "lre_reference_quality": float(always_strong.mean_quality),
             "lre_router_validation_quality": float(chosen_router.mean_quality),
             "lre_router_quality_floor": float(args.quality_retention * always_strong.mean_quality),
             "lre_cascade_alpha": float(chosen_cascade.alpha),
