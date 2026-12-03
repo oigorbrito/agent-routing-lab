@@ -122,8 +122,10 @@ def native_score_training_config(
     for name, value in (("epochs", epochs), ("batch_size", batch_size), ("max_length", max_length), ("seed", seed)):
         if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
             raise FrugalGPTCalibrationError(f"{name} must be a positive integer")
-    if max_length > 512:
-        raise FrugalGPTCalibrationError("max_length cannot exceed the upstream 512-token limit")
+    if epochs > 3 or batch_size > 32 or max_length > 256:
+        raise FrugalGPTCalibrationError(
+            "CPU profile is bounded to at most 3 epochs, batch size 32 and 256 tokens"
+        )
     return {
         "architecture": "distilbert-base-uncased",
         "epochs": epochs,
