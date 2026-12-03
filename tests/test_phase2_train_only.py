@@ -33,7 +33,7 @@ class Phase2TrainOnlyScriptTests(unittest.TestCase):
         self.assertIn('"--frugalgpt-epochs"', self.source)
         self.assertIn('"--frugalgpt-batch-size"', self.source)
         self.assertIn('"--frugalgpt-max-length"', self.source)
-        self.assertIn("batch_predict_score(scorer, native_model, val_texts, torch)", self.source)
+        self.assertIn("val_texts, torch, max_length=args.frugalgpt_max_length", self.source)
         self.assertNotIn("all_texts", self.source)
         self.assertIn("calibrate_native_frugalgpt_policy(", self.source)
         self.assertIn("frugalgpt_validation_metrics(", self.source)
