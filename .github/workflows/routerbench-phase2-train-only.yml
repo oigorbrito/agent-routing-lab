@@ -188,7 +188,10 @@ jobs:
             --embed-model-manifest "${RUNNER_TEMP}/phase2-input/models/embedding-snapshot-manifest.json" \
             --artifacts-dir "${RUNNER_TEMP}/phase2-artifacts" \
             --seed "${{ inputs.seed }}" \
-            --quality-retention "${{ inputs.quality_retention }}"
+            --quality-retention "${{ inputs.quality_retention }}" \
+            --frugalgpt-epochs 1 \
+            --frugalgpt-batch-size 32 \
+            --frugalgpt-max-length 128
 
       - name: Remove disposable embedding cache and refresh package hashes
         working-directory: project

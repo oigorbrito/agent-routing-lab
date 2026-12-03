@@ -14,6 +14,7 @@ import importlib
 import json
 import os
 import subprocess
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -77,6 +78,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--quality-retention", type=float, default=0.95)
     parser.add_argument("--budgets", type=int, default=21)
     parser.add_argument("--grid-n", type=int, default=21)
+    parser.add_argument("--frugalgpt-epochs", type=int, default=1)
+    parser.add_argument("--frugalgpt-batch-size", type=int, default=32)
+    parser.add_argument("--frugalgpt-max-length", type=int, default=128)
     return parser.parse_args()
 
 
@@ -138,13 +142,13 @@ def grid_axes(values: np.ndarray, count: int) -> np.ndarray:
     return np.unique(np.round(np.concatenate([[0.0, 1.0], quantiles]), 6))
 
 
-def batch_predict_score(scorer: Any, model: Any, texts: list[str], torch: Any) -> np.ndarray:
+def batch_predict_score(scorer: Any, model: Any, texts: list[str], torch: Any, max_length: int = 256) -> np.ndarray:
     model.eval()
     scores: list[float] = []
     for start in range(0, len(texts), 16):
         encoded = scorer.tokenizer(
             texts[start:start + 16], return_tensors="pt",
-            truncation=True, padding=True, max_length=512,
+            truncation=True, padding=True, max_length=max_length,
         )
         encoded = {key: value.to(model.device) for key, value in encoded.items()}
         with torch.no_grad():
@@ -173,6 +177,18 @@ def main() -> int:
         raise SystemExit("--quality-retention must be in (0, 1]")
     if args.budgets < 2 or args.grid_n < 2:
         raise SystemExit("--budgets and --grid-n must both be at least 2")
+    if min(args.frugalgpt_epochs, args.frugalgpt_batch_size, args.frugalgpt_max_length) < 1:
+        raise SystemExit("FrugalGPT epochs, batch size and max length must be positive")
+    from benchmark.frugalgpt_training import native_score_training_config
+    try:
+        native_score_training_config(
+            epochs=args.frugalgpt_epochs,
+            batch_size=args.frugalgpt_batch_size,
+            max_length=args.frugalgpt_max_length,
+            seed=2024,
+        )
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
 
     input_provenance = validate_training_inputs(
         args.train_rows, args.validation_rows, args.manifest
@@ -263,9 +279,9 @@ def main() -> int:
         point for point in router_points
         if point.mean_quality >= args.quality_retention * always_strong.mean_quality
     ]
-    chosen_router = min(eligible_router, key=lambda point: point.cost_per_query) if eligible_router else max(
-        router_points, key=lambda point: point.mean_quality
-    )
+    if not eligible_router:
+        raise SystemExit("LRE router calibration has no validation operating point that meets quality retention")
+    chosen_router = min(eligible_router, key=lambda point: point.cost_per_query)
     alpha_default = float(chosen_router.threshold)
 
     train_answers = [str(row["candidates"]["weak"]["answer"]) for row in train_rows]
@@ -292,6 +308,9 @@ def main() -> int:
     chosen_cascade = pick_operating_point(
         cascade_points, always_strong.mean_quality, args.quality_retention
     )
+    lre_quality_floor = args.quality_retention * always_strong.mean_quality
+    if chosen_cascade.mean_quality < lre_quality_floor:
+        raise SystemExit("LRE cascade calibration failed the validation quality-retention gate")
 
     router_dir = args.artifacts_dir / "lre-router"
     verifier_dir = args.artifacts_dir / "lre-verifier"
@@ -332,11 +351,16 @@ def main() -> int:
     import torch
     Score = importlib.import_module("FrugalGPT.scoring").Score
     optimizer_module = importlib.import_module("FrugalGPT.optimizer")
-    from benchmark.frugalgpt_training import calibrate_native_frugalgpt_policy, configure_native_llmchain
+    from benchmark.frugalgpt_training import (
+        calibrate_native_frugalgpt_policy, configure_native_llmchain,
+        train_native_frugalgpt_scorer, frugalgpt_validation_metrics,
+    )
 
     scorer_root = args.artifacts_dir / "frugalgpt-scorers"
     scorer_root.mkdir(parents=True, exist_ok=True)
     val_scores: dict[str, np.ndarray] = {}
+    scorer_training_metrics: dict[str, dict[str, Any]] = {}
+    scorer_validation_metrics: dict[str, dict[str, float]] = {}
     for index, model_id in enumerate(pair):
         set_seed(2024)
         train_texts = [
@@ -356,12 +380,34 @@ def main() -> int:
         previous_cwd = Path.cwd()
         try:
             os.chdir(model_dir)
-            native_model = scorer.train(train_texts, train_labels)
+            native_model, native_metrics = train_native_frugalgpt_scorer(
+                scorer, train_texts, train_labels,
+                output_dir=str(model_dir / "trainer"),
+                epochs=args.frugalgpt_epochs,
+                batch_size=args.frugalgpt_batch_size,
+                max_length=args.frugalgpt_max_length,
+                seed=2024,
+            )
         finally:
             os.chdir(previous_cwd)
         native_model.eval()
         scorer.save(str(model_dir / "model"))
-        val_scores[model_id] = batch_predict_score(scorer, native_model, val_texts, torch)
+        # Trainer checkpoints are transient training state, not deployable artifacts.
+        shutil.rmtree(model_dir / "trainer", ignore_errors=True)
+        shutil.rmtree(model_dir / "logs", ignore_errors=True)
+        val_scores[model_id] = batch_predict_score(
+            scorer, native_model, val_texts, torch, max_length=args.frugalgpt_max_length
+        )
+        validation_labels = (val_quality[:, index] >= 0.5).astype(int)
+        validation_metrics = frugalgpt_validation_metrics(validation_labels, val_scores[model_id])
+        if validation_metrics["roc_auc"] <= 0.5 or validation_metrics["brier_skill_vs_prevalence"] <= 0.0:
+            raise SystemExit(
+                f"FrugalGPT scorer for {model_id} failed external validation: "
+                f"AUC={validation_metrics['roc_auc']:.4f}, "
+                f"Brier skill={validation_metrics['brier_skill_vs_prevalence']:.4f}"
+            )
+        scorer_training_metrics[model_id] = native_metrics
+        scorer_validation_metrics[model_id] = validation_metrics
         del train_texts, val_texts, train_labels, scorer, native_model
 
     # FrugalGPT's native optimizer sees validation outcomes and validation-only
@@ -384,9 +430,12 @@ def main() -> int:
         policies.append(policy)
     target_quality = args.quality_retention * float(val_quality[:, 1].mean())
     eligible = [policy for policy in policies if policy["objective_quality"] >= target_quality]
-    chosen_frugal = min(eligible, key=lambda policy: policy["expected_cost"]) if eligible else max(
-        policies, key=lambda policy: policy["objective_quality"]
-    )
+    if not eligible:
+        raise SystemExit("FrugalGPT calibration has no validation policy that meets quality retention")
+    chosen_frugal = min(eligible, key=lambda policy: policy["expected_cost"])
+    chosen_frugal["quality_reference"] = float(val_quality[:, 1].mean())
+    chosen_frugal["quality_floor"] = float(target_quality)
+    chosen_frugal["quality_retention_target"] = float(args.quality_retention)
     frugal_policy_path = args.artifacts_dir / "frugalgpt-policy.json"
     frugal_policy_path.write_text(json.dumps(chosen_frugal, indent=2), encoding="utf-8")
     native_chain = _load_native_llmchain()(metric="em", L_max=2)
@@ -414,15 +463,34 @@ def main() -> int:
             "seed": args.seed,
             "lre_router": {"rank": args.rank, "epochs": args.router_epochs},
             "lre_verifier": {"hidden": args.verifier_hidden, "epochs": args.verifier_epochs},
-            "frugalgpt_score": {"native_internal_validation_fraction": 0.2, "seed": 2024},
+            "frugalgpt_score": {
+                "architecture": "distilbert-base-uncased",
+                "epochs": args.frugalgpt_epochs,
+                "per_device_train_batch_size": args.frugalgpt_batch_size,
+                "per_device_eval_batch_size": max(32, args.frugalgpt_batch_size * 2),
+                "max_length": args.frugalgpt_max_length,
+                "warmup_ratio": 0.1,
+                "warmup_steps": native_metrics["config"]["warmup_steps"],
+                "weight_decay": 0.01,
+                "native_internal_validation_fraction": 0.2,
+                "seed": 2024,
+                "selection_metric": "eval_accuracy",
+                "training_metrics_by_candidate": scorer_training_metrics,
+                "validation_metrics_by_candidate": scorer_validation_metrics,
+            },
             "frugalgpt_budget_candidates": args.budgets,
             "lre_calibration_grid": args.grid_n,
         },
         "calibration": {
             "frugalgpt": chosen_frugal,
             "lre_router_alpha": alpha_default,
+            "lre_reference_quality": float(always_strong.mean_quality),
+            "lre_router_validation_quality": float(chosen_router.mean_quality),
+            "lre_router_quality_floor": float(args.quality_retention * always_strong.mean_quality),
             "lre_cascade_alpha": float(chosen_cascade.alpha),
             "lre_verifier_tau": float(chosen_cascade.tau),
+            "lre_cascade_validation_quality": float(chosen_cascade.mean_quality),
+            "lre_cascade_quality_floor": float(lre_quality_floor),
             "quality_retention": args.quality_retention,
         },
         "artifacts_sha256": hash_tree(args.artifacts_dir),

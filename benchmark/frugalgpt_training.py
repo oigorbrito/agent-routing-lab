@@ -113,3 +113,183 @@ def configure_native_llmchain(chain, policy: Mapping, strategy_path: str | None 
         chain.savestrategy()
     else:
         chain.savestrategy(strategy_path)
+
+
+def native_score_training_config(
+    *, epochs: int = 1, batch_size: int = 32, max_length: int = 128, seed: int = 2024,
+) -> dict:
+    """Return the bounded CPU profile for the pinned native DistilBERT scorer."""
+    for name, value in (("epochs", epochs), ("batch_size", batch_size), ("max_length", max_length), ("seed", seed)):
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise FrugalGPTCalibrationError(f"{name} must be a positive integer")
+    if epochs > 1 or batch_size > 32 or max_length > 128:
+        raise FrugalGPTCalibrationError(
+            "epochs, batch_size and max_length exceed the bounded CPU profile (1, 32, 128)"
+        )
+    return {
+        "architecture": "distilbert-base-uncased",
+        "epochs": epochs,
+        "per_device_train_batch_size": batch_size,
+        "per_device_eval_batch_size": max(32, batch_size * 2),
+        "max_length": max_length,
+        "warmup_ratio": 0.1,
+        "weight_decay": 0.01,
+        "native_internal_validation_fraction": 0.2,
+        "seed": seed,
+        "selection_metric": "eval_accuracy",
+    }
+
+
+def train_native_frugalgpt_scorer(
+    score,
+    train_texts: Sequence[str],
+    train_labels: Sequence[int],
+    *,
+    output_dir: str,
+    epochs: int = 1,
+    batch_size: int = 32,
+    max_length: int = 128,
+    seed: int = 2024,
+):
+    """Call the pinned native Score.train with a scoped CPU-budget override.
+
+    The upstream Score.train implementation, model construction, IMDbDataset,
+    Trainer, compute_metrics, save and prediction interfaces remain authoritative.
+    Only its TrainingArguments resource values and tokenizer truncation ceiling
+    are overridden for this bounded train-only run; both patches are restored
+    even if upstream training raises.
+    """
+    import math
+    from pathlib import Path
+    from transformers import set_seed
+
+    config = native_score_training_config(
+        epochs=epochs, batch_size=batch_size, max_length=max_length, seed=seed,
+    )
+    if getattr(score, "score_type", None) != "DistilBert":
+        raise FrugalGPTCalibrationError(
+            "the bounded RouterBench profile is pinned to native FrugalGPT DistilBert Score"
+        )
+    if len(train_texts) != len(train_labels) or len(train_texts) < 10:
+        raise FrugalGPTCalibrationError("scorer training texts and labels must be aligned and contain at least 10 rows")
+    labels = [int(value) for value in train_labels]
+    if set(labels) != {0, 1}:
+        raise FrugalGPTCalibrationError("scorer training labels must contain both binary classes")
+
+    scoring = __import__("importlib").import_module("FrugalGPT.scoring")
+    original_training_arguments = scoring.TrainingArguments
+    original_tokenizer = score.tokenizer
+    internal_validation_rows = math.ceil(score.test_size * len(train_texts))
+    internal_train_rows = len(train_texts) - internal_validation_rows
+    steps_per_epoch = math.ceil(internal_train_rows / batch_size)
+    config["warmup_steps"] = max(1, math.ceil(steps_per_epoch * epochs * config["warmup_ratio"]))
+
+    class BoundedTokenizer:
+        def __init__(self, tokenizer):
+            self._tokenizer = tokenizer
+
+        def __call__(self, *args, **kwargs):
+            requested = kwargs.get("max_length", max_length)
+            kwargs["max_length"] = min(requested, max_length)
+            return self._tokenizer(*args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(self._tokenizer, name)
+
+    class BoundedTrainingArguments(original_training_arguments):
+        def __init__(self, *args, **kwargs):
+            kwargs.update({
+                "output_dir": str(Path(output_dir)),
+                "num_train_epochs": epochs,
+                "per_device_train_batch_size": batch_size,
+                "per_device_eval_batch_size": config["per_device_eval_batch_size"],
+                "warmup_steps": config["warmup_steps"],
+                "warmup_ratio": 0.0,
+                "save_total_limit": 2,
+                "report_to": [],
+                "logging_steps": 100,
+                "fp16": False,
+                "dataloader_num_workers": 0,
+            })
+            super().__init__(*args, **kwargs)
+
+    set_seed(seed)
+    score.tokenizer = BoundedTokenizer(original_tokenizer)
+    scoring.TrainingArguments = BoundedTrainingArguments
+    try:
+        native_model = score.train(train_texts, labels)
+        trainer = score.trainer
+        train_log = next(
+            (entry for entry in reversed(trainer.state.log_history) if "train_runtime" in entry),
+            None,
+        )
+        if train_log is None:
+            raise FrugalGPTCalibrationError("native Score.train did not report completed training metrics")
+        train_metrics = {
+            str(key): float(value)
+            for key, value in train_log.items()
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
+            and np.isfinite(value)
+        }
+        internal_validation = trainer.evaluate()
+        # Trainer's TrainOutput is retained by state/log history; use the
+        # trainer state for stable step/epoch evidence and runtime metrics.
+        train_metrics.setdefault("train_steps", float(trainer.state.global_step))
+        train_metrics.setdefault("epoch", float(trainer.state.epoch or 0.0))
+        return native_model, {
+            "config": config,
+            "training": train_metrics,
+            "internal_validation": {
+                str(key): float(value)
+                for key, value in internal_validation.items()
+                if isinstance(value, (int, float)) and not isinstance(value, bool)
+                and np.isfinite(value)
+            },
+        }
+    finally:
+        scoring.TrainingArguments = original_training_arguments
+        score.tokenizer = original_tokenizer
+
+
+def frugalgpt_validation_metrics(labels: Sequence[int], scores: Sequence[float]) -> dict:
+    """Measure native scorer discrimination and Brier skill on external validation only."""
+    raw_labels = np.asarray(labels)
+    probabilities = np.asarray(scores, dtype=float)
+    if raw_labels.ndim != 1 or probabilities.shape != raw_labels.shape or len(raw_labels) == 0:
+        raise FrugalGPTCalibrationError("validation labels and scores must be aligned non-empty vectors")
+    if not np.isin(raw_labels, [0, 1]).all():
+        raise FrugalGPTCalibrationError("validation labels must be binary")
+    y = raw_labels.astype(int)
+    if set(np.unique(y).tolist()) != {0, 1}:
+        raise FrugalGPTCalibrationError("external validation must contain both binary quality classes")
+    if not np.isfinite(probabilities).all() or ((probabilities < 0) | (probabilities > 1)).any():
+        raise FrugalGPTCalibrationError("validation scorer probabilities must be finite and in [0,1]")
+
+    # Rank-based AUC with average ranks for tied probabilities; this keeps the
+    # offline gate independent of scikit-learn and provider/training packages.
+    order = np.argsort(probabilities, kind="mergesort")
+    ranks = np.empty(len(probabilities), dtype=float)
+    cursor = 0
+    while cursor < len(order):
+        end = cursor + 1
+        while end < len(order) and probabilities[order[end]] == probabilities[order[cursor]]:
+            end += 1
+        average_rank = ((cursor + 1) + end) / 2.0
+        ranks[order[cursor:end]] = average_rank
+        cursor = end
+    positive_count = int(np.sum(y == 1))
+    negative_count = int(np.sum(y == 0))
+    auc = float(
+        (np.sum(ranks[y == 1]) - positive_count * (positive_count + 1) / 2)
+        / (positive_count * negative_count)
+    )
+    brier = float(np.mean((probabilities - y) ** 2))
+    prevalence = float(np.mean(y))
+    baseline_brier = prevalence * (1.0 - prevalence)
+    brier_skill = 1.0 - brier / baseline_brier
+    return {
+        "roc_auc": auc,
+        "brier_score": brier,
+        "brier_skill_vs_prevalence": float(brier_skill),
+        "positive_rate": prevalence,
+    }
