@@ -151,22 +151,17 @@ def train_native_frugalgpt_scorer(
     max_length: int = 128,
     seed: int = 2024,
 ):
-    """Train the pinned native Score model with an explicit, bounded Trainer profile.
+    """Call the pinned native Score.train with a scoped CPU-budget override.
 
-    The upstream Score object still supplies its tokenizer, model identity,
-    prediction and save interfaces. Its native IMDbDataset and compute_metrics
-    are reused. The only adaptation is making Trainer's resource parameters
-    explicit; the internal validation split remains inside train rows.
+    The upstream Score.train implementation, model construction, IMDbDataset,
+    Trainer, compute_metrics, save and prediction interfaces remain authoritative.
+    Only its TrainingArguments resource values and tokenizer truncation ceiling
+    are overridden for this bounded train-only run; both patches are restored
+    even if upstream training raises.
     """
-    import importlib
+    import math
     from pathlib import Path
-    from sklearn.model_selection import train_test_split
-    from transformers import (
-        DistilBertForSequenceClassification,
-        Trainer,
-        TrainingArguments,
-        set_seed,
-    )
+    from transformers import set_seed
 
     config = native_score_training_config(
         epochs=epochs, batch_size=batch_size, max_length=max_length, seed=seed,
@@ -181,69 +176,73 @@ def train_native_frugalgpt_scorer(
     if set(labels) != {0, 1}:
         raise FrugalGPTCalibrationError("scorer training labels must contain both binary classes")
 
+    scoring = __import__("importlib").import_module("FrugalGPT.scoring")
+    original_training_arguments = scoring.TrainingArguments
+    original_tokenizer = score.tokenizer
+    internal_validation_rows = math.ceil(score.test_size * len(train_texts))
+    internal_train_rows = len(train_texts) - internal_validation_rows
+    steps_per_epoch = math.ceil(internal_train_rows / batch_size)
+    config["warmup_steps"] = max(1, math.ceil(steps_per_epoch * epochs * config["warmup_ratio"]))
+
+    class BoundedTokenizer:
+        def __init__(self, tokenizer):
+            self._tokenizer = tokenizer
+
+        def __call__(self, *args, **kwargs):
+            requested = kwargs.get("max_length", max_length)
+            kwargs["max_length"] = min(requested, max_length)
+            return self._tokenizer(*args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(self._tokenizer, name)
+
+    class BoundedTrainingArguments(original_training_arguments):
+        def __init__(self, *args, **kwargs):
+            kwargs.update({
+                "output_dir": str(Path(output_dir)),
+                "num_train_epochs": epochs,
+                "per_device_train_batch_size": batch_size,
+                "per_device_eval_batch_size": config["per_device_eval_batch_size"],
+                "warmup_steps": config["warmup_steps"],
+                "warmup_ratio": 0.0,
+                "save_total_limit": 2,
+                "report_to": [],
+                "logging_steps": 100,
+                "fp16": False,
+                "dataloader_num_workers": 0,
+            })
+            super().__init__(*args, **kwargs)
+
     set_seed(seed)
-    train_x, internal_val_x, train_y, internal_val_y = train_test_split(
-        list(train_texts), labels, test_size=score.test_size, random_state=seed,
-    )
-    if set(train_y) != {0, 1} or set(internal_val_y) != {0, 1}:
-        raise FrugalGPTCalibrationError("native scorer internal split must contain both binary classes")
-
-    tokenizer = score.tokenizer
-    train_encodings = tokenizer(
-        train_x, truncation=True, padding=True, max_length=max_length,
-    )
-    val_encodings = tokenizer(
-        internal_val_x, truncation=True, padding=True, max_length=max_length,
-    )
-    scoring = importlib.import_module("FrugalGPT.scoring")
-    train_dataset = scoring.IMDbDataset(train_encodings, train_y)
-    val_dataset = scoring.IMDbDataset(val_encodings, internal_val_y)
-    model = DistilBertForSequenceClassification.from_pretrained(config["architecture"])
-    training_args = TrainingArguments(
-        output_dir=str(Path(output_dir)),
-        num_train_epochs=epochs,
-        per_device_train_batch_size=config["per_device_train_batch_size"],
-        per_device_eval_batch_size=config["per_device_eval_batch_size"],
-        warmup_ratio=config["warmup_ratio"],
-        weight_decay=config["weight_decay"],
-        logging_steps=100,
-        evaluation_strategy="epoch",
-        save_strategy="epoch",
-        load_best_model_at_end=True,
-        metric_for_best_model=config["selection_metric"],
-        greater_is_better=True,
-        seed=seed,
-        data_seed=seed,
-        save_total_limit=2,
-        report_to=[],
-        fp16=False,
-        dataloader_num_workers=0,
-    )
-    trainer = Trainer(
-        model=model,
-        args=training_args,
-        train_dataset=train_dataset,
-        eval_dataset=val_dataset,
-        compute_metrics=scoring.compute_metrics,
-    )
-    train_output = trainer.train()
-    internal_validation = trainer.evaluate()
-    score.trainer = trainer
-    score.model = trainer.model
-
-    def numeric_metrics(values):
-        return {
+    score.tokenizer = BoundedTokenizer(original_tokenizer)
+    scoring.TrainingArguments = BoundedTrainingArguments
+    try:
+        native_model = score.train(train_texts, labels)
+        trainer = score.trainer
+        internal_validation = trainer.evaluate()
+        train_metrics = {
             str(key): float(value)
-            for key, value in values.items()
+            for key, value in trainer.state.log_history[-1].items()
             if isinstance(value, (int, float)) and not isinstance(value, bool)
             and np.isfinite(value)
         }
-
-    return trainer.model, {
-        "config": config,
-        "training": numeric_metrics(train_output.metrics),
-        "internal_validation": numeric_metrics(internal_validation),
-    }
+        # Trainer's TrainOutput is retained by state/log history; use the
+        # trainer state for stable step/epoch evidence and runtime metrics.
+        train_metrics.setdefault("train_steps", float(trainer.state.global_step))
+        train_metrics.setdefault("epoch", float(trainer.state.epoch or 0.0))
+        return native_model, {
+            "config": config,
+            "training": train_metrics,
+            "internal_validation": {
+                str(key): float(value)
+                for key, value in internal_validation.items()
+                if isinstance(value, (int, float)) and not isinstance(value, bool)
+                and np.isfinite(value)
+            },
+        }
+    finally:
+        scoring.TrainingArguments = original_training_arguments
+        score.tokenizer = original_tokenizer
 
 
 def frugalgpt_validation_metrics(labels: Sequence[int], scores: Sequence[float]) -> dict:
