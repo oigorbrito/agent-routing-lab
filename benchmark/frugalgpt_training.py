@@ -248,18 +248,37 @@ def train_native_frugalgpt_scorer(
 
 def frugalgpt_validation_metrics(labels: Sequence[int], scores: Sequence[float]) -> dict:
     """Measure native scorer discrimination and Brier skill on external validation only."""
-    from sklearn.metrics import brier_score_loss, roc_auc_score
-
-    y = np.asarray(labels, dtype=int)
+    raw_labels = np.asarray(labels)
     probabilities = np.asarray(scores, dtype=float)
-    if y.ndim != 1 or probabilities.shape != y.shape or len(y) == 0:
+    if raw_labels.ndim != 1 or probabilities.shape != raw_labels.shape or len(raw_labels) == 0:
         raise FrugalGPTCalibrationError("validation labels and scores must be aligned non-empty vectors")
+    if not np.isin(raw_labels, [0, 1]).all():
+        raise FrugalGPTCalibrationError("validation labels must be binary")
+    y = raw_labels.astype(int)
     if set(np.unique(y).tolist()) != {0, 1}:
         raise FrugalGPTCalibrationError("external validation must contain both binary quality classes")
     if not np.isfinite(probabilities).all() or ((probabilities < 0) | (probabilities > 1)).any():
         raise FrugalGPTCalibrationError("validation scorer probabilities must be finite and in [0,1]")
-    auc = float(roc_auc_score(y, probabilities))
-    brier = float(brier_score_loss(y, probabilities))
+
+    # Rank-based AUC with average ranks for tied probabilities; this keeps the
+    # offline gate independent of scikit-learn and provider/training packages.
+    order = np.argsort(probabilities, kind="mergesort")
+    ranks = np.empty(len(probabilities), dtype=float)
+    cursor = 0
+    while cursor < len(order):
+        end = cursor + 1
+        while end < len(order) and probabilities[order[end]] == probabilities[order[cursor]]:
+            end += 1
+        average_rank = ((cursor + 1) + end) / 2.0
+        ranks[order[cursor:end]] = average_rank
+        cursor = end
+    positive_count = int(np.sum(y == 1))
+    negative_count = int(np.sum(y == 0))
+    auc = float(
+        (np.sum(ranks[y == 1]) - positive_count * (positive_count + 1) / 2)
+        / (positive_count * negative_count)
+    )
+    brier = float(np.mean((probabilities - y) ** 2))
     prevalence = float(np.mean(y))
     baseline_brier = prevalence * (1.0 - prevalence)
     brier_skill = 1.0 - brier / baseline_brier
