@@ -124,7 +124,7 @@ def native_score_training_config(
             raise FrugalGPTCalibrationError(f"{name} must be a positive integer")
     if epochs > 1 or batch_size > 32 or max_length > 128:
         raise FrugalGPTCalibrationError(
-            "CPU profile is bounded to at most 1 epoch, batch size 32 and 128 tokens"
+            "epochs, batch_size and max_length exceed the bounded CPU profile (1, 32, 128)"
         )
     return {
         "architecture": "distilbert-base-uncased",
