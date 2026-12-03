@@ -5,6 +5,8 @@ from typing import Callable, Mapping, Sequence
 
 import numpy as np
 
+from benchmark.phase2_inputs import EXPECTED_MODEL_PAIR
+
 
 class FrugalGPTCalibrationError(ValueError):
     pass
@@ -81,9 +83,13 @@ def calibrate_native_frugalgpt_policy(
     if not np.isfinite(budget) or budget <= 0:
         raise FrugalGPTCalibrationError("budget must be a finite positive value")
     candidates = []
-    if len(model_ids) != 2 or len(set(model_ids)) != 2:
-        raise FrugalGPTCalibrationError("RouterBench calibration requires exactly two distinct model IDs")
-    for order in (tuple(model_ids),):
+    canonical_order = tuple(EXPECTED_MODEL_PAIR.values())
+    order = tuple(model_ids)
+    if order != canonical_order:
+        raise FrugalGPTCalibrationError(
+            "RouterBench calibration model_ids must match the frozen weak-to-strong model pair"
+        )
+    for order in (order,):
         quality, cumulative_cost, distance = build_optimizer_matrices(
             order, quality_by_model, cost_by_model, scores_by_model
         )

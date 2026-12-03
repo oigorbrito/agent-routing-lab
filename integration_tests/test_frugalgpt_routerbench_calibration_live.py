@@ -5,6 +5,7 @@ from pathlib import Path
 from FrugalGPT import optimizer
 from FrugalGPT.llmchain import LLMChain
 
+from benchmark.phase2_inputs import EXPECTED_MODEL_PAIR
 from benchmark.frugalgpt_training import (
     calibrate_native_frugalgpt_policy,
     configure_native_llmchain,
@@ -13,18 +14,19 @@ from benchmark.frugalgpt_training import (
 
 class FrugalGPTRouterBenchNativeCalibrationTests(unittest.TestCase):
     def test_native_optimizer_and_llmchain_predict_round_trip(self):
-        model_ids = ["weak", "strong"]
+        weak, strong = EXPECTED_MODEL_PAIR.values()
+        model_ids = [weak, strong]
         quality = {
-            "weak": [0.2, 0.4, 0.8, 0.5],
-            "strong": [0.9, 0.7, 1.0, 0.8],
+            weak: [0.2, 0.4, 0.8, 0.5],
+            strong: [0.9, 0.7, 1.0, 0.8],
         }
         costs = {
-            "weak": [0.001, 0.001, 0.001, 0.001],
-            "strong": [0.02, 0.02, 0.02, 0.02],
+            weak: [0.001, 0.001, 0.001, 0.001],
+            strong: [0.02, 0.02, 0.02, 0.02],
         }
         predicted_scores = {
-            "weak": [0.3, 0.4, 0.8, 0.5],
-            "strong": [0.8, 0.7, 0.9, 0.8],
+            weak: [0.3, 0.4, 0.8, 0.5],
+            strong: [0.8, 0.7, 0.9, 0.8],
         }
         policy = calibrate_native_frugalgpt_policy(
             model_ids=model_ids,
@@ -39,13 +41,13 @@ class FrugalGPTRouterBenchNativeCalibrationTests(unittest.TestCase):
 
         query_ids = ["q1", "q2", "q3", "q4"]
         responses = {
-            "weak": {
+            weak: {
                 "answer": dict(zip(query_ids, ["w1", "w2", "w3", "w4"])),
-                "cost": dict(zip(query_ids, costs["weak"])),
+                "cost": dict(zip(query_ids, costs[weak])),
             },
-            "strong": {
+            strong: {
                 "answer": dict(zip(query_ids, ["s1", "s2", "s3", "s4"])),
-                "cost": dict(zip(query_ids, costs["strong"])),
+                "cost": dict(zip(query_ids, costs[strong])),
             },
         }
         scores = {
