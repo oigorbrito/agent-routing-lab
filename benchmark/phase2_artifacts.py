@@ -333,19 +333,31 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
             raise ArtifactValidationError(f"FrugalGPT policy {key} must be a non-empty list")
         for index, value in enumerate(values):
             _require_finite_number(value, f"frugalgpt-policy.{key}[{index}]")
+            if key == "thresholds" and not 0 <= value <= 1:
+                raise ArtifactValidationError(f"FrugalGPT policy thresholds[{index}] must be in [0, 1]")
+            if key == "quantiles" and not 1e-5 <= value <= 1 - 1e-5:
+                raise ArtifactValidationError(
+                    f"FrugalGPT policy quantiles[{index}] must be in [1e-5, 1-1e-5]"
+                )
 
     strategy = _json(root / "frugalgpt-strategy.json", "frugalgpt-strategy.json")
     budgets = strategy.get("budget")
     if not isinstance(budgets, dict) or not budgets:
         raise ArtifactValidationError("native FrugalGPT strategy must contain a non-empty budget map")
-    strategy_matches = [
-        item for item in budgets.values()
-        if isinstance(item, dict)
-        and set(item.get("model_list", [])) == set(policy["model_ids"])
-        and item.get("thres_list") == policy["thresholds"]
-        and item.get("quantile") == policy["quantiles"]
-    ]
-    if not strategy_matches:
+    budget_key = str(policy["budget"])
+    strategy_item = budgets.get(budget_key)
+    if not isinstance(strategy_item, dict):
+        raise ArtifactValidationError(
+            f"native FrugalGPT strategy is missing the exact calibrated budget key {budget_key!r}"
+        )
+    if strategy_item.get("model_list") != policy["model_ids"]:
+        raise ArtifactValidationError(
+            "native FrugalGPT strategy model order differs from the calibrated policy"
+        )
+    if (
+        strategy_item.get("thres_list") != policy["thresholds"]
+        or strategy_item.get("quantile") != policy["quantiles"]
+    ):
         raise ArtifactValidationError("native FrugalGPT strategy does not match the calibrated policy")
 
     return {
