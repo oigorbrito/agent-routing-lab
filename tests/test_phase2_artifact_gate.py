@@ -54,7 +54,7 @@ class Phase2ArtifactGateTests(unittest.TestCase):
                                 "thres_list": [0.5], "quantile": [0.5]}}
         })
         self.provenance = {
-            "schema_version": "routerbench-phase2-artifacts-v1",
+            "schema_version": "routerbench-phase2-artifacts-v2",
             "phase": "training_and_artifact_preparation", "dataset": EXPECTED_DATASET,
             "model_pair": EXPECTED_MODEL_PAIR,
             "upstream": {"frugalgpt_commit": FRUGAL, "llm_routing_engine_commit": EXPECTED_LRE_COMMIT},
