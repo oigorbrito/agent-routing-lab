@@ -14,6 +14,7 @@ import importlib
 import json
 import os
 import subprocess
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -383,6 +384,8 @@ def main() -> int:
             os.chdir(previous_cwd)
         native_model.eval()
         scorer.save(str(model_dir / "model"))
+        # Trainer checkpoints are transient training state, not deployable artifacts.
+        shutil.rmtree(model_dir / "trainer", ignore_errors=True)
         val_scores[model_id] = batch_predict_score(
             scorer, native_model, val_texts, torch, max_length=args.frugalgpt_max_length
         )
