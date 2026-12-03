@@ -117,7 +117,15 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
                     output_dir="ignored",
                     num_train_epochs=99,
                     per_device_train_batch_size=1,
+                    per_device_eval_batch_size=64,
+                    warmup_steps=500,
+                    weight_decay=0.01,
+                    logging_dir="ignored-logs",
+                    logging_steps=10,
                     evaluation_strategy="epoch",
+                    save_strategy="epoch",
+                    load_best_model_at_end=True,
+                    seed=2024,
                 )
                 encoded = self.tokenizer(
                     ["one"], truncation=True, padding=True, max_length=512
