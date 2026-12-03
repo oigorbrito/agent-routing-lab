@@ -35,6 +35,7 @@ class Phase2Package:
     frugalgpt_policy: Path
     frugalgpt_strategy: Path
     frugalgpt_scorer_dirs: tuple[Path, ...]
+    frugalgpt_score_max_length: int
 
 
 def load_phase2_package(artifacts_dir: str | Path) -> Phase2Package:
@@ -57,6 +58,7 @@ def load_phase2_package(artifacts_dir: str | Path) -> Phase2Package:
         frugalgpt_strategy=root / "frugalgpt-strategy.json",
         frugalgpt_scorer_dirs=(root / "frugalgpt-scorers" / "candidate-0",
                                root / "frugalgpt-scorers" / "candidate-1"),
+        frugalgpt_score_max_length=int(provenance["training_config"]["frugalgpt_score"]["max_length"]),
     )
 
 
