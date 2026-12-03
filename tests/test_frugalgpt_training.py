@@ -54,18 +54,28 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
 
     def test_calibration_rejects_reverse_or_noncanonical_model_order(self):
         optimizer_calls = []
+
         def fake_optimizer(*args):
             optimizer_calls.append(args)
             return 0.8, [0.5, 1.0], [0.5]
-        with self.assertRaisesRegex(FrugalGPTCalibrationError, "frozen weak-to-strong"):
-            calibrate_native_frugalgpt_policy(
-                model_ids=list(reversed(self.model_ids)),
-                quality_by_model=self.quality,
-                cost_by_model=self.cost,
-                scores_by_model=self.scores,
-                budget=0.05,
-                optimizer=fake_optimizer,
-            )
+
+        invalid_orders = (
+            list(reversed(self.model_ids)),
+            ["unknown-weak-model", "unknown-strong-model"],
+            [self.model_ids[0]],
+            [self.model_ids[0], self.model_ids[0]],
+        )
+        for model_ids in invalid_orders:
+            with self.subTest(model_ids=model_ids):
+                with self.assertRaisesRegex(FrugalGPTCalibrationError, "frozen weak-to-strong"):
+                    calibrate_native_frugalgpt_policy(
+                        model_ids=model_ids,
+                        quality_by_model=self.quality,
+                        cost_by_model=self.cost,
+                        scores_by_model=self.scores,
+                        budget=0.05,
+                        optimizer=fake_optimizer,
+                    )
         self.assertEqual(optimizer_calls, [])
 
     def test_bounded_native_scorer_profile_is_explicit_and_reproducible(self):
@@ -227,7 +237,7 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
 
     def test_rejects_invalid_quality(self):
         broken = {self.model_ids[0]: [1.2], self.model_ids[1]: [0.3]}
-        with self.assertRaisesRegex(FrugalGPTCalibrationError, "in \[0,1\]"):
+        with self.assertRaisesRegex(FrugalGPTCalibrationError, "in \\[0,1\\]"):
             build_optimizer_matrices(self.model_ids, broken, self.cost, self.scores)
 
 
