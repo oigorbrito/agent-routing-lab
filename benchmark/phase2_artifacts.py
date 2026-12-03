@@ -218,6 +218,13 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
         _require_finite_number(calibration.get(key), f"calibration.{key}")
     if not 0 < calibration["quality_retention"] <= 1:
         raise ArtifactValidationError("calibration.quality_retention must be in (0, 1]")
+    for key in (
+        "lre_reference_quality", "lre_router_validation_quality", "lre_router_quality_floor",
+        "lre_cascade_validation_quality", "lre_cascade_quality_floor",
+        "lre_router_alpha", "lre_cascade_alpha", "lre_verifier_tau",
+    ):
+        if not 0 <= calibration[key] <= 1:
+            raise ArtifactValidationError(f"calibration.{key} must be in [0, 1]")
     expected_lre_floor = calibration["lre_reference_quality"] * calibration["quality_retention"]
     for floor_key in ("lre_router_quality_floor", "lre_cascade_quality_floor"):
         if calibration[floor_key] != expected_lre_floor:
@@ -304,6 +311,14 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
     for key in ("budget", "objective_quality", "expected_cost", "quality_reference",
                 "quality_floor", "quality_retention_target"):
         _require_finite_number(policy.get(key), f"frugalgpt-policy.{key}")
+    if (
+        not 0 <= policy["objective_quality"] <= 1
+        or not 0 <= policy["quality_reference"] <= 1
+        or not 0 <= policy["quality_floor"] <= 1
+        or policy["budget"] < 0
+        or policy["expected_cost"] < 0
+    ):
+        raise ArtifactValidationError("FrugalGPT policy quality/cost values are out of range")
     if policy["quality_retention_target"] != calibration["quality_retention"]:
         raise ArtifactValidationError("FrugalGPT policy quality-retention target differs from provenance")
     if policy["quality_floor"] != policy["quality_reference"] * policy["quality_retention_target"]:
