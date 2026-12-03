@@ -143,7 +143,7 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
     score_config = training["frugalgpt_score"]
     if score_config.get("architecture") != "distilbert-base-uncased":
         raise ArtifactValidationError("FrugalGPT scorer architecture differs from the pinned native profile")
-    for key in ("epochs", "per_device_train_batch_size", "per_device_eval_batch_size", "max_length", "seed"):
+    for key in ("epochs", "per_device_train_batch_size", "per_device_eval_batch_size", "max_length", "seed", "warmup_steps"):
         value = score_config.get(key)
         if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
             raise ArtifactValidationError(f"frugalgpt_score.{key} must be a positive integer")
@@ -160,6 +160,12 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
         _require_finite_number(score_config.get(key), f"frugalgpt_score.{key}")
         if score_config[key] != expected:
             raise ArtifactValidationError(f"frugalgpt_score.{key} differs from the frozen training profile")
+    internal_validation_rows = math.ceil(score_config["native_internal_validation_fraction"] * rows["train"])
+    internal_train_rows = rows["train"] - internal_validation_rows
+    expected_steps = math.ceil(internal_train_rows / score_config["per_device_train_batch_size"])
+    expected_warmup_steps = max(1, math.ceil(expected_steps * score_config["epochs"] * score_config["warmup_ratio"]))
+    if score_config["warmup_steps"] != expected_warmup_steps:
+        raise ArtifactValidationError("FrugalGPT warmup_steps do not match the train-only row/batch profile")
     if score_config.get("selection_metric") != "eval_accuracy":
         raise ArtifactValidationError("FrugalGPT scorer best-checkpoint selection metric is not eval_accuracy")
     for key in ("training_metrics_by_candidate", "validation_metrics_by_candidate"):
