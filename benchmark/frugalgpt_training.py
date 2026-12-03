@@ -113,3 +113,157 @@ def configure_native_llmchain(chain, policy: Mapping, strategy_path: str | None 
         chain.savestrategy()
     else:
         chain.savestrategy(strategy_path)
+
+
+def native_score_training_config(
+    *, epochs: int = 3, batch_size: int = 32, max_length: int = 256, seed: int = 2024,
+) -> dict:
+    """Return the bounded CPU profile for the pinned native DistilBERT scorer."""
+    for name, value in (("epochs", epochs), ("batch_size", batch_size), ("max_length", max_length), ("seed", seed)):
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise FrugalGPTCalibrationError(f"{name} must be a positive integer")
+    if max_length > 512:
+        raise FrugalGPTCalibrationError("max_length cannot exceed the upstream 512-token limit")
+    return {
+        "architecture": "distilbert-base-uncased",
+        "epochs": epochs,
+        "per_device_train_batch_size": batch_size,
+        "per_device_eval_batch_size": max(32, batch_size * 2),
+        "max_length": max_length,
+        "warmup_ratio": 0.1,
+        "weight_decay": 0.01,
+        "native_internal_validation_fraction": 0.2,
+        "seed": seed,
+        "selection_metric": "eval_accuracy",
+    }
+
+
+def train_native_frugalgpt_scorer(
+    score,
+    train_texts: Sequence[str],
+    train_labels: Sequence[int],
+    *,
+    output_dir: str,
+    epochs: int = 3,
+    batch_size: int = 32,
+    max_length: int = 256,
+    seed: int = 2024,
+):
+    """Train the pinned native Score model with an explicit, bounded Trainer profile.
+
+    The upstream Score object still supplies its tokenizer, model identity,
+    prediction and save interfaces. Its native IMDbDataset and compute_metrics
+    are reused. The only adaptation is making Trainer's resource parameters
+    explicit; the internal validation split remains inside train rows.
+    """
+    import importlib
+    from pathlib import Path
+    from sklearn.model_selection import train_test_split
+    from transformers import (
+        DistilBertForSequenceClassification,
+        Trainer,
+        TrainingArguments,
+        set_seed,
+    )
+
+    config = native_score_training_config(
+        epochs=epochs, batch_size=batch_size, max_length=max_length, seed=seed,
+    )
+    if getattr(score, "score_type", None) != "DistilBert":
+        raise FrugalGPTCalibrationError(
+            "the bounded RouterBench profile is pinned to native FrugalGPT DistilBert Score"
+        )
+    if len(train_texts) != len(train_labels) or len(train_texts) < 10:
+        raise FrugalGPTCalibrationError("scorer training texts and labels must be aligned and contain at least 10 rows")
+    labels = [int(value) for value in train_labels]
+    if set(labels) != {0, 1}:
+        raise FrugalGPTCalibrationError("scorer training labels must contain both binary classes")
+
+    set_seed(seed)
+    train_x, internal_val_x, train_y, internal_val_y = train_test_split(
+        list(train_texts), labels, test_size=score.test_size, random_state=seed,
+    )
+    if set(train_y) != {0, 1} or set(internal_val_y) != {0, 1}:
+        raise FrugalGPTCalibrationError("native scorer internal split must contain both binary classes")
+
+    tokenizer = score.tokenizer
+    train_encodings = tokenizer(
+        train_x, truncation=True, padding=True, max_length=max_length,
+    )
+    val_encodings = tokenizer(
+        internal_val_x, truncation=True, padding=True, max_length=max_length,
+    )
+    scoring = importlib.import_module("FrugalGPT.scoring")
+    train_dataset = scoring.IMDbDataset(train_encodings, train_y)
+    val_dataset = scoring.IMDbDataset(val_encodings, internal_val_y)
+    model = DistilBertForSequenceClassification.from_pretrained(config["architecture"])
+    training_args = TrainingArguments(
+        output_dir=str(Path(output_dir)),
+        num_train_epochs=epochs,
+        per_device_train_batch_size=config["per_device_train_batch_size"],
+        per_device_eval_batch_size=config["per_device_eval_batch_size"],
+        warmup_ratio=config["warmup_ratio"],
+        weight_decay=config["weight_decay"],
+        logging_steps=100,
+        evaluation_strategy="epoch",
+        save_strategy="epoch",
+        load_best_model_at_end=True,
+        metric_for_best_model=config["selection_metric"],
+        greater_is_better=True,
+        seed=seed,
+        data_seed=seed,
+        save_total_limit=2,
+        report_to=[],
+        fp16=False,
+        dataloader_num_workers=0,
+    )
+    trainer = Trainer(
+        model=model,
+        args=training_args,
+        train_dataset=train_dataset,
+        eval_dataset=val_dataset,
+        compute_metrics=scoring.compute_metrics,
+    )
+    train_output = trainer.train()
+    internal_validation = trainer.evaluate()
+    score.trainer = trainer
+    score.model = trainer.model
+
+    def numeric_metrics(values):
+        return {
+            str(key): float(value)
+            for key, value in values.items()
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
+            and np.isfinite(value)
+        }
+
+    return trainer.model, {
+        "config": config,
+        "training": numeric_metrics(train_output.metrics),
+        "internal_validation": numeric_metrics(internal_validation),
+    }
+
+
+def frugalgpt_validation_metrics(labels: Sequence[int], scores: Sequence[float]) -> dict:
+    """Measure native scorer discrimination and Brier skill on external validation only."""
+    from sklearn.metrics import brier_score_loss, roc_auc_score
+
+    y = np.asarray(labels, dtype=int)
+    probabilities = np.asarray(scores, dtype=float)
+    if y.ndim != 1 or probabilities.shape != y.shape or len(y) == 0:
+        raise FrugalGPTCalibrationError("validation labels and scores must be aligned non-empty vectors")
+    if set(np.unique(y).tolist()) != {0, 1}:
+        raise FrugalGPTCalibrationError("external validation must contain both binary quality classes")
+    if not np.isfinite(probabilities).all() or ((probabilities < 0) | (probabilities > 1)).any():
+        raise FrugalGPTCalibrationError("validation scorer probabilities must be finite and in [0,1]")
+    auc = float(roc_auc_score(y, probabilities))
+    brier = float(brier_score_loss(y, probabilities))
+    prevalence = float(np.mean(y))
+    baseline_brier = prevalence * (1.0 - prevalence)
+    brier_skill = 1.0 - brier / baseline_brier
+    return {
+        "roc_auc": auc,
+        "brier_score": brier,
+        "brier_skill_vs_prevalence": float(brier_skill),
+        "positive_rate": prevalence,
+    }
