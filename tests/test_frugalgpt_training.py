@@ -115,13 +115,8 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
 
         original_tokenizer = FakeTokenizer()
 
-        class FakeTrainingArguments(_PickleableFakeTrainingArguments):
-            def __init__(self, **kwargs):
-                super().__init__(**kwargs)
-                captured["training_arguments"] = kwargs
-
         scoring = types.ModuleType("FrugalGPT.scoring")
-        scoring.TrainingArguments = FakeTrainingArguments
+        scoring.TrainingArguments = _PickleableFakeTrainingArguments
         transformers = types.ModuleType("transformers")
         transformers.set_seed = lambda seed: captured.setdefault("seed", seed)
 
@@ -163,6 +158,7 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
                     load_best_model_at_end=True,
                     seed=2024,
                 )
+                captured["training_arguments"] = captured["training_arguments_instance"].kwargs
                 encoded = self.tokenizer(
                     ["one"], truncation=True, padding=True, max_length=512
                 )
