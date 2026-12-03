@@ -81,7 +81,7 @@ class Phase2ArtifactGateTests(unittest.TestCase):
                     },
                     "validation_metrics_by_candidate": {
                         model_id: {"roc_auc": 0.7, "brier_score": 0.1,
-                                   "brier_skill_vs_prevalence": 0.2, "positive_rate": 0.5}
+                                   "brier_skill_vs_prevalence": 0.6, "positive_rate": 0.5}
                         for model_id in EXPECTED_MODEL_PAIR.values()
                     },
                 },
@@ -95,7 +95,8 @@ class Phase2ArtifactGateTests(unittest.TestCase):
                     "quality_reference": 0.95, "quality_floor": 0.9025,
                     "quality_retention_target": 0.95,
                 },
-                "lre_router_alpha": 0.5, "lre_router_validation_quality": 0.93,
+                "lre_router_alpha": 0.5, "lre_reference_quality": 0.95,
+                "lre_router_validation_quality": 0.93,
                 "lre_router_quality_floor": 0.9025,
                 "lre_cascade_alpha": 0.6, "lre_verifier_tau": 0.4,
                 "lre_cascade_validation_quality": 0.94,
