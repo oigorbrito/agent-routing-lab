@@ -147,8 +147,14 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
         value = score_config.get(key)
         if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
             raise ArtifactValidationError(f"frugalgpt_score.{key} must be a positive integer")
-    if score_config["max_length"] > 512 or score_config["seed"] != 2024:
-        raise ArtifactValidationError("FrugalGPT scorer sequence limit or seed differs from the pinned profile")
+    if (
+        score_config["epochs"] > 3
+        or score_config["per_device_train_batch_size"] > 32
+        or score_config["max_length"] > 256
+        or score_config["seed"] != 2024
+        or score_config["per_device_eval_batch_size"] != max(32, score_config["per_device_train_batch_size"] * 2)
+    ):
+        raise ArtifactValidationError("FrugalGPT scorer resource bounds or seed differ from the approved CPU profile")
     for key, expected in (("warmup_ratio", 0.1), ("weight_decay", 0.01),
                           ("native_internal_validation_fraction", 0.2)):
         _require_finite_number(score_config.get(key), f"frugalgpt_score.{key}")
@@ -171,8 +177,12 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
             raise ArtifactValidationError(f"FrugalGPT Trainer metrics are incomplete for {model_id}")
         for key in ("train_runtime", "train_steps_per_second", "train_loss"):
             _require_finite_number(train_metrics.get(key), f"{model_id}.training.{key}")
-        if train_metrics["train_runtime"] <= 0 or train_metrics["train_steps_per_second"] <= 0:
-            raise ArtifactValidationError(f"FrugalGPT training throughput metrics must be positive for {model_id}")
+        if (
+            train_metrics["train_runtime"] <= 0
+            or train_metrics["train_steps_per_second"] <= 0
+            or train_metrics["train_loss"] < 0
+        ):
+            raise ArtifactValidationError(f"FrugalGPT training metrics are invalid for {model_id}")
         _require_finite_number(internal_metrics.get("eval_accuracy"), f"{model_id}.internal_validation.eval_accuracy")
         if not 0 <= internal_metrics["eval_accuracy"] <= 1:
             raise ArtifactValidationError(f"FrugalGPT internal validation accuracy is invalid for {model_id}")
