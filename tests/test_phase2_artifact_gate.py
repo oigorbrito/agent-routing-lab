@@ -224,6 +224,19 @@ class Phase2ArtifactGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ArtifactValidationError, "model order"):
             validate_phase2_artifacts(self.root)
 
+    def test_rejects_reversed_policy_and_strategy_model_order(self):
+        reversed_models = list(reversed(EXPECTED_MODEL_PAIR.values()))
+        policy = json.loads((self.root / "frugalgpt-policy.json").read_text(encoding="utf-8"))
+        policy["model_ids"] = reversed_models
+        self._write("frugalgpt-policy.json", policy)
+        self.provenance["calibration"]["frugalgpt"] = policy
+        strategy = json.loads((self.root / "frugalgpt-strategy.json").read_text(encoding="utf-8"))
+        strategy["budget"]["0.02"]["model_list"] = reversed_models
+        self._write("frugalgpt-strategy.json", strategy)
+        self._refresh_hashes()
+        with self.assertRaisesRegex(ArtifactValidationError, "model IDs or order"):
+            validate_phase2_artifacts(self.root)
+
     def test_rejects_strategy_under_different_budget_key(self):
         self._set_strategy("0.020")
         with self.assertRaisesRegex(ArtifactValidationError, "exact calibrated budget key"):
