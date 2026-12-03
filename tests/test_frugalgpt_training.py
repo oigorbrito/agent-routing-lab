@@ -1,6 +1,7 @@
 import unittest
 import numpy as np
 
+from benchmark.phase2_inputs import EXPECTED_MODEL_PAIR
 from benchmark.frugalgpt_training import (
     FrugalGPTCalibrationError,
     build_optimizer_matrices,
@@ -14,16 +15,18 @@ from benchmark.frugalgpt_training import (
 
 class FrugalGPTTrainingAdapterTests(unittest.TestCase):
     def setUp(self):
-        self.quality = {"weak": [0.2, 0.4, 0.8], "strong": [0.9, 0.7, 1.0]}
-        self.cost = {"weak": [0.001, 0.001, 0.001], "strong": [0.02, 0.02, 0.02]}
-        self.scores = {"weak": [0.3, 0.4, 0.8], "strong": [0.8, 0.7, 0.9]}
+        self.model_ids = tuple(EXPECTED_MODEL_PAIR.values())
+        weak, strong = self.model_ids
+        self.quality = {weak: [0.2, 0.4, 0.8], strong: [0.9, 0.7, 1.0]}
+        self.cost = {weak: [0.001, 0.001, 0.001], strong: [0.02, 0.02, 0.02]}
+        self.scores = {weak: [0.3, 0.4, 0.8], strong: [0.8, 0.7, 0.9]}
 
     def test_score_labels_match_native_binary_classifier(self):
         self.assertEqual(frugalgpt_binary_score_labels([0.49, 0.5, 0.9]), [0, 1, 1])
 
     def test_builds_quality_cumulative_cost_and_score_distance_matrices(self):
         quality, cost, distance = build_optimizer_matrices(
-            ["weak", "strong"], self.quality, self.cost, self.scores
+            self.model_ids, self.quality, self.cost, self.scores
         )
         np.testing.assert_allclose(quality[:, 0], self.quality["weak"])
         np.testing.assert_allclose(cost[:, 1], [0.021, 0.021, 0.021])
@@ -35,7 +38,7 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
             seen.append((quality.copy(), cumulative_cost.copy(), distance.copy(), budget))
             return float(quality.mean()), [0.5, 1.0], [0.5]
         result = calibrate_native_frugalgpt_policy(
-            model_ids=["weak", "strong"],
+            model_ids=self.model_ids,
             quality_by_model=self.quality,
             cost_by_model=self.cost,
             scores_by_model=self.scores,
@@ -45,10 +48,25 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
         self.assertEqual(len(seen), 1)
         # The validator freezes weak-to-strong order because order changes
         # FrugalGPT's fallback semantics; calibration must never emit reverse order.
-        self.assertEqual(result["model_ids"], ["weak", "strong"])
+        self.assertEqual(result["model_ids"], list(self.model_ids))
         self.assertAlmostEqual(result["expected_cost"], 0.014333333333333334)
         self.assertEqual(result["budget"], 0.05)
 
+    def test_calibration_rejects_reverse_or_noncanonical_model_order(self):
+        optimizer_calls = []
+        def fake_optimizer(*args):
+            optimizer_calls.append(args)
+            return 0.8, [0.5, 1.0], [0.5]
+        with self.assertRaisesRegex(FrugalGPTCalibrationError, "frozen weak-to-strong"):
+            calibrate_native_frugalgpt_policy(
+                model_ids=list(reversed(self.model_ids)),
+                quality_by_model=self.quality,
+                cost_by_model=self.cost,
+                scores_by_model=self.scores,
+                budget=0.05,
+                optimizer=fake_optimizer,
+            )
+        self.assertEqual(optimizer_calls, [])
 
     def test_bounded_native_scorer_profile_is_explicit_and_reproducible(self):
         config = native_score_training_config()
