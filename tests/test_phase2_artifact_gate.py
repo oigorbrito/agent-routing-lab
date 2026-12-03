@@ -186,6 +186,22 @@ class Phase2ArtifactGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ArtifactValidationError, "quality-retention floor"):
             validate_phase2_artifacts(self.root)
 
+    def test_rejects_out_of_range_lre_quality_provenance(self):
+        self.provenance["calibration"]["lre_reference_quality"] = 1.1
+        self._refresh_hashes()
+        with self.assertRaisesRegex(ArtifactValidationError, "must be in"):
+            validate_phase2_artifacts(self.root)
+
+    def test_rejects_out_of_range_frugalgpt_policy_quality(self):
+        policy = json.loads((self.root / "frugalgpt-policy.json").read_text(encoding="utf-8"))
+        policy["quality_reference"] = 1.1
+        policy["quality_floor"] = 1.045
+        self._write("frugalgpt-policy.json", policy)
+        self.provenance["calibration"]["frugalgpt"] = policy
+        self._refresh_hashes()
+        with self.assertRaisesRegex(ArtifactValidationError, "out of range"):
+            validate_phase2_artifacts(self.root)
+
     def test_rejects_strategy_policy_mismatch(self):
         self._write("frugalgpt-strategy.json", {
             "budget": {"0.02": {"model_list": list(EXPECTED_MODEL_PAIR.values()),
