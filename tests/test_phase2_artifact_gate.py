@@ -45,7 +45,9 @@ class Phase2ArtifactGateTests(unittest.TestCase):
         self._write("frugalgpt-policy.json", {
             "model_ids": list(EXPECTED_MODEL_PAIR.values()), "budget": 0.02,
             "thresholds": [0.5], "quantiles": [0.5],
-            "objective_quality": 0.9, "expected_cost": 0.01,
+            "objective_quality": 0.93, "expected_cost": 0.01,
+            "quality_reference": 0.95, "quality_floor": 0.9025,
+            "quality_retention_target": 0.95,
         })
         self._write("frugalgpt-strategy.json", {
             "budget": {"0.02": {"model_list": list(EXPECTED_MODEL_PAIR.values()),
@@ -63,15 +65,43 @@ class Phase2ArtifactGateTests(unittest.TestCase):
                       "rows": {"train": 10, "validation": 2}, "manifest_sha256": "a" * 64,
                       "partition_sha256": {"train": "d" * 64, "validation": "e" * 64}},
             "rows": {"train": 10, "validation": 2},
-            "training_config": {"seed": 42, "lre_router": {}, "lre_verifier": {},
-                                "frugalgpt_score": {}, "frugalgpt_budget_candidates": 2,
-                                "lre_calibration_grid": 2},
-            "calibration": {"frugalgpt": {"model_ids": list(EXPECTED_MODEL_PAIR.values()),
-                                          "budget": 0.02, "thresholds": [0.5],
-                                          "quantiles": [0.5], "objective_quality": 0.9,
-                                          "expected_cost": 0.01}, "lre_router_alpha": 0.5,
-                            "lre_cascade_alpha": 0.6, "lre_verifier_tau": 0.4,
-                            "quality_retention": 0.95},
+            "training_config": {
+                "seed": 42, "lre_router": {}, "lre_verifier": {},
+                "frugalgpt_score": {
+                    "architecture": "distilbert-base-uncased", "epochs": 3,
+                    "per_device_train_batch_size": 32, "per_device_eval_batch_size": 64,
+                    "max_length": 256, "warmup_ratio": 0.1, "weight_decay": 0.01,
+                    "native_internal_validation_fraction": 0.2, "seed": 2024,
+                    "selection_metric": "eval_accuracy",
+                    "training_metrics_by_candidate": {
+                        model_id: {
+                            "training": {"train_runtime": 10.0, "train_steps_per_second": 1.0, "train_loss": 0.4},
+                            "internal_validation": {"eval_accuracy": 0.8},
+                        } for model_id in EXPECTED_MODEL_PAIR.values()
+                    },
+                    "validation_metrics_by_candidate": {
+                        model_id: {"roc_auc": 0.7, "brier_score": 0.1,
+                                   "brier_skill_vs_prevalence": 0.2, "positive_rate": 0.5}
+                        for model_id in EXPECTED_MODEL_PAIR.values()
+                    },
+                },
+                "frugalgpt_budget_candidates": 2, "lre_calibration_grid": 2,
+            },
+            "calibration": {
+                "frugalgpt": {
+                    "model_ids": list(EXPECTED_MODEL_PAIR.values()), "budget": 0.02,
+                    "thresholds": [0.5], "quantiles": [0.5],
+                    "objective_quality": 0.93, "expected_cost": 0.01,
+                    "quality_reference": 0.95, "quality_floor": 0.9025,
+                    "quality_retention_target": 0.95,
+                },
+                "lre_router_alpha": 0.5, "lre_router_validation_quality": 0.93,
+                "lre_router_quality_floor": 0.9025,
+                "lre_cascade_alpha": 0.6, "lre_verifier_tau": 0.4,
+                "lre_cascade_validation_quality": 0.94,
+                "lre_cascade_quality_floor": 0.9025,
+                "quality_retention": 0.95,
+            },
             "held_out_test_access": False,
         }
         self._refresh_hashes()
@@ -128,6 +158,30 @@ class Phase2ArtifactGateTests(unittest.TestCase):
         self._write("lre-verifier/config.json", config)
         self._refresh_hashes()
         with self.assertRaisesRegex(ArtifactValidationError, "calibrated provenance"):
+            validate_phase2_artifacts(self.root)
+
+
+    def test_rejects_frugalgpt_scorer_that_does_not_beat_validation_baselines(self):
+        self.provenance["training_config"]["frugalgpt_score"]["validation_metrics_by_candidate"][
+            EXPECTED_MODEL_PAIR["weak"]
+        ]["brier_skill_vs_prevalence"] = -0.01
+        self._refresh_hashes()
+        with self.assertRaisesRegex(ArtifactValidationError, "did not beat validation baselines"):
+            validate_phase2_artifacts(self.root)
+
+    def test_rejects_policy_below_quality_retention_floor(self):
+        policy = json.loads((self.root / "frugalgpt-policy.json").read_text(encoding="utf-8"))
+        policy["objective_quality"] = 0.8
+        self._write("frugalgpt-policy.json", policy)
+        self.provenance["calibration"]["frugalgpt"] = policy
+        self._refresh_hashes()
+        with self.assertRaisesRegex(ArtifactValidationError, "quality-retention floor"):
+            validate_phase2_artifacts(self.root)
+
+    def test_rejects_lre_calibration_below_quality_floor(self):
+        self.provenance["calibration"]["lre_cascade_validation_quality"] = 0.8
+        self._refresh_hashes()
+        with self.assertRaisesRegex(ArtifactValidationError, "quality-retention floor"):
             validate_phase2_artifacts(self.root)
 
     def test_rejects_strategy_policy_mismatch(self):
