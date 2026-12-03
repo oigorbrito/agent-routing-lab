@@ -68,9 +68,9 @@ class Phase2ArtifactGateTests(unittest.TestCase):
             "training_config": {
                 "seed": 42, "lre_router": {}, "lre_verifier": {},
                 "frugalgpt_score": {
-                    "architecture": "distilbert-base-uncased", "epochs": 3,
+                    "architecture": "distilbert-base-uncased", "epochs": 1,
                     "per_device_train_batch_size": 32, "per_device_eval_batch_size": 64,
-                    "max_length": 256, "warmup_ratio": 0.1, "weight_decay": 0.01,
+                    "max_length": 128, "warmup_ratio": 0.1, "weight_decay": 0.01,
                     "native_internal_validation_fraction": 0.2, "seed": 2024,
                     "selection_metric": "eval_accuracy",
                     "training_metrics_by_candidate": {
