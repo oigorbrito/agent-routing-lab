@@ -202,13 +202,49 @@ class Phase2ArtifactGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ArtifactValidationError, "out of range"):
             validate_phase2_artifacts(self.root)
 
-    def test_rejects_strategy_policy_mismatch(self):
+    def _set_strategy(self, budget_key, model_list=None, thresholds=None, quantiles=None):
         self._write("frugalgpt-strategy.json", {
-            "budget": {"0.02": {"model_list": list(EXPECTED_MODEL_PAIR.values()),
-                                "thres_list": [0.9], "quantile": [0.5]}}
+            "budget": {
+                budget_key: {
+                    "model_list": list(EXPECTED_MODEL_PAIR.values()) if model_list is None else model_list,
+                    "thres_list": [0.5] if thresholds is None else thresholds,
+                    "quantile": [0.5] if quantiles is None else quantiles,
+                }
+            }
         })
         self._refresh_hashes()
+
+    def test_rejects_strategy_policy_mismatch(self):
+        self._set_strategy("0.02", thresholds=[0.9])
         with self.assertRaisesRegex(ArtifactValidationError, "does not match"):
+            validate_phase2_artifacts(self.root)
+
+    def test_rejects_strategy_with_reversed_model_order(self):
+        self._set_strategy("0.02", model_list=list(reversed(EXPECTED_MODEL_PAIR.values())))
+        with self.assertRaisesRegex(ArtifactValidationError, "model order"):
+            validate_phase2_artifacts(self.root)
+
+    def test_rejects_strategy_under_different_budget_key(self):
+        self._set_strategy("0.020")
+        with self.assertRaisesRegex(ArtifactValidationError, "exact calibrated budget key"):
+            validate_phase2_artifacts(self.root)
+
+    def test_rejects_threshold_outside_distance_range(self):
+        policy = json.loads((self.root / "frugalgpt-policy.json").read_text(encoding="utf-8"))
+        policy["thresholds"] = [1.01]
+        self._write("frugalgpt-policy.json", policy)
+        self.provenance["calibration"]["frugalgpt"] = policy
+        self._refresh_hashes()
+        with self.assertRaisesRegex(ArtifactValidationError, "thresholds"):
+            validate_phase2_artifacts(self.root)
+
+    def test_rejects_quantile_outside_optimizer_bounds(self):
+        policy = json.loads((self.root / "frugalgpt-policy.json").read_text(encoding="utf-8"))
+        policy["quantiles"] = [0.0]
+        self._write("frugalgpt-policy.json", policy)
+        self.provenance["calibration"]["frugalgpt"] = policy
+        self._refresh_hashes()
+        with self.assertRaisesRegex(ArtifactValidationError, "quantiles"):
             validate_phase2_artifacts(self.root)
 
 
