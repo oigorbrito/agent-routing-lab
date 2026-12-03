@@ -71,7 +71,14 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
         from unittest.mock import patch
 
         captured = {}
-        original_tokenizer = types.SimpleNamespace(model_max_length=512)
+
+        class FakeTokenizer:
+            model_max_length = 512
+
+            def __call__(self, *args, **kwargs):
+                return {"max_length": kwargs.get("max_length")}
+
+        original_tokenizer = FakeTokenizer()
 
         class FakeTrainingArguments:
             def __init__(self, **kwargs):
