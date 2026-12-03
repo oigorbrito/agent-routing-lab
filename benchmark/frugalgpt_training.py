@@ -219,13 +219,19 @@ def train_native_frugalgpt_scorer(
     try:
         native_model = score.train(train_texts, labels)
         trainer = score.trainer
-        internal_validation = trainer.evaluate()
+        train_log = next(
+            (entry for entry in reversed(trainer.state.log_history) if "train_runtime" in entry),
+            None,
+        )
+        if train_log is None:
+            raise FrugalGPTCalibrationError("native Score.train did not report completed training metrics")
         train_metrics = {
             str(key): float(value)
-            for key, value in trainer.state.log_history[-1].items()
+            for key, value in train_log.items()
             if isinstance(value, (int, float)) and not isinstance(value, bool)
             and np.isfinite(value)
         }
+        internal_validation = trainer.evaluate()
         # Trainer's TrainOutput is retained by state/log history; use the
         # trainer state for stable step/epoch evidence and runtime metrics.
         train_metrics.setdefault("train_steps", float(trainer.state.global_step))
