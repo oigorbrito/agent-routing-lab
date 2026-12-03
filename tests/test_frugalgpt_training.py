@@ -52,9 +52,9 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
     def test_bounded_native_scorer_profile_is_explicit_and_reproducible(self):
         config = native_score_training_config()
         self.assertEqual(config["architecture"], "distilbert-base-uncased")
-        self.assertEqual(config["epochs"], 3)
+        self.assertEqual(config["epochs"], 1)
         self.assertEqual(config["per_device_train_batch_size"], 32)
-        self.assertEqual(config["max_length"], 256)
+        self.assertEqual(config["max_length"], 128)
         self.assertEqual(config["seed"], 2024)
         self.assertEqual(config["native_internal_validation_fraction"], 0.2)
 
