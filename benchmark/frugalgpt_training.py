@@ -1,7 +1,6 @@
 """Thin data adapter for native FrugalGPT optimizer on graded RouterBench outcomes."""
 from __future__ import annotations
 
-from itertools import permutations
 from typing import Callable, Mapping, Sequence
 
 import numpy as np
@@ -78,11 +77,13 @@ def calibrate_native_frugalgpt_policy(
     budget: float,
     optimizer: Callable,
 ) -> dict:
-    """Enumerate native LLMChain's two permutations and call native optimizer.optimize."""
+    """Calibrate the frozen canonical weak-to-strong order with native optimizer.optimize."""
     if not np.isfinite(budget) or budget <= 0:
         raise FrugalGPTCalibrationError("budget must be a finite positive value")
     candidates = []
-    for order in permutations(model_ids, 2):
+    if len(model_ids) != 2 or len(set(model_ids)) != 2:
+        raise FrugalGPTCalibrationError("RouterBench calibration requires exactly two distinct model IDs")
+    for order in (tuple(model_ids),):
         quality, cumulative_cost, distance = build_optimizer_matrices(
             order, quality_by_model, cost_by_model, scores_by_model
         )
