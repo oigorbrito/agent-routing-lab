@@ -53,7 +53,7 @@ The CPU workflow now uses an explicit FrugalGPT Score training profile rather th
 - 1 epoch, batch size 32, maximum sequence length 128, warmup ratio 0.1, weight decay 0.01, deterministic seed 2024;
 - best checkpoint selection remains eval_accuracy, with evaluation and checkpoint saves at each epoch;
 - the configuration, trainer throughput/loss, internal validation accuracy, and external validation metrics are recorded in artifact provenance;
-- the validated Phase 2 package exposes the scorer max-length value so deployment bootstrap can apply the same tokenizer truncation limit at inference. The current FrugalGPT execution adapter intentionally accepts an already initialized native cascade and does not silently construct or mutate its scorer objects.
+- the validated Phase 2 package exposes the scorer max-length value, and harness.artifacts.configure_frugalgpt_score_context_limit applies it to a native Score tokenizer before inference. The FrugalGPT execution adapter still accepts an already initialized native cascade; bootstrap remains explicit rather than silently constructing scorer objects.
 
 This is an explicit resource-bounded training profile, not a claim that it reproduces the upstream default 8-epoch/batch-8/512-token training run. Any resulting model-quality claim must be based on the recorded validation evidence.
 
