@@ -29,6 +29,7 @@ class Phase2TrainOnlyScriptTests(unittest.TestCase):
 
     def test_frugalgpt_training_is_native_and_only_predicts_validation_rows(self):
         self.assertIn("train_native_frugalgpt_scorer(", self.source)
+        self.assertIn("score.train(train_texts, labels)", self.source)
         self.assertNotIn("scorer.train(train_texts, train_labels)", self.source)
         self.assertIn('"--frugalgpt-epochs"', self.source)
         self.assertIn('"--frugalgpt-batch-size"', self.source)
