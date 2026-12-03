@@ -65,7 +65,7 @@ Artifact production stops rather than silently selecting a best-effort fallback 
 - no FrugalGPT native optimizer policy meets the configured validation quality-retention floor; or
 - the selected policy's expected cost exceeds its calibrated budget.
 
-The artifact validator independently checks the recorded training profile, both scorer validation results, all LRE quality floors, the FrugalGPT quality floor/budget, and the package file hashes. These are validation-set gates only. They do not authorize or inspect held-out test rows and do not constitute Phase 3 evaluation.
+The artifact validator independently checks the recorded training profile, both scorer validation results, all LRE quality floors, the FrugalGPT quality floor/budget, and the package file hashes. The manual training workflow also creates a GitHub/Sigstore artifact attestation over the finalized `provenance.json`; before trusting a downloaded package, verify that file with `gh attestation verify provenance.json --repo oigorbrito/agent-routing-lab`. The attestation is stored by GitHub outside the package, so the package's internal hash map is not treated as proof of provenance authenticity. These are validation-set gates only. They do not authorize or inspect held-out test rows and do not constitute Phase 3 evaluation.
 
 ## Gates that remain pending
 
