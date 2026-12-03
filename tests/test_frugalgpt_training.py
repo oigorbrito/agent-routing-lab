@@ -228,7 +228,7 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
     def test_rejects_invalid_quality(self):
         broken = {self.model_ids[0]: [1.2], self.model_ids[1]: [0.3]}
         with self.assertRaisesRegex(FrugalGPTCalibrationError, "in \[0,1\]"):
-            build_optimizer_matrices(["weak", "strong"], broken, self.cost, self.scores)
+            build_optimizer_matrices(self.model_ids, broken, self.cost, self.scores)
 
 
 if __name__ == "__main__":
