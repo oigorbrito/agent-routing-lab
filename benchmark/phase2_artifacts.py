@@ -148,9 +148,9 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
         if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
             raise ArtifactValidationError(f"frugalgpt_score.{key} must be a positive integer")
     if (
-        score_config["epochs"] > 3
+        score_config["epochs"] > 1
         or score_config["per_device_train_batch_size"] > 32
-        or score_config["max_length"] > 256
+        or score_config["max_length"] > 128
         or score_config["seed"] != 2024
         or score_config["per_device_eval_batch_size"] != max(32, score_config["per_device_train_batch_size"] * 2)
     ):
