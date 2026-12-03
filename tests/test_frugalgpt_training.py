@@ -28,7 +28,7 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
         quality, cost, distance = build_optimizer_matrices(
             self.model_ids, self.quality, self.cost, self.scores
         )
-        np.testing.assert_allclose(quality[:, 0], self.quality["weak"])
+        np.testing.assert_allclose(quality[:, 0], self.quality[self.model_ids[0]])
         np.testing.assert_allclose(cost[:, 1], [0.021, 0.021, 0.021])
         np.testing.assert_allclose(distance[:, 0], [0.7, 0.6, 0.2])
 
@@ -221,12 +221,12 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
             frugalgpt_validation_metrics([1, 1, 1], [0.8, 0.9, 0.7])
 
     def test_rejects_misaligned_vectors(self):
-        broken = {"weak": [0.1], "strong": [0.2, 0.3]}
+        broken = {self.model_ids[0]: [0.1], self.model_ids[1]: [0.2, 0.3]}
         with self.assertRaisesRegex(FrugalGPTCalibrationError, "same non-zero length"):
-            build_optimizer_matrices(["weak", "strong"], broken, self.cost, self.scores)
+            build_optimizer_matrices(self.model_ids, broken, self.cost, self.scores)
 
     def test_rejects_invalid_quality(self):
-        broken = {"weak": [1.2], "strong": [0.3]}
+        broken = {self.model_ids[0]: [1.2], self.model_ids[1]: [0.3]}
         with self.assertRaisesRegex(FrugalGPTCalibrationError, "in \[0,1\]"):
             build_optimizer_matrices(["weak", "strong"], broken, self.cost, self.scores)
 
