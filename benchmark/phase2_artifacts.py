@@ -306,8 +306,8 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
     policy = _json(root / "frugalgpt-policy.json", "frugalgpt-policy.json")
     if calibration["frugalgpt"] != policy:
         raise ArtifactValidationError("FrugalGPT policy differs from the provenance calibration record")
-    if set(policy.get("model_ids", [])) != set(EXPECTED_MODEL_PAIR.values()) or len(policy.get("model_ids", [])) != 2:
-        raise ArtifactValidationError("FrugalGPT policy model IDs differ from frozen pair")
+    if policy.get("model_ids") != list(EXPECTED_MODEL_PAIR.values()):
+        raise ArtifactValidationError("FrugalGPT policy model IDs or order differ from the frozen candidate pair")
     for key in ("budget", "objective_quality", "expected_cost", "quality_reference",
                 "quality_floor", "quality_retention_target"):
         _require_finite_number(policy.get(key), f"frugalgpt-policy.{key}")
