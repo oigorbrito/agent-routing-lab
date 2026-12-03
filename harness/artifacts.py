@@ -62,6 +62,20 @@ def load_phase2_package(artifacts_dir: str | Path) -> Phase2Package:
     )
 
 
+def configure_frugalgpt_score_context_limit(score: Any, package: Phase2Package) -> Any:
+    """Apply the validated training truncation limit to a native Score tokenizer.
+
+    FrugalGPT's native Score.predict uses tokenizer.model_max_length when it
+    truncates without an explicit max_length. Aligning this value avoids a
+    train/inference context-length mismatch for bounded Phase 2 scorers.
+    """
+    tokenizer = getattr(score, "tokenizer", None)
+    if tokenizer is None or not hasattr(tokenizer, "model_max_length"):
+        raise TypeError("native FrugalGPT Score must expose a tokenizer with model_max_length")
+    tokenizer.model_max_length = package.frugalgpt_score_max_length
+    return score
+
+
 def lre_bindings(
     package: Phase2Package,
     *,
