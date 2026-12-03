@@ -43,6 +43,30 @@ The validator now also requires that each native config matches the calibrated p
 
 FrugalGPT paths are exposed on `Phase2Package` (policy, strategy and scorer directories). Building its native `LLMCascade` remains a separate deployment step, because it requires the pinned upstream and provider bindings.
 
+
+## 3. Bounded native scorer training and acceptance gate
+
+The CPU workflow now uses an explicit FrugalGPT Score training profile rather than inheriting the upstream method's expensive defaults:
+
+- pinned native DistilBERT architecture and tokenizer remain unchanged;
+- native IMDbDataset, Hugging Face Trainer, internal train-only validation split, and native Score.save/prediction interfaces remain in use;
+- 1 epoch, batch size 32, maximum sequence length 128, warmup ratio 0.1, weight decay 0.01, deterministic seed 2024;
+- best checkpoint selection remains eval_accuracy, with evaluation and checkpoint saves at each epoch;
+- the configuration, trainer throughput/loss, internal validation accuracy, and external validation metrics are recorded in artifact provenance;
+- the validated Phase 2 package exposes the scorer max-length value, and harness.artifacts.configure_frugalgpt_score_context_limit applies it to a native Score tokenizer before inference. The FrugalGPT execution adapter still accepts an already initialized native cascade; bootstrap remains explicit rather than silently constructing scorer objects.
+
+This is an explicit resource-bounded training profile, not a claim that it reproduces the upstream default 8-epoch/batch-8/512-token training run. Any resulting model-quality claim must be based on the recorded validation evidence.
+
+### Fail-closed quality checks
+
+Artifact production stops rather than silently selecting a best-effort fallback when:
+- no LRE router or cascade operating point meets the configured validation quality-retention floor;
+- either FrugalGPT scorer fails to beat chance discrimination (ROC AUC > 0.5) or the prevalence-only Brier baseline (positive Brier skill);
+- no FrugalGPT native optimizer policy meets the configured validation quality-retention floor; or
+- the selected policy's expected cost exceeds its calibrated budget.
+
+The artifact validator independently checks the recorded training profile, both scorer validation results, all LRE quality floors, the FrugalGPT quality floor/budget, and the package file hashes. The manual training workflow also creates a GitHub/Sigstore artifact attestation over the finalized `provenance.json`; before trusting a downloaded package, verify that file with `gh attestation verify provenance.json --repo oigorbrito/agent-routing-lab`. The attestation is stored by GitHub outside the package, so the package's internal hash map is not treated as proof of provenance authenticity. These are validation-set gates only. They do not authorize or inspect held-out test rows and do not constitute Phase 3 evaluation.
+
 ## Gates that remain pending
 
 - The Phase 2 training/calibration run has not produced a validated package.

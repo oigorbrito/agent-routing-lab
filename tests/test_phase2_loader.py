@@ -10,7 +10,9 @@ from benchmark.phase2_inputs import (
     EXPECTED_DATASET, EXPECTED_EMBED_MODEL_ID, EXPECTED_EMBED_REVISION,
     EXPECTED_LRE_COMMIT, EXPECTED_MODEL_PAIR,
 )
-from harness.artifacts import lre_bindings, load_phase2_package
+from harness.artifacts import (
+    configure_frugalgpt_score_context_limit, lre_bindings, load_phase2_package,
+)
 from harness.runtime import HarnessRuntime, ModelBinding
 from cascade.contracts import ModelResponse
 
@@ -45,13 +47,18 @@ def write_valid_package(root: Path) -> None:
     write("lre-verifier/weights.npz", b"verifier weights")
     write("frugalgpt-scorers/candidate-0/model.bin", b"scorer weak")
     write("frugalgpt-scorers/candidate-1/model.bin", b"scorer strong")
-    policy = {"model_ids": list(EXPECTED_MODEL_PAIR.values()), "budget": 0.02, "thresholds": [0.5],
-              "quantiles": [0.5], "objective_quality": 0.9, "expected_cost": 0.01}
+    policy = {
+        "model_ids": list(EXPECTED_MODEL_PAIR.values()), "budget": 0.02,
+        "thresholds": [0.5], "quantiles": [0.5],
+        "objective_quality": 0.93, "expected_cost": 0.01,
+        "quality_reference": 0.95, "quality_floor": 0.9025,
+        "quality_retention_target": 0.95,
+    }
     write("frugalgpt-policy.json", policy)
     write("frugalgpt-strategy.json", {"budget": {"0.02": {
         "model_list": list(EXPECTED_MODEL_PAIR.values()), "thres_list": [0.5], "quantile": [0.5]}}})
     provenance = {
-        "schema_version": "routerbench-phase2-artifacts-v1",
+        "schema_version": "routerbench-phase2-artifacts-v2",
         "phase": "training_and_artifact_preparation", "dataset": EXPECTED_DATASET,
         "model_pair": EXPECTED_MODEL_PAIR,
         "upstream": {"frugalgpt_commit": FRUGAL, "llm_routing_engine_commit": EXPECTED_LRE_COMMIT},
@@ -61,10 +68,36 @@ def write_valid_package(root: Path) -> None:
                   "rows": {"train": 10, "validation": 2}, "manifest_sha256": "a" * 64,
                   "partition_sha256": {"train": "d" * 64, "validation": "e" * 64}},
         "rows": {"train": 10, "validation": 2},
-        "training_config": {"seed": 42, "lre_router": {}, "lre_verifier": {}, "frugalgpt_score": {},
-                            "frugalgpt_budget_candidates": 2, "lre_calibration_grid": 2},
-        "calibration": {"frugalgpt": policy, "lre_router_alpha": 0.5, "lre_cascade_alpha": 0.6,
-                        "lre_verifier_tau": 0.4, "quality_retention": 0.95},
+        "training_config": {
+            "seed": 42, "lre_router": {}, "lre_verifier": {},
+            "frugalgpt_score": {
+                "architecture": "distilbert-base-uncased", "epochs": 1,
+                "per_device_train_batch_size": 32, "per_device_eval_batch_size": 64,
+                "max_length": 128, "warmup_ratio": 0.1, "warmup_steps": 1,
+                "weight_decay": 0.01, "native_internal_validation_fraction": 0.2,
+                "seed": 2024, "selection_metric": "eval_accuracy",
+                "training_metrics_by_candidate": {
+                    model_id: {
+                        "training": {"train_runtime": 10.0, "train_steps_per_second": 1.0, "train_loss": 0.4},
+                        "internal_validation": {"eval_accuracy": 0.8},
+                    } for model_id in EXPECTED_MODEL_PAIR.values()
+                },
+                "validation_metrics_by_candidate": {
+                    model_id: {"roc_auc": 0.7, "brier_score": 0.1,
+                               "brier_skill_vs_prevalence": 0.6, "positive_rate": 0.5}
+                    for model_id in EXPECTED_MODEL_PAIR.values()
+                },
+            },
+            "frugalgpt_budget_candidates": 2, "lre_calibration_grid": 2,
+        },
+        "calibration": {
+            "frugalgpt": policy,
+            "lre_router_alpha": 0.5, "lre_reference_quality": 0.95,
+            "lre_router_validation_quality": 0.93, "lre_router_quality_floor": 0.9025,
+            "lre_cascade_alpha": 0.6, "lre_verifier_tau": 0.4,
+            "lre_cascade_validation_quality": 0.94, "lre_cascade_quality_floor": 0.9025,
+            "quality_retention": 0.95,
+        },
         "held_out_test_access": False,
         "artifacts_sha256": {
             p.relative_to(root).as_posix(): _digest(p)
@@ -91,6 +124,21 @@ class LoaderTests(unittest.TestCase):
         self.assertEqual(package.lre_router_dir, self.root.resolve() / "lre-router")
         self.assertEqual(len(package.frugalgpt_scorer_dirs), 2)
         self.assertEqual(package.rows, {"train": 10, "validation": 2})
+        self.assertEqual(package.frugalgpt_score_max_length, 128)
+
+    def test_configures_native_score_tokenizer_to_validated_context_limit(self):
+        package = load_phase2_package(self.root)
+
+        class FakeTokenizer:
+            model_max_length = 512
+
+        class FakeScore:
+            tokenizer = FakeTokenizer()
+
+        score = FakeScore()
+        configured = configure_frugalgpt_score_context_limit(score, package)
+        self.assertIs(configured, score)
+        self.assertEqual(score.tokenizer.model_max_length, 128)
 
     def test_rejects_tampered_weights_before_any_binding(self):
         (self.root / "lre-verifier" / "weights.npz").write_bytes(b"tampered")

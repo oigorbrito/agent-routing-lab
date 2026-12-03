@@ -18,6 +18,8 @@ on:
 permissions:
   actions: read
   contents: read
+  id-token: write
+  attestations: write
 
 concurrency:
   group: routerbench-phase2-train-only
@@ -188,7 +190,10 @@ jobs:
             --embed-model-manifest "${RUNNER_TEMP}/phase2-input/models/embedding-snapshot-manifest.json" \
             --artifacts-dir "${RUNNER_TEMP}/phase2-artifacts" \
             --seed "${{ inputs.seed }}" \
-            --quality-retention "${{ inputs.quality_retention }}"
+            --quality-retention "${{ inputs.quality_retention }}" \
+            --frugalgpt-epochs 1 \
+            --frugalgpt-batch-size 32 \
+            --frugalgpt-max-length 128
 
       - name: Remove disposable embedding cache and refresh package hashes
         working-directory: project
@@ -218,6 +223,11 @@ jobs:
         run: |
           python scripts/validate_phase2_artifacts.py --artifacts-dir "${RUNNER_TEMP}/phase2-artifacts"
           du -sh "${RUNNER_TEMP}/phase2-artifacts"
+
+      - name: Attest the finalized provenance record
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/phase2-artifacts/provenance.json
 
       - name: Upload validated Phase 2 artifact package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
