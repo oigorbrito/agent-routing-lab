@@ -29,7 +29,7 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
         np.testing.assert_allclose(cost[:, 1], [0.021, 0.021, 0.021])
         np.testing.assert_allclose(distance[:, 0], [0.7, 0.6, 0.2])
 
-    def test_calibration_calls_native_optimizer_for_both_orders(self):
+    def test_calibration_uses_only_frozen_weak_to_strong_order(self):
         seen = []
         def fake_optimizer(quality, cumulative_cost, distance, budget):
             seen.append((quality.copy(), cumulative_cost.copy(), distance.copy(), budget))
@@ -42,9 +42,9 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
             budget=0.05,
             optimizer=fake_optimizer,
         )
-        self.assertEqual(len(seen), 2)
-        # The fake optimizer ties on quality; the adapter then prefers the
-        # lower expected-cost order. Weak-first costs less for this fixture.
+        self.assertEqual(len(seen), 1)
+        # The validator freezes weak-to-strong order because order changes
+        # FrugalGPT's fallback semantics; calibration must never emit reverse order.
         self.assertEqual(result["model_ids"], ["weak", "strong"])
         self.assertAlmostEqual(result["expected_cost"], 0.014333333333333334)
         self.assertEqual(result["budget"], 0.05)
