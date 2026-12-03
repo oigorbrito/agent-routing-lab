@@ -170,6 +170,10 @@ def train_native_frugalgpt_scorer(
         raise FrugalGPTCalibrationError(
             "the bounded RouterBench profile is pinned to native FrugalGPT DistilBert Score"
         )
+    if getattr(score, "test_size", None) != config["native_internal_validation_fraction"]:
+        raise FrugalGPTCalibrationError(
+            "native Score.test_size must match the recorded 0.2 train-only internal validation fraction"
+        )
     if len(train_texts) != len(train_labels) or len(train_texts) < 10:
         raise FrugalGPTCalibrationError("scorer training texts and labels must be aligned and contain at least 10 rows")
     labels = [int(value) for value in train_labels]
