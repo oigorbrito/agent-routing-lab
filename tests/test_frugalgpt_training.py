@@ -71,6 +71,7 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
         from unittest.mock import patch
 
         captured = {}
+        validation_fraction = test_size
 
         class FakeTokenizer:
             model_max_length = 512
@@ -106,7 +107,7 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
 
         class FakeScore:
             score_type = "DistilBert"
-            test_size = test_size
+            test_size = validation_fraction
             tokenizer = original_tokenizer
 
             def train(self, texts, labels):
