@@ -65,7 +65,7 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(FrugalGPTCalibrationError, "epochs"):
             native_score_training_config(epochs=0)
 
-    def _run_native_training_wrapper(self, *, fail=False):
+    def _run_native_training_wrapper(self, *, fail=False, test_size=0.2):
         import sys
         import types
         from unittest.mock import patch
@@ -106,7 +106,7 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
 
         class FakeScore:
             score_type = "DistilBert"
-            test_size = 0.2
+            test_size = test_size
             tokenizer = original_tokenizer
 
             def train(self, texts, labels):
@@ -185,6 +185,10 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
 
     def test_native_score_training_wrapper_restores_on_training_exception(self):
         self._run_native_training_wrapper(fail=True)
+
+    def test_native_score_training_wrapper_rejects_unrecorded_internal_split(self):
+        with self.assertRaisesRegex(FrugalGPTCalibrationError, "Score.test_size"):
+            self._run_native_training_wrapper(test_size=0.55)
 
     def test_validation_gate_requires_discrimination_and_brier_skill(self):
         result = frugalgpt_validation_metrics(
