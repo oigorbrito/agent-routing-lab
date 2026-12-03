@@ -394,6 +394,7 @@ def main() -> int:
         scorer.save(str(model_dir / "model"))
         # Trainer checkpoints are transient training state, not deployable artifacts.
         shutil.rmtree(model_dir / "trainer", ignore_errors=True)
+        shutil.rmtree(model_dir / "logs", ignore_errors=True)
         val_scores[model_id] = batch_predict_score(
             scorer, native_model, val_texts, torch, max_length=args.frugalgpt_max_length
         )
@@ -469,6 +470,7 @@ def main() -> int:
                 "per_device_eval_batch_size": max(32, args.frugalgpt_batch_size * 2),
                 "max_length": args.frugalgpt_max_length,
                 "warmup_ratio": 0.1,
+                "warmup_steps": native_metrics["config"]["warmup_steps"],
                 "weight_decay": 0.01,
                 "native_internal_validation_fraction": 0.2,
                 "seed": 2024,
