@@ -140,13 +140,66 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
         if not isinstance(training.get(key), dict):
             raise ArtifactValidationError(f"training_config.{key} is missing")
 
+    score_config = training["frugalgpt_score"]
+    if score_config.get("architecture") != "distilbert-base-uncased":
+        raise ArtifactValidationError("FrugalGPT scorer architecture differs from the pinned native profile")
+    for key in ("epochs", "per_device_train_batch_size", "per_device_eval_batch_size", "max_length", "seed"):
+        value = score_config.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ArtifactValidationError(f"frugalgpt_score.{key} must be a positive integer")
+    if score_config["max_length"] > 512 or score_config["seed"] != 2024:
+        raise ArtifactValidationError("FrugalGPT scorer sequence limit or seed differs from the pinned profile")
+    for key, expected in (("warmup_ratio", 0.1), ("weight_decay", 0.01),
+                          ("native_internal_validation_fraction", 0.2)):
+        _require_finite_number(score_config.get(key), f"frugalgpt_score.{key}")
+        if score_config[key] != expected:
+            raise ArtifactValidationError(f"frugalgpt_score.{key} differs from the frozen training profile")
+    if score_config.get("selection_metric") != "eval_accuracy":
+        raise ArtifactValidationError("FrugalGPT scorer best-checkpoint selection metric is not eval_accuracy")
+    for key in ("training_metrics_by_candidate", "validation_metrics_by_candidate"):
+        values = score_config.get(key)
+        if not isinstance(values, dict) or set(values) != set(EXPECTED_MODEL_PAIR.values()):
+            raise ArtifactValidationError(f"frugalgpt_score.{key} must cover exactly the frozen model pair")
+    for model_id in EXPECTED_MODEL_PAIR.values():
+        training_metrics = score_config["training_metrics_by_candidate"][model_id]
+        validation_metrics = score_config["validation_metrics_by_candidate"][model_id]
+        if not isinstance(training_metrics, dict) or not isinstance(validation_metrics, dict):
+            raise ArtifactValidationError(f"FrugalGPT scorer metrics are malformed for {model_id}")
+        train_metrics = training_metrics.get("training")
+        internal_metrics = training_metrics.get("internal_validation")
+        if not isinstance(train_metrics, dict) or not isinstance(internal_metrics, dict):
+            raise ArtifactValidationError(f"FrugalGPT Trainer metrics are incomplete for {model_id}")
+        for key in ("train_runtime", "train_steps_per_second", "train_loss"):
+            _require_finite_number(train_metrics.get(key), f"{model_id}.training.{key}")
+        if train_metrics["train_runtime"] <= 0 or train_metrics["train_steps_per_second"] <= 0:
+            raise ArtifactValidationError(f"FrugalGPT training throughput metrics must be positive for {model_id}")
+        _require_finite_number(internal_metrics.get("eval_accuracy"), f"{model_id}.internal_validation.eval_accuracy")
+        if not 0 <= internal_metrics["eval_accuracy"] <= 1:
+            raise ArtifactValidationError(f"FrugalGPT internal validation accuracy is invalid for {model_id}")
+        for key in ("roc_auc", "brier_score", "brier_skill_vs_prevalence", "positive_rate"):
+            _require_finite_number(validation_metrics.get(key), f"{model_id}.validation.{key}")
+        if validation_metrics["roc_auc"] <= 0.5 or validation_metrics["brier_skill_vs_prevalence"] <= 0:
+            raise ArtifactValidationError(f"FrugalGPT scorer did not beat validation baselines for {model_id}")
+        if not 0 <= validation_metrics["positive_rate"] <= 1 or not 0 <= validation_metrics["brier_score"] <= 1:
+            raise ArtifactValidationError(f"FrugalGPT validation metrics are out of range for {model_id}")
+
     calibration = provenance.get("calibration")
     if not isinstance(calibration, dict) or not isinstance(calibration.get("frugalgpt"), dict):
         raise ArtifactValidationError("calibration metadata is incomplete")
-    for key in ("lre_router_alpha", "lre_cascade_alpha", "lre_verifier_tau", "quality_retention"):
+    for key in (
+        "lre_router_alpha", "lre_cascade_alpha", "lre_verifier_tau", "quality_retention",
+        "lre_router_validation_quality", "lre_router_quality_floor",
+        "lre_cascade_validation_quality", "lre_cascade_quality_floor",
+    ):
         _require_finite_number(calibration.get(key), f"calibration.{key}")
     if not 0 < calibration["quality_retention"] <= 1:
         raise ArtifactValidationError("calibration.quality_retention must be in (0, 1]")
+    for quality_key, floor_key in (
+        ("lre_router_validation_quality", "lre_router_quality_floor"),
+        ("lre_cascade_validation_quality", "lre_cascade_quality_floor"),
+    ):
+        if calibration[quality_key] < calibration[floor_key]:
+            raise ArtifactValidationError(f"{quality_key} fails its validation quality-retention floor")
 
     expected_files = provenance.get("artifacts_sha256")
     if not isinstance(expected_files, dict) or not expected_files:
@@ -220,8 +273,17 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
         raise ArtifactValidationError("FrugalGPT policy differs from the provenance calibration record")
     if set(policy.get("model_ids", [])) != set(EXPECTED_MODEL_PAIR.values()) or len(policy.get("model_ids", [])) != 2:
         raise ArtifactValidationError("FrugalGPT policy model IDs differ from frozen pair")
-    for key in ("budget", "objective_quality", "expected_cost"):
+    for key in ("budget", "objective_quality", "expected_cost", "quality_reference",
+                "quality_floor", "quality_retention_target"):
         _require_finite_number(policy.get(key), f"frugalgpt-policy.{key}")
+    if policy["quality_retention_target"] != calibration["quality_retention"]:
+        raise ArtifactValidationError("FrugalGPT policy quality-retention target differs from provenance")
+    if policy["quality_floor"] != policy["quality_reference"] * policy["quality_retention_target"]:
+        raise ArtifactValidationError("FrugalGPT policy quality floor is inconsistent with its reference")
+    if policy["objective_quality"] < policy["quality_floor"]:
+        raise ArtifactValidationError("FrugalGPT policy fails its validation quality-retention floor")
+    if policy["expected_cost"] > policy["budget"]:
+        raise ArtifactValidationError("FrugalGPT policy exceeds its calibrated budget")
     for key in ("thresholds", "quantiles"):
         values = policy.get(key)
         if not isinstance(values, list) or not values:
