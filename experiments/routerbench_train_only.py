@@ -448,7 +448,7 @@ def main() -> int:
         raise RuntimeError("pinned embedding snapshot changed during Phase 2 preparation")
 
     provenance = {
-        "schema_version": "routerbench-phase2-artifacts-v1",
+        "schema_version": "routerbench-phase2-artifacts-v2",
         "phase": "training_and_artifact_preparation",
         "dataset": manifest["dataset"],
         "model_pair": {"weak": pair[0], "strong": pair[1]},
