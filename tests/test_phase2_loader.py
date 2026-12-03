@@ -10,7 +10,9 @@ from benchmark.phase2_inputs import (
     EXPECTED_DATASET, EXPECTED_EMBED_MODEL_ID, EXPECTED_EMBED_REVISION,
     EXPECTED_LRE_COMMIT, EXPECTED_MODEL_PAIR,
 )
-from harness.artifacts import lre_bindings, load_phase2_package
+from harness.artifacts import (
+    configure_frugalgpt_score_context_limit, lre_bindings, load_phase2_package,
+)
 from harness.runtime import HarnessRuntime, ModelBinding
 from cascade.contracts import ModelResponse
 
@@ -123,6 +125,20 @@ class LoaderTests(unittest.TestCase):
         self.assertEqual(len(package.frugalgpt_scorer_dirs), 2)
         self.assertEqual(package.rows, {"train": 10, "validation": 2})
         self.assertEqual(package.frugalgpt_score_max_length, 128)
+
+    def test_configures_native_score_tokenizer_to_validated_context_limit(self):
+        package = load_phase2_package(self.root)
+
+        class FakeTokenizer:
+            model_max_length = 512
+
+        class FakeScore:
+            tokenizer = FakeTokenizer()
+
+        score = FakeScore()
+        configured = configure_frugalgpt_score_context_limit(score, package)
+        self.assertIs(configured, score)
+        self.assertEqual(score.tokenizer.model_max_length, 128)
 
     def test_rejects_tampered_weights_before_any_binding(self):
         (self.root / "lre-verifier" / "weights.npz").write_bytes(b"tampered")
