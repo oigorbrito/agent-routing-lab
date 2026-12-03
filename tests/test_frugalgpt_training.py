@@ -6,6 +6,8 @@ from benchmark.frugalgpt_training import (
     build_optimizer_matrices,
     calibrate_native_frugalgpt_policy,
     frugalgpt_binary_score_labels,
+    native_score_training_config,
+    frugalgpt_validation_metrics,
 )
 
 
@@ -45,6 +47,33 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
         self.assertEqual(result["model_ids"], ["weak", "strong"])
         self.assertAlmostEqual(result["expected_cost"], 0.014333333333333334)
         self.assertEqual(result["budget"], 0.05)
+
+
+    def test_bounded_native_scorer_profile_is_explicit_and_reproducible(self):
+        config = native_score_training_config()
+        self.assertEqual(config["architecture"], "distilbert-base-uncased")
+        self.assertEqual(config["epochs"], 3)
+        self.assertEqual(config["per_device_train_batch_size"], 32)
+        self.assertEqual(config["max_length"], 256)
+        self.assertEqual(config["seed"], 2024)
+        self.assertEqual(config["native_internal_validation_fraction"], 0.2)
+
+    def test_bounded_native_scorer_profile_rejects_invalid_limits(self):
+        with self.assertRaisesRegex(FrugalGPTCalibrationError, "max_length"):
+            native_score_training_config(max_length=513)
+        with self.assertRaisesRegex(FrugalGPTCalibrationError, "epochs"):
+            native_score_training_config(epochs=0)
+
+    def test_validation_gate_requires_discrimination_and_brier_skill(self):
+        result = frugalgpt_validation_metrics(
+            [0, 0, 1, 1], [0.1, 0.3, 0.7, 0.9]
+        )
+        self.assertGreater(result["roc_auc"], 0.5)
+        self.assertGreater(result["brier_skill_vs_prevalence"], 0.0)
+
+    def test_validation_gate_rejects_single_class_validation(self):
+        with self.assertRaisesRegex(FrugalGPTCalibrationError, "both binary quality classes"):
+            frugalgpt_validation_metrics([1, 1, 1], [0.8, 0.9, 0.7])
 
     def test_rejects_misaligned_vectors(self):
         broken = {"weak": [0.1], "strong": [0.2, 0.3]}
