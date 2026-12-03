@@ -207,26 +207,28 @@ def train_native_frugalgpt_scorer(
         def __getattr__(self, name):
             return getattr(self._tokenizer, name)
 
-    class BoundedTrainingArguments(original_training_arguments):
-        def __init__(self, *args, **kwargs):
-            kwargs.update({
-                "output_dir": str(Path(output_dir)),
-                "num_train_epochs": epochs,
-                "per_device_train_batch_size": batch_size,
-                "per_device_eval_batch_size": config["per_device_eval_batch_size"],
-                "warmup_steps": config["warmup_steps"],
-                "warmup_ratio": 0.0,
-                "save_total_limit": 2,
-                "report_to": [],
-                "logging_steps": 100,
-                "fp16": False,
-                "dataloader_num_workers": 0,
-            })
-            super().__init__(*args, **kwargs)
+    def bounded_training_arguments(*args, **kwargs):
+        # Return the original Transformers class so Trainer can pickle its
+        # TrainingArguments instance when saving checkpoints. A local subclass
+        # has a non-importable qualified name and fails during torch.save().
+        kwargs.update({
+            "output_dir": str(Path(output_dir)),
+            "num_train_epochs": epochs,
+            "per_device_train_batch_size": batch_size,
+            "per_device_eval_batch_size": config["per_device_eval_batch_size"],
+            "warmup_steps": config["warmup_steps"],
+            "warmup_ratio": 0.0,
+            "save_total_limit": 2,
+            "report_to": [],
+            "logging_steps": 100,
+            "fp16": False,
+            "dataloader_num_workers": 0,
+        })
+        return original_training_arguments(*args, **kwargs)
 
     set_seed(seed)
     score.tokenizer = BoundedTokenizer(original_tokenizer)
-    scoring.TrainingArguments = BoundedTrainingArguments
+    scoring.TrainingArguments = bounded_training_arguments
     try:
         native_model = score.train(train_texts, labels)
         trainer = score.trainer
