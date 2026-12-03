@@ -190,8 +190,16 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
             _require_finite_number(validation_metrics.get(key), f"{model_id}.validation.{key}")
         if validation_metrics["roc_auc"] <= 0.5 or validation_metrics["brier_skill_vs_prevalence"] <= 0:
             raise ArtifactValidationError(f"FrugalGPT scorer did not beat validation baselines for {model_id}")
-        if not 0 <= validation_metrics["positive_rate"] <= 1 or not 0 <= validation_metrics["brier_score"] <= 1:
+        if (
+            not 0 < validation_metrics["positive_rate"] < 1
+            or not 0 <= validation_metrics["brier_score"] <= 1
+            or not 0.5 < validation_metrics["roc_auc"] <= 1
+        ):
             raise ArtifactValidationError(f"FrugalGPT validation metrics are out of range for {model_id}")
+        baseline_brier = validation_metrics["positive_rate"] * (1 - validation_metrics["positive_rate"])
+        expected_skill = 1 - validation_metrics["brier_score"] / baseline_brier
+        if abs(validation_metrics["brier_skill_vs_prevalence"] - expected_skill) > 1e-6:
+            raise ArtifactValidationError(f"FrugalGPT Brier skill is inconsistent with validation metrics for {model_id}")
 
     calibration = provenance.get("calibration")
     if not isinstance(calibration, dict) or not isinstance(calibration.get("frugalgpt"), dict):
@@ -204,6 +212,10 @@ def validate_phase2_artifacts(artifact_dir: str | Path) -> dict[str, Any]:
         _require_finite_number(calibration.get(key), f"calibration.{key}")
     if not 0 < calibration["quality_retention"] <= 1:
         raise ArtifactValidationError("calibration.quality_retention must be in (0, 1]")
+    expected_lre_floor = calibration["lre_reference_quality"] * calibration["quality_retention"]
+    for floor_key in ("lre_router_quality_floor", "lre_cascade_quality_floor"):
+        if calibration[floor_key] != expected_lre_floor:
+            raise ArtifactValidationError(f"{floor_key} is inconsistent with the LRE validation reference")
     for quality_key, floor_key in (
         ("lre_router_validation_quality", "lre_router_quality_floor"),
         ("lre_cascade_validation_quality", "lre_cascade_quality_floor"),
