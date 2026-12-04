@@ -1,0 +1,32 @@
+{
+  "policies": [
+    {
+      "name": "always_weak",
+      "type": "always_weak"
+    },
+    {
+      "name": "always_strong",
+      "type": "always_strong"
+    },
+    {
+      "name": "oracle_upper_bound",
+      "type": "oracle"
+    },
+    {
+      "name": "fixture_cascade",
+      "signal": "weak_score",
+      "threshold": 0.5,
+      "type": "threshold_cascade"
+    },
+    {
+      "name": "fixture_router",
+      "signal": "router_probability",
+      "threshold": 0.5,
+      "type": "route_to_strong"
+    }
+  ],
+  "seed": 7,
+  "split": "synthetic",
+  "strong_model_id": "s",
+  "weak_model_id": "w"
+}

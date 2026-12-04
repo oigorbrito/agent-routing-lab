@@ -1,0 +1,6 @@
+name,type,deployable,tasks,mean_quality,mean_cost,strong_fraction,escalation_rate,calls_per_task,on_frontier
+always_weak,always_weak,true,4,0.5750000000000001,1.0,0.0,0.0,1.0,true
+always_strong,always_strong,true,4,0.75,5.0,1.0,0.0,1.0,false
+oracle_upper_bound,oracle,false,4,0.775,3.0,0.5,0.0,1.0,false
+fixture_cascade,threshold_cascade,true,4,0.75,3.5,0.5,0.5,1.5,false
+fixture_router,route_to_strong,true,4,0.75,3.0,0.5,0.0,1.0,true
