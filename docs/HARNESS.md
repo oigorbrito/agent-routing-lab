@@ -162,9 +162,11 @@ loopback test servers; non-local endpoints require HTTPS.
 The adapter applies the configured request timeout, caps generated tokens,
 requires token usage in the response, and normalizes the completion into
 `cascade.ModelResponse`. A caller-supplied per-million-token rate card is used
-to estimate cost from returned usage. A character-based input estimate and the
-configured output-token ceiling are used for a preflight budget check, but
-tokenization and provider billing can differ. **This is an estimate, not an
+to estimate cost from returned usage. A character-based input estimate includes
+both system and user messages, plus the configured output-token ceiling, for a
+preflight budget check; tokenization and provider billing can still differ.
+HTTP error bodies are deliberately discarded so an endpoint cannot reflect
+prompts or credentials into exception text. **This is an estimate, not an
 invoice and not a hard remote spend cap.** The outer `GuardedProvider` still
 validates cumulative returned estimates and blocks subsequent calls when its
 budget is exhausted.
