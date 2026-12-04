@@ -80,6 +80,9 @@ jobs:
   phase2-lre-native-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read  # required to locate the retained, hash-pinned package copy
     env:
       HF_HOME: ${{ github.workspace }}/.cache/huggingface
       HF_HUB_DISABLE_TELEMETRY: "1"
@@ -106,35 +109,13 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install "numpy>=1.26,<2" "pandas>=2.2,<3" "sentence-transformers==3.3.1" "transformers==4.45.2" "huggingface_hub>=0.26,<1"
-      - name: Download immutable Phase 2 training artifact
+      - name: Fetch the hash-pinned retained Phase 2 package
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          archive="$RUNNER_TEMP/routerbench-phase2.zip"
-          curl --fail --location --retry 3 \
-            -H "Authorization: Bearer ${GH_TOKEN}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/15764298228/zip" \
-            --output "$archive"
-          python - <<'PY'
-          import os, zipfile
-          from pathlib import Path, PurePosixPath
-          archive = Path(os.environ["RUNNER_TEMP"]) / "routerbench-phase2.zip"
-          target = Path(os.environ["RUNNER_TEMP"]) / "phase2-package"
-          target.mkdir()
-          with zipfile.ZipFile(archive) as bundle:
-              for info in bundle.infolist():
-                  path = PurePosixPath(info.filename)
-                  if path.is_absolute() or ".." in path.parts or "\\" in info.filename:
-                      raise SystemExit(f"unsafe artifact member: {info.filename!r}")
-              bundle.extractall(target)
-          roots = list(target.rglob("provenance.json"))
-          if len(roots) != 1:
-              raise SystemExit(f"expected one provenance.json, found {len(roots)}")
-          with open(os.environ["GITHUB_ENV"], "a") as env:
-              env.write(f"PHASE2_PACKAGE={roots[0].parent}\n")
-          print(f"Phase 2 package root: {roots[0].parent}")
-          PY
+          root="$(python project/scripts/fetch_phase2_package.py --output-dir "$RUNNER_TEMP/phase2-package" --archive-path "$RUNNER_TEMP/routerbench-phase2.zip")"
+          echo "PHASE2_PACKAGE=${root}" >> "$GITHUB_ENV"
+          echo "Phase 2 package root: ${root}"
       - name: Preserve the immutable Phase 2 training package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

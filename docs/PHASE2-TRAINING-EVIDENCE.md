@@ -22,6 +22,8 @@ Machine-readable record: [`evidence/phase2-training/MANIFEST.json`](evidence/pha
 
 ## Recovery after GitHub retention expires
 
+CI no longer names the expired artifact. `scripts/fetch_phase2_package.py` selects the newest unexpired `routerbench-phase2-trained-artifacts-preserved` copy, unwraps it, and accepts it only if the inner `routerbench-phase2.zip` matches SHA-256 `e6de2225…`. A copy that does not match fails closed and is never written as the archive. Verified locally against the live repository on 2026-12-04 (read-only API calls; exit 0).
+
 - The original Actions artifact `15764298228` returns HTTP 404 (expired 2026-12-04T19:29:18Z). Do not rely on it.
 - The preserved copy `routerbench-phase2-trained-artifacts-preserved` is mirrored by every PR verification run. Current retention ends 2027-03-04. Example: artifact `15880881031` from run `47408396212` (head `e5b6bf2`).
 - Verification anchors that do not depend on any Actions artifact: ZIP SHA-256 `e6de2225849de3dc26e0e2019090284de91308aa462481a8501b0bc5f6a6c0c2`, `provenance.json` SHA-256 `220eb2bf…`, the attestation `75977158`, and the Rekor entry `4233982433`.
