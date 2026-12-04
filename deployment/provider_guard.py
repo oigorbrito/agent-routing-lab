@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+from decimal import Decimal
 import threading
 import time
 from typing import Callable, Protocol
@@ -60,11 +61,11 @@ class GuardedProvider:
         if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be finite and positive")
         self._call = call
-        self._max_cost = max_cost_usd
+        self._max_cost = Decimal(str(max_cost_usd))
         self._max_calls = max_calls
         self._timeout = timeout_seconds
         self._calls = 0
-        self._spent = 0.0
+        self._spent = Decimal('0')
         self._last_duration: float | None = None
         self._cost_unknown = False
         self._lock = threading.Lock()
@@ -73,7 +74,7 @@ class GuardedProvider:
     @property
     def usage(self) -> ProviderUsage:
         with self._lock:
-            return ProviderUsage(self._calls, self._spent, self._last_duration)
+            return ProviderUsage(self._calls, float(self._spent), self._last_duration)
 
     def generate(self, task: str) -> ModelResponse:
         # Serialize budget reservation and invocation so concurrent requests
@@ -99,7 +100,7 @@ class GuardedProvider:
         started = time.monotonic()
         try:
             response = self._call(
-                task, timeout_seconds=self._timeout, max_cost_usd=remaining
+                task, timeout_seconds=self._timeout, max_cost_usd=float(remaining)
             )
         except Exception:
             # The request may have been billed before a transport failure.
@@ -128,7 +129,7 @@ class GuardedProvider:
         # Record known billed usage even when the provider returned late or
         # exceeded its requested ceiling; never hide an observed overrun.
         with self._lock:
-            self._spent += response.cost
+            self._spent += Decimal(str(response.cost))
             self._last_duration = max(response.duration_ms, elapsed * 1000)
             over_budget = self._spent > self._max_cost
 
@@ -137,6 +138,6 @@ class GuardedProvider:
                 "provider adapter returned after timeout; adapter must enforce "
                 "the request timeout at the transport/SDK layer"
             )
-        if response.cost > remaining or over_budget:
+        if Decimal(str(response.cost)) > remaining or over_budget:
             raise ProviderGuardError("provider response exceeded remaining cost budget")
         return response
