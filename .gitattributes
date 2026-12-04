@@ -2,3 +2,5 @@
 # Disabling EOL conversion keeps the Windows checkout identical to the Git blob.
 benchmark/phase2_embedding_manifest.json -text
 docs/evidence/** -text
+# Comparative example outputs are regenerated and compared byte-for-byte.
+examples/comparative/** -text
