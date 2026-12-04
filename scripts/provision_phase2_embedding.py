@@ -40,16 +40,46 @@ def provision_embedding(package_dir: Path, output_dir: Path, snapshot_dir: Path 
     snapshot_dir = Path(snapshot_dir).resolve()
     if not snapshot_dir.is_dir():
         raise ValueError(f"embedding snapshot directory not found: {snapshot_dir}")
-    actual = {
-        path.relative_to(snapshot_dir).as_posix(): file_hash(path)
-        for path in sorted(snapshot_dir.rglob("*"))
-        if path.is_file()
-        and not any(part.startswith(".") for part in path.relative_to(snapshot_dir).parts)
-    }
-    tree_sha = hashlib.sha256(json.dumps(actual, sort_keys=True).encode("utf-8")).hexdigest()
-    if tree_sha != embedding.get("snapshot_tree_sha256"):
+    # The training input artifact carried the canonical runtime-only file
+    # manifest. Pin its bytes through provenance, then ignore unrelated files
+    # that Hugging Face may add to the same immutable repository snapshot.
+    source_manifest_path = Path(__file__).resolve().parents[1] / "benchmark" / "phase2_embedding_manifest.json"
+    source_manifest_sha = file_hash(source_manifest_path)
+    if source_manifest_sha != embedding.get("manifest_sha256"):
         raise ValueError(
-            "downloaded embedding snapshot tree hash differs from the trained artifact; "
+            "committed embedding file manifest does not match training provenance; "
+            f"expected={embedding.get('manifest_sha256')}, actual={source_manifest_sha}"
+        )
+    source_manifest = json.loads(source_manifest_path.read_text(encoding="utf-8"))
+    if (source_manifest.get("repo_id"), source_manifest.get("revision")) != (
+        EXPECTED_EMBED_MODEL_ID, EXPECTED_EMBED_REVISION
+    ):
+        raise ValueError("committed embedding file manifest has an unexpected model ID/revision")
+    expected_files = source_manifest.get("files")
+    if not isinstance(expected_files, dict) or not expected_files:
+        raise ValueError("committed embedding file manifest is empty or malformed")
+
+    actual = {}
+    for relative, expected_hash in sorted(expected_files.items()):
+        relative_path = Path(relative)
+        if (relative_path.is_absolute() or ".." in relative_path.parts
+                or "\\" in relative or not isinstance(expected_hash, str)
+                or len(expected_hash) != 64):
+            raise ValueError(f"unsafe or malformed path/hash in embedding manifest: {relative!r}")
+        source = snapshot_dir / relative_path
+        if not source.is_file():
+            raise ValueError(f"pinned embedding runtime file is missing: {relative}")
+        actual[relative] = file_hash(source)
+        if actual[relative] != expected_hash:
+            raise ValueError(
+                f"pinned embedding file hash mismatch for {relative}: "
+                f"expected={expected_hash}, actual={actual[relative]}"
+            )
+
+    tree_sha = hashlib.sha256(json.dumps(actual, sort_keys=True).encode("utf-8")).hexdigest()
+    if tree_sha != embedding.get("snapshot_tree_sha256") or tree_sha != source_manifest.get("tree_sha256"):
+        raise ValueError(
+            "downloaded embedding runtime tree hash differs from the trained artifact; "
             f"expected={embedding.get('snapshot_tree_sha256')}, actual={tree_sha}"
         )
     required = {"config.json", "modules.json", "tokenizer.json", "1_Pooling/config.json"}
@@ -57,11 +87,17 @@ def provision_embedding(package_dir: Path, output_dir: Path, snapshot_dir: Path 
         raise ValueError("pinned embedding snapshot is missing required Sentence-Transformers runtime files")
     if output_dir.exists() and any(output_dir.iterdir()):
         raise FileExistsError(f"refusing to overwrite non-empty embedding output: {output_dir}")
-    shutil.copytree(snapshot_dir, output_dir, ignore=shutil.ignore_patterns(".cache"))
+    output_dir.mkdir(parents=True, exist_ok=True)
+    for relative in sorted(actual):
+        source = snapshot_dir / relative
+        destination = output_dir / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
     manifest = {
         "repo_id": EXPECTED_EMBED_MODEL_ID,
         "revision": EXPECTED_EMBED_REVISION,
         "tree_sha256": tree_sha,
+        "manifest_sha256": source_manifest_sha,
         "files": actual,
         "source_phase2_artifact_schema": provenance["schema_version"],
         "held_out_test_access": False,
