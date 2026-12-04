@@ -67,6 +67,7 @@ class GuardedProvider:
         self._spent = 0.0
         self._last_duration: float | None = None
         self._lock = threading.Lock()
+        self._invoke_lock = threading.Lock()
 
     @property
     def usage(self) -> ProviderUsage:
@@ -74,6 +75,12 @@ class GuardedProvider:
             return ProviderUsage(self._calls, self._spent, self._last_duration)
 
     def generate(self, task: str) -> ModelResponse:
+        # Serialize budget reservation and invocation so concurrent requests
+        # cannot each spend the same remaining balance.
+        with self._invoke_lock:
+            return self._generate_serial(task)
+
+    def _generate_serial(self, task: str) -> ModelResponse:
         if not isinstance(task, str) or not task.strip():
             raise ValueError("task must not be empty")
         with self._lock:
