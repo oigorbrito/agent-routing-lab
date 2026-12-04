@@ -44,3 +44,26 @@ A pending external cost, quota, credential, or scheduling dependency is a **scop
 - Do not execute held-out inference, compute benchmark metrics, or claim a comparison until real Phase 2 artifacts pass `scripts/validate_phase2_artifacts.py` and evaluation inputs/configuration are frozen.
 - Required CI must not depend on paid provider APIs, external Jules execution, or model-training quota. Keep live/cost-bearing checks opt-in and isolated from required offline checks.
 - Report blockers at the narrowest affected task; do not mark all subsequent implementation work as blocked.
+
+
+## Explicit premise verification before repository-changing actions
+
+Before any repository write, extract factual premises that materially justify the requested change and verify each against inspectable primary evidence (current repository files, test/command output, or authoritative platform responses). Record a source reference, a short excerpt, and whether evidence supports, refutes, or is insufficient for each premise. A user assertion, prior agent summary, or intended design is not proof of current repository state.
+
+- If any evidence refutes a premise, conflicts with supporting evidence, or is insufficient, do not perform the dependent write. Report the exact contradiction or evidence gap and continue only with independent work that does not rely on that premise.
+- Never edit unrelated files to make a false premise become true.
+- Before completion, inspect the actual diff and compare every changed path with the explicitly authorized scope. Flag and justify out-of-scope changes (especially project/configuration files such as `pyproject.toml`); revert unrelated changes rather than silently retaining them.
+- Use `harness.evidence_gate` to validate the evidence record and path scope where applicable. It validates declared evidence structure and classifications; it does not independently establish semantic truth.
+- A change is authorized only when all material premises are supported and every changed path is within the declared scope. Missing evidence fails closed.
+
+## Evidence-backed delegation handoffs
+
+At an actual agent-to-agent delegation boundary, use the versioned contract in `harness.handoff` and validate it before the receiving agent treats work as accepted.
+
+- Structured fields are authoritative; free-form notes are supplementary.
+- Include the objective, expected output, authorized and out-of-scope paths, constraints/tool limits, supported premises with evidence references, actions/artifacts, validation results, and evidenced acceptance criteria.
+- Missing, refuting, or insufficient premise evidence; failed validation; or unmet/unevidenced acceptance criteria must not produce an accepted handoff.
+- Preserve `rejected`, `blocked`, and `inconclusive` statuses. Never silently promote them to success.
+- This contract is opt-in for delegation boundaries. Existing single-agent flows remain unchanged.
+- The validator checks structure and declared evidence classifications; it does not independently establish source truth or enforce filesystem permissions.
+- See `docs/HANDOFF-CONTRACT.md` and its synthetic tests.

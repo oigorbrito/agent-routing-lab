@@ -35,8 +35,8 @@ def to_evaluator_run_record(query_id: str, response: Any) -> dict[str, Any]:
     ):
         raise RunRecordError("query_id must be a lowercase SHA-256 hex digest")
 
-    if _field(response, "status") != "completed":
-        raise RunRecordError("only completed harness responses can be evaluated")
+    if _field(response, "status") != "success":
+        raise RunRecordError("only successful harness responses can be evaluated")
     trace_scope = _field(response, "trace_scope")
     if trace_scope not in {
         "engine_decisions_and_model_calls",
@@ -67,14 +67,14 @@ def to_evaluator_run_record(query_id: str, response: Any) -> dict[str, Any]:
 
     answer = _field(response, "final_answer")
     if not isinstance(answer, str) or not answer.strip():
-        raise RunRecordError("completed harness response has no non-empty final answer")
+        raise RunRecordError("successful harness response has no non-empty final answer")
 
     # CascadeEngine accepts the output of calls[-1]. The pinned FrugalGPT
     # LLMCascade loop returns res from its final provider invocation.
     answer_model_id = calls[-1]["model_id"]
     return {
         "query_id": query_id,
-        "status": "completed",
+        "status": "success",
         "calls": calls,
         "answer_model_id": answer_model_id,
     }

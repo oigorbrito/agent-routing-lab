@@ -22,8 +22,8 @@ class Phase3CliTests(unittest.TestCase):
     def test_loads_jsonl_records(self):
         path = self.root / "runs.jsonl"
         records = [
-            {"query_id": "a" * 64, "status": "completed"},
-            {"query_id": "b" * 64, "status": "completed"},
+            {"query_id": "a" * 64, "status": "success"},
+            {"query_id": "b" * 64, "status": "success"},
         ]
         path.write_text("".join(json.dumps(row) + "\n" for row in records), encoding="utf-8")
         self.assertEqual(load_run_records(path), records)
