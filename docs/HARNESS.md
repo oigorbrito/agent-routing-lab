@@ -108,10 +108,9 @@ only and does not fabricate decision events. Deeper native decision tracing is
 deferred unless it can be added without changing upstream semantics.
 Training is a separate next phase.
 
-
 ## Optional live-provider configuration boundary
 
-The repository now includes `deployment.provider_config.load_provider_config()`
+The repository includes `deployment.provider_config.load_provider_config()`
 as a provider-neutral, fail-closed configuration boundary. Live mode is disabled
 unless `ROUTING_LIVE_ENABLED=true` (or an equivalent explicit true value) is
 set. When enabled, configuration must name `ROUTING_PROVIDER` and
@@ -131,18 +130,49 @@ ROUTING_MAX_CALLS=2
 ROUTING_REQUEST_TIMEOUT_SECONDS=30
 ```
 
-This is configuration validation, **not a provider implementation or a complete
-spend-control guarantee**. A future provider factory must enforce the configured
-per-request cost and call ceilings before each invocation, apply request
-timeouts, normalize provider usage/cost into `cascade.ModelResponse`, and
-close only clients it owns. No SDK is selected or imported here. No live calls
-are made by this module. Real credentials, live billing, hosted serving,
-authentication, rate limits, retries, monitoring and SLO exercises remain
-deployment work. Do not treat this scaffold as production-ready.
+This is configuration validation, **not a complete spend-control guarantee**.
+The provider guard validates cumulative calls and returned cost; a concrete
+adapter must enforce request-level limits and timeouts at the transport/provider
+layer. No live calls are made by the configuration module.
 
-The deployment CLI still requires an application-owned factory returning
-`(HarnessRuntime, request)`; the provider-neutral settings module deliberately
-does not invent a provider client or a fake live factory.
+## Provider execution guard
+
+`deployment.provider_guard.GuardedProvider` supplies a provider-neutral
+execution boundary. It serializes invocations, reserves each call slot before
+invoking the adapter, passes the remaining cumulative USD budget and request
+timeout into every call, rejects unknown provider cost, validates reported cost
+using decimal-safe cumulative accounting, and refuses further calls after a
+limit is reached.
+
+The guard can detect a timeout only after a callback returns; it cannot
+forcibly cancel an arbitrary Python call or reverse a charge already incurred.
+The live adapter must return a `cascade.ModelResponse` with a known cost and
+non-`unknown` cost source. This is post-call validation plus an adapter
+contract, not proof of a hard remote-side spend cap.
+
+## OpenAI-compatible Chat Completions HTTP adapter
+
+`deployment.http_chat_adapter.ChatCompletionsHTTPAdapter` implements a small
+provider-neutral HTTP transport for endpoints that accept the Chat Completions
+request/response shape. It uses only the Python standard library, requires an
+explicit endpoint and model, accepts an API key only as an injected constructor
+argument, and performs no work at import time. Plain HTTP is accepted only for
+loopback test servers; non-local endpoints require HTTPS.
+
+The adapter applies the configured request timeout, caps generated tokens,
+requires token usage in the response, and normalizes the completion into
+`cascade.ModelResponse`. A caller-supplied per-million-token rate card is used
+to estimate cost from returned usage. A character-based input estimate and the
+configured output-token ceiling are used for a preflight budget check, but
+tokenization and provider billing can differ. **This is an estimate, not an
+invoice and not a hard remote spend cap.** The outer `GuardedProvider` still
+validates cumulative returned estimates and blocks subsequent calls when its
+budget is exhausted.
+
+The adapter tests use only a local loopback fake HTTP server. They cover request
+shape, bearer header injection, token/cost normalization, budget preflight,
+malformed/missing usage, HTTP errors, HTTPS enforcement, and invalid settings.
+No provider SDK, real credential, external endpoint, or paid inference is used.
 
 ## Deployment entry point
 
@@ -157,24 +187,3 @@ PYTHONPATH=.:./deployment python scripts/run_harness.py --factory deployment.con
 The CLI emits one JSON `HarnessResponse` and closes adapter-owned resources.
 The factory owns provider initialization and secrets. The CLI performs no
 credential discovery, training, artifact download, or benchmark execution.
-
-
-## Provider execution guard contract
-
-`deployment.provider_guard.GuardedProvider` now supplies a provider-neutral
-execution boundary for a concrete SDK adapter. It serializes invocations,
-reserves each call slot before invoking the adapter, passes the remaining
-cumulative USD budget and request timeout into every call, rejects unknown
-provider cost, validates reported cost using decimal-safe cumulative accounting, and refuses
-further calls after either limit is reached. Its nine unit tests cover budget propagation, decimal-safe cumulative accounting,
-call caps, unknown/over-budget billing, transport failures, elapsed timeout
-detection, concurrent invocation serialization, and invalid limits.
-
-A concrete provider adapter must honor the supplied `timeout_seconds` and
-`max_cost_usd` at the transport/provider layer. The guard can detect a timeout
-only after a callback returns; it cannot forcibly cancel an arbitrary Python
-callable or reverse a charge already incurred. Therefore this is an enforceable
-contract plus post-call validation, not proof of a hard remote-side spend cap.
-The live adapter must also return a `cascade.ModelResponse` with a known
-provider-reported `cost` and non-`unknown` `cost_source`. No concrete provider
-SDK is selected, imported, or called by the guard.
