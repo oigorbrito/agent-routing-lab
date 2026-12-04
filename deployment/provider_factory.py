@@ -9,7 +9,7 @@ from __future__ import annotations
 from harness.runtime import ModelBinding
 from deployment.http_chat_adapter import ChatCompletionsHTTPAdapter
 from deployment.provider_config import ProviderRuntimeConfig
-from deployment.provider_guard import GuardedProvider
+from deployment.provider_guard import BudgetLedger, GuardedProvider
 
 
 SUPPORTED_PROVIDER = "openai-compatible-chat-completions"
@@ -24,6 +24,7 @@ def build_guarded_http_model_binding(
     output_price_per_million: float,
     max_output_tokens: int = 512,
     system_prompt: str = "You are a helpful assistant.",
+    ledger: BudgetLedger | None = None,
 ) -> tuple[ModelBinding, GuardedProvider]:
     """Build one guarded model binding after explicit live-provider opt-in.
 
@@ -50,10 +51,13 @@ def build_guarded_http_model_binding(
         system_prompt=system_prompt,
         timeout_seconds=config.request_timeout_seconds,
     )
+    # A shared ledger enforces one aggregate ceiling across all bindings of a run.
+    # Without it, this binding keeps its own per-model ceiling.
     guard = GuardedProvider(
         adapter,
         max_cost_usd=config.max_cost_usd,
         max_calls=config.max_calls,
         timeout_seconds=config.request_timeout_seconds,
+        ledger=ledger,
     )
     return ModelBinding(model_id=model_id, generate=guard.generate), guard

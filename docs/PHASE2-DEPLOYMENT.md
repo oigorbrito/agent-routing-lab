@@ -218,7 +218,9 @@ The CLI prints one normalized JSON response and closes adapter-owned resources.
 `deployment.operational_factory:build_run` assembles the guarded LRE runtime and a single run request. Its inputs are:
 
 1. **External JSON file** named by `ARL_OPERATIONAL_CONFIG`, stored outside the repository. Start from `deployment/operational_config.example.json`. It declares the validated Phase 2 package directory, the provisioned embedding snapshot and its manifest, the single task text, and for each tier the frozen model ID, the HTTPS endpoint, and the rate card. Unknown keys are rejected, so credentials cannot be placed in this file. The model pair is frozen to `mistralai/mistral-7b-chat` and `gpt-4-1106-preview`.
-2. **Environment** read by `deployment.provider_config`: `ROUTING_LIVE_ENABLED=true`, `ROUTING_PROVIDER=openai-compatible-chat-completions`, `ROUTING_API_KEY_ENV=<NAME>`, where `<NAME>` is set in the environment or secret manager, plus `ROUTING_MAX_COST_USD`, `ROUTING_MAX_CALLS` and `ROUTING_REQUEST_TIMEOUT_SECONDS`.
+2. **Environment** read by `deployment.provider_config`: `ROUTING_LIVE_ENABLED=true`, `ROUTING_PROVIDER=openai-compatible-chat-completions`, `ROUTING_API_KEY_ENV=<NAME>`, where `<NAME>` is set in the environment or secret manager, plus `ROUTING_MAX_COST_USD`, `ROUTING_MAX_CALLS`, `ROUTING_REQUEST_TIMEOUT_SECONDS`, and the required aggregate limits `ROUTING_TOTAL_MAX_COST_USD` and `ROUTING_TOTAL_MAX_CALLS`.
+
+`engine_max_calls` (default 2) caps the engine's model calls for the run. A model different from the frozen Phase 2 pair is accepted only with a complete `substitution` block (`reason`, `approved_by`, `authorization_reference`, and `scope: operational-smoke-only`). Placeholder values such as `REQUIRED_...` are refused. Substitution is recorded in the request metadata.
 
 Before any HTTP binding is created, the factory checks the live opt-in, validates the package with `validate_phase2_artifacts`, checks the package provenance (`held_out_test_access=false`) and the LRE artifact embedding identity, and verifies the embedding snapshot against its manifest by file hash. It loads the pinned embedding with `local_files_only=True`. Building the factory makes no provider call.
 
@@ -227,7 +229,7 @@ PYTHONPATH=.:upstream/llm-routing-engine ARL_OPERATIONAL_CONFIG=/secure/path/run
   python scripts/run_harness.py --factory deployment.operational_factory:build_run
 ```
 
-Budget: `ROUTING_MAX_COST_USD` and `ROUTING_MAX_CALLS` are enforced by one guard per model binding. The combined ceiling for one run is therefore up to twice the configured values. Rate-card costs are estimates, not invoices. Running the factory against a live provider is a separate, explicitly authorized step.
+Budget: `ROUTING_TOTAL_MAX_COST_USD` and `ROUTING_TOTAL_MAX_CALLS` are **required** when live mode is enabled and form one aggregate ceiling shared by every model binding of the run. `ROUTING_MAX_COST_USD` and `ROUTING_MAX_CALLS` remain per-model caps. The effective ceiling is the smaller of the two. Rate-card costs are estimates, not invoices. The run may be started only after an explicit authorization. See `docs/LIVE-PROVIDER-TEST-PLAN.md`.
 
 ## Operational boundary
 

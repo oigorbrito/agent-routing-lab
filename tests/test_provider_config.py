@@ -26,9 +26,13 @@ class ProviderConfigTests(unittest.TestCase):
             "ROUTING_MAX_COST_USD": "0.25",
             "ROUTING_MAX_CALLS": "3",
             "ROUTING_REQUEST_TIMEOUT_SECONDS": "12",
+            "ROUTING_TOTAL_MAX_COST_USD": "0.5",
+            "ROUTING_TOTAL_MAX_CALLS": "4",
         }
         config = load_provider_config(env)
         self.assertTrue(config.enabled)
+        self.assertEqual(config.total_max_cost_usd, 0.5)
+        self.assertEqual(config.total_max_calls, 4)
         self.assertEqual(config.provider, "example-provider")
         self.assertEqual(config.api_key_env, "EXAMPLE_API_KEY")
         self.assertEqual(config.api_key, "test-secret")
@@ -72,6 +76,8 @@ class CredentialRedactionTests(unittest.TestCase):
             "ROUTING_PROVIDER": "openai-compatible-chat-completions",
             "ROUTING_API_KEY_ENV": "PROVIDER_KEY",
             "PROVIDER_KEY": secret,
+            "ROUTING_TOTAL_MAX_COST_USD": "0.05",
+            "ROUTING_TOTAL_MAX_CALLS": "2",
         })
         self.assertEqual(config.api_key, secret)  # the caller still receives the value
         self.assertNotIn(secret, repr(config))
@@ -80,3 +86,37 @@ class CredentialRedactionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AggregateBudgetConfigTests(unittest.TestCase):
+    BASE = {
+        "ROUTING_LIVE_ENABLED": "true",
+        "ROUTING_PROVIDER": "openai-compatible-chat-completions",
+        "ROUTING_API_KEY_ENV": "PROVIDER_KEY",
+        "PROVIDER_KEY": "test-secret",
+    }
+
+    def test_aggregate_limits_are_required_when_live_mode_is_enabled(self):
+        for missing in ("ROUTING_TOTAL_MAX_COST_USD", "ROUTING_TOTAL_MAX_CALLS"):
+            env = dict(self.BASE, ROUTING_TOTAL_MAX_COST_USD="0.05", ROUTING_TOTAL_MAX_CALLS="2")
+            del env[missing]
+            with self.subTest(missing=missing), self.assertRaisesRegex(ProviderConfigurationError, missing):
+                load_provider_config(env)
+
+    def test_aggregate_limits_must_be_positive(self):
+        for name, value in (
+            ("ROUTING_TOTAL_MAX_COST_USD", "0"),
+            ("ROUTING_TOTAL_MAX_COST_USD", "nan"),
+            ("ROUTING_TOTAL_MAX_CALLS", "0"),
+            ("ROUTING_TOTAL_MAX_CALLS", "1.5"),
+        ):
+            env = dict(self.BASE, ROUTING_TOTAL_MAX_COST_USD="0.05", ROUTING_TOTAL_MAX_CALLS="2")
+            env[name] = value
+            with self.subTest(name=name, value=value), self.assertRaises(ProviderConfigurationError):
+                load_provider_config(env)
+
+    def test_disabled_mode_does_not_require_aggregate_limits(self):
+        config = load_provider_config({})
+        self.assertFalse(config.enabled)
+        self.assertIsNone(config.total_max_cost_usd)
+        self.assertIsNone(config.total_max_calls)
