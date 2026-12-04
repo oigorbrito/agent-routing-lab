@@ -21,6 +21,7 @@ jobs:
       - name: Compile opt-in native artifact harnesses
         run: |
           python -m py_compile scripts/frugalgpt_native_cascade_smoke.py
+          python -m py_compile scripts/lre_native_gates_smoke.py
           python -m py_compile scripts/provision_phase2_frugalgpt.py
           python -m py_compile scripts/provision_phase2_embedding.py
           python -m py_compile scripts/provision_routerbench_corpus.py
