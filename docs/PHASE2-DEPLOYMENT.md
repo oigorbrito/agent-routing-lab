@@ -168,8 +168,8 @@ verifier configuration unless an explicit override is supplied.
 
 A passing smoke proves that the trained LRE decision gates and pinned embedding
 model execute through the harness with deterministic model fixtures. It does
-not prove live provider connectivity,
-credential, hosted-serving, or production traffic readiness.
+not prove live provider connectivity, configured credentials, hosted serving,
+or production traffic readiness.
 
 ## 5. Connect real model providers
 
