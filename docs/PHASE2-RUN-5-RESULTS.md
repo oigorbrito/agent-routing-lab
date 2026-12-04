@@ -57,3 +57,13 @@ The training workflow's validator proves package structure, provenance, calibrat
 The final artifact does not include the MiniLM snapshot itself. The LRE configs record the pinned model ID/revision and a runner-local snapshot path; deployment must supply the exact pinned embedding snapshot and inject the query/answer embedders explicitly. Do not treat the package as a fully self-contained deployment bundle.
 
 Accordingly, Phase 2 training/calibration and artifact production are complete and validated. The real-package loader/integration smoke test and deployment bootstrap remain outstanding. Phase 3 remains blocked until its protocol is frozen and the user separately authorizes held-out evaluation. No held-out/test data was used for training, calibration, tuning or this validation.
+
+
+### Concrete native FrugalGPT packaging gaps found during ZIP inspection
+
+A subsequent inspection of the actual 494,928,813-byte ZIP (SHA-256 verified against the recorded digest) confirmed two additional deployment blockers:
+
+- The package stores scorers under `frugalgpt-scorers/candidate-0/model` and `candidate-1/model`, while `frugalgpt-strategy.json` refers to the frozen service IDs `mistralai/mistral-7b-chat` and `gpt-4-1106-preview`. The pinned upstream `LLMCascade.load()` reads `cascade_strategy.json`, enumerates every leaf directory below its load root as a scorer ID, and loads each leaf. The current package is therefore not directly loadable by that API without an explicit, validated packaging/bootstrap transformation.
+- Each scorer directory contains model config and weights, but no tokenizer files. The pinned upstream `Score()` constructor initializes `DistilBertTokenizerFast.from_pretrained("distilbert-base-uncased")` without a revision pin; `Score.load()` loads only the sequence-classification model. A reproducible offline deployment must explicitly provide and pin the matching tokenizer snapshot (and verify its files) rather than relying on an implicit mutable upstream default.
+
+These are deployment-format/reproducibility gaps, not training or package-integrity failures. No model provider was called and no held-out/test data was accessed during this inspection. The native FrugalGPT integration gate remains open until a transformation/bootstrap is tested against the pinned upstream loader and the tokenizer dependency is made explicit.
