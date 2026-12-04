@@ -88,6 +88,8 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}/project
         run: |
+          export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
+          python -c "import benchmark.phase2_artifacts; print('benchmark package import: OK')"
           package="$(cat "$RUNNER_TEMP/phase2-root.txt")"
           python scripts/validate_phase2_artifacts.py --artifacts-dir "$package"
           python scripts/provision_phase2_frugalgpt.py \
