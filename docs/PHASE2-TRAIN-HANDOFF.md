@@ -67,7 +67,12 @@ Artifact production stops rather than silently selecting a best-effort fallback 
 
 The artifact validator independently checks the recorded training profile, both scorer validation results, all LRE quality floors, the FrugalGPT quality floor/budget, and the package file hashes. The manual training workflow also creates a GitHub/Sigstore artifact attestation over the finalized `provenance.json`; before trusting a downloaded package, verify that file with `gh attestation verify provenance.json --repo oigorbrito/agent-routing-lab`. The attestation is stored by GitHub outside the package, so the package's internal hash map is not treated as proof of provenance authenticity. These are validation-set gates only. They do not authorize or inspect held-out test rows and do not constitute Phase 3 evaluation.
 
-## Gates that remain pending
+## Live execution status — 2026-12-03
 
-- The Phase 2 training/calibration run has not produced a validated package.
-- Phase 3 evaluation remains gated and requires explicit authorization.
+The Phase 2 train-only workflow completed successfully in [Run #5](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47152552477). It produced a RouterBench-specific LRE/FrugalGPT artifact package, calibrated on validation only, and the fail-closed validator returned `status=valid` with all 12 internal file hashes verified and `held_out_test_access=false`.
+
+See [Phase 2 Run #5 results](PHASE2-RUN-5-RESULTS.md) for metrics, provenance, artifact ID/digest, attestation and retention deadline.
+
+The loader still exposes validated paths/calibrated values rather than loading weights or running inference. The current loader tests use synthetic fixtures; a real-package loader/integration smoke test and explicit deployment bootstrap remain outstanding. The MiniLM snapshot is not embedded in the final package and must be supplied at its exact pinned revision by the deployment environment.
+
+Phase 3 evaluation remains gated and requires a frozen protocol and separate explicit user authorization. Do not use held-out/test rows for training, calibration, tuning or development feedback.
