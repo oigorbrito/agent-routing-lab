@@ -135,6 +135,13 @@ jobs:
               env.write(f"PHASE2_PACKAGE={roots[0].parent}\n")
           print(f"Phase 2 package root: {roots[0].parent}")
           PY
+      - name: Preserve the immutable Phase 2 training package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: routerbench-phase2-trained-artifacts-preserved
+          path: ${{ runner.temp }}/routerbench-phase2.zip
+          if-no-files-found: error
+          retention-days: 90
       - name: Execute trained native LRE router and verifier
         working-directory: project
         run: |
