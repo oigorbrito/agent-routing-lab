@@ -85,6 +85,8 @@ jobs:
 
       - name: Validate and provision native FrugalGPT runtime
         working-directory: project
+        env:
+          PYTHONPATH: ${{ github.workspace }}/project
         run: |
           package="$(cat "$RUNNER_TEMP/phase2-root.txt")"
           python scripts/validate_phase2_artifacts.py --artifacts-dir "$package"
