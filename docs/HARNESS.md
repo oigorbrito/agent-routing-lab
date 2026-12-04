@@ -165,9 +165,10 @@ credential discovery, training, artifact download, or benchmark execution.
 execution boundary for a concrete SDK adapter. It serializes invocations,
 reserves each call slot before invoking the adapter, passes the remaining
 cumulative USD budget and request timeout into every call, rejects unknown
-provider cost, validates reported cost, and refuses further calls after either
-limit is reached. Its six unit tests cover budget propagation, call caps,
-unknown/over-budget cost, elapsed timeout detection, and invalid limits.
+provider cost, validates reported cost using decimal-safe cumulative accounting, and refuses
+further calls after either limit is reached. Its nine unit tests cover budget propagation, decimal-safe cumulative accounting,
+call caps, unknown/over-budget billing, transport failures, elapsed timeout
+detection, concurrent invocation serialization, and invalid limits.
 
 A concrete provider adapter must honor the supplied `timeout_seconds` and
 `max_cost_usd` at the transport/provider layer. The guard can detect a timeout
