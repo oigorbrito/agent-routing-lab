@@ -109,7 +109,7 @@ Jules is read-only during its announced sunset period and is not the fresh-train
 
 **Exit:** the harness can be configured to assemble either supported native execution path, with clear ownership and no hidden initialization. This is an assembly milestone, not a performance or quality claim.
 
-### Phase 2 — training and artifact preparation (IN PROGRESS; EXECUTION NOT STARTED)
+### Phase 2 — training and artifact preparation (TRAINING AND ARTIFACT VALIDATION COMPLETE; INTEGRATION SMOKE PENDING)
 
 **Goal:** produce the task/model-pool-specific artifacts required by the selected native modules, with a process-level boundary that cannot access held-out test outcomes.
 
