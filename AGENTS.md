@@ -44,3 +44,16 @@ A pending external cost, quota, credential, or scheduling dependency is a **scop
 - Do not execute held-out inference, compute benchmark metrics, or claim a comparison until real Phase 2 artifacts pass `scripts/validate_phase2_artifacts.py` and evaluation inputs/configuration are frozen.
 - Required CI must not depend on paid provider APIs, external Jules execution, or model-training quota. Keep live/cost-bearing checks opt-in and isolated from required offline checks.
 - Report blockers at the narrowest affected task; do not mark all subsequent implementation work as blocked.
+
+
+## Evidence-backed delegation handoffs
+
+At an actual agent-to-agent delegation boundary, use the versioned contract in `harness.handoff` and validate it before the receiving agent treats work as accepted.
+
+- Structured fields are authoritative; free-form notes are supplementary.
+- Include the objective, expected output, authorized and out-of-scope paths, constraints/tool limits, supported premises with evidence references, actions/artifacts, validation results, and evidenced acceptance criteria.
+- Missing, refuting, or insufficient premise evidence; failed validation; or unmet/unevidenced acceptance criteria must not produce an accepted handoff.
+- Preserve `rejected`, `blocked`, and `inconclusive` statuses. Never silently promote them to success.
+- This contract is opt-in for delegation boundaries. Existing single-agent flows remain unchanged.
+- The validator checks structure and declared evidence classifications; it does not independently establish source truth or enforce filesystem permissions.
+- See `docs/HANDOFF-CONTRACT.md` and its synthetic tests.
