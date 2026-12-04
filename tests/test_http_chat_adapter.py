@@ -106,12 +106,22 @@ class ChatCompletionsHTTPAdapterTests(unittest.TestCase):
         with self.assertRaises(ChatCompletionsError):
             self.make_adapter()("hello", timeout_seconds=2, max_cost_usd=0.001)
 
-    def test_http_error_does_not_expose_authorization_header(self):
+    def test_http_error_does_not_expose_authorization_or_untrusted_body(self):
         _Handler.status = 401
+        _Handler.response_body = {"error": "credential fixture-secret was rejected"}
         with self.assertRaises(ChatCompletionsError) as caught:
             self.make_adapter()("hello", timeout_seconds=2, max_cost_usd=0.001)
         self.assertNotIn("fixture-secret", str(caught.exception))
+        self.assertNotIn("credential", str(caught.exception))
         self.assertIn("HTTP 401", str(caught.exception))
+
+    def test_preflight_estimate_includes_system_prompt(self):
+        adapter = self.make_adapter(max_output_tokens=20)
+        # This budget covers the old task-only estimate but not the system
+        # prompt plus task; rejection must happen before the HTTP request.
+        with self.assertRaisesRegex(ChatCompletionsError, "exceeds remaining budget"):
+            adapter("x", timeout_seconds=2, max_cost_usd=0.000045)
+        self.assertEqual(_Handler.requests, [])
 
     def test_non_local_http_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "HTTPS"):
