@@ -150,7 +150,7 @@ def _closed_port_url() -> str:
     return f"http://127.0.0.1:{port}"
 
 
-def run_scenario(scenario: Scenario) -> dict[str, Any]:
+def run_scenario(scenario: Scenario, trace_store=None) -> dict[str, Any]:
     import threading
 
     release = threading.Event()
@@ -179,7 +179,12 @@ def run_scenario(scenario: Scenario) -> dict[str, Any]:
         request = RunRequest(task="smoke task", weak_model_id=WEAK, strong_model_id=STRONG,
                              request_id=scenario.name, max_calls=4, max_depth=2, **scenario.request)
         started = time.monotonic()
-        result = CascadeEngine(models, WeakFirstStrategy(_accept_strong_only)).run(request)
+        strategy = WeakFirstStrategy(_accept_strong_only)
+        if trace_store is None:
+            result = CascadeEngine(models, strategy).run(request)
+        else:
+            from observability import observed_run
+            result, _ = observed_run(models, strategy, request, trace_store, run_id=f"smoke-{scenario.name}")
         duration_ms = (time.monotonic() - started) * 1000
         provider_requests = ({m: len(provider.requests(m)) for m in (WEAK, STRONG)}
                              if provider is not None else {WEAK: 0, STRONG: 0})
@@ -214,12 +219,12 @@ def _report(scenario: Scenario, result, duration_ms: float, provider_requests: d
     }
 
 
-def run_all(only: list[str] | None = None) -> list[dict[str, Any]]:
+def run_all(only: list[str] | None = None, trace_store=None) -> list[dict[str, Any]]:
     selected = [s for s in SCENARIOS if not only or s.name in only]
     if only and len(selected) != len(only):
         missing = sorted(set(only) - {s.name for s in SCENARIOS})
         raise SystemExit(f"unknown scenario(s): {', '.join(missing)}")
-    return [run_scenario(s) for s in selected]
+    return [run_scenario(s, trace_store) for s in selected]
 
 
 def render(rows: list[dict[str, Any]]) -> str:
@@ -237,13 +242,43 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Offline end-to-end smoke test against a local simulator.")
     parser.add_argument("--report", type=Path, help="write a JSON report to this path")
     parser.add_argument("--only", action="append", help="run only the named scenario (repeatable)")
+    parser.add_argument("--trace-db", type=Path,
+                        help="persist a redacted trace per scenario in a NEW SQLite file and report metrics")
     args = parser.parse_args(argv)
-    rows = run_all(args.only)
+
+    trace_store = None
+    if args.trace_db is not None:
+        if args.trace_db.exists():
+            raise SystemExit(f"refusing to append to an existing trace database: {args.trace_db}")
+        from observability import SqliteRunStore
+        args.trace_db.parent.mkdir(parents=True, exist_ok=True)
+        trace_store = SqliteRunStore(str(args.trace_db))
+    try:
+        rows = run_all(args.only, trace_store)
+        trace_summary = None
+        if trace_store is not None:
+            from observability import compute_metrics
+            problems = {run["run_id"]: trace_store.verify_trace(run["run_id"]) for run in trace_store.runs()}
+            problems = {run_id: found for run_id, found in problems.items() if found}
+            if problems:
+                print(f"TRACE INTEGRITY PROBLEMS: {problems}", file=sys.stderr)
+                return 1
+            trace_summary = compute_metrics(trace_store)
+    finally:
+        if trace_store is not None:
+            trace_store.close()
+
     print(render(rows))
+    if trace_summary is not None:
+        print(f"\ntraces: {trace_summary['total_runs']} runs persisted, integrity verified; "
+              f"by_status={trace_summary['by_status']}")
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(json.dumps({"scenarios": rows, "all_passed": all(r["passed"] for r in rows)},
-                                          indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+        payload = {"scenarios": rows, "all_passed": all(r["passed"] for r in rows)}
+        if trace_summary is not None:
+            payload["trace_metrics"] = trace_summary
+        args.report.write_text(json.dumps(payload, indent=2, sort_keys=True) + chr(10),
+                               encoding="utf-8", newline=chr(10))
     return 0 if all(row["passed"] for row in rows) else 1
 
 

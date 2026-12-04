@@ -1,120 +1,173 @@
-"""SQLite-backed external key-value memory with provenance and vector retrieval."""
+"""SQLite implementation of the governed memory store (standard library only).
+
+Guarantees, all enforced here and covered by tests:
+
+- Keys are unique *within a scope*. The same key may exist in two scopes without
+  any interaction between them.
+- A write that would overwrite an existing key is refused (``MemoryConflictError``).
+  Updates use supersession: write a new key that names the old one.
+- Supersession must target an active entry in the same scope. Cross-scope
+  supersession is refused (``MemoryScopeError``). The old entry is kept, with a
+  pointer to its successor, so the audit trail survives.
+- Freshness is a TTL: an entry older than ``freshness_seconds`` is excluded from
+  lookup and from retrieval. It is not deleted.
+- Deletion is soft and idempotent. Inactive records can still be read explicitly.
+- Every entry carries a source reference, a scope, a timestamp and a confidence.
+
+The file database persists across connections, so sessions can be tested by closing
+a store and reopening it.
+"""
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
-import math
 import sqlite3
-import time
-from typing import Iterable
+import threading
 
+from .interface import MemoryConflictError, MemoryEntry, MemoryScopeError, check_scope
 
-@dataclass(frozen=True)
-class MemoryEntry:
-    key: str
-    value: str
-    source_ref: str
-    scope: str
-    timestamp: float
-    confidence: float
-    freshness_seconds: float | None = None
-    embedding: tuple[float, ...] | None = None
-    supersedes_key: str | None = None
+SCHEMA_VERSION = 2
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS memory_meta(version INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS memory(
+    scope TEXT NOT NULL,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    source_ref TEXT NOT NULL,
+    timestamp REAL NOT NULL,
+    confidence REAL NOT NULL,
+    freshness_seconds REAL,
+    embedding TEXT,
+    supersedes TEXT,
+    superseded_by TEXT,
+    deleted INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (scope, key)
+);
+"""
 
 
 class SQLiteEkvMemory:
-    """Small replaceable store; embedding generation is deliberately caller-owned."""
+    """Governed external key-value memory. Embeddings are supplied by the caller."""
 
     def __init__(self, database: str = ":memory:") -> None:
-        self._db = sqlite3.connect(database)
+        self._lock = threading.RLock()
+        self._db = sqlite3.connect(database, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
-        self._db.execute("""
-            CREATE TABLE IF NOT EXISTS memory (
-                key TEXT PRIMARY KEY, value TEXT NOT NULL, source_ref TEXT NOT NULL,
-                scope TEXT NOT NULL, timestamp REAL NOT NULL, confidence REAL NOT NULL,
-                freshness_seconds REAL, embedding TEXT, superseded INTEGER NOT NULL DEFAULT 0,
-                deleted INTEGER NOT NULL DEFAULT 0
-            )
-        """)
-        self._db.commit()
+        try:
+            with self._db:
+                self._db.executescript(_SCHEMA)
+                row = self._db.execute("SELECT version FROM memory_meta").fetchone()
+                if row is None:
+                    self._db.execute("INSERT INTO memory_meta(version) VALUES (?)", (SCHEMA_VERSION,))
+                elif row["version"] != SCHEMA_VERSION:
+                    raise MemoryStoreSchemaError(f"unsupported memory schema version {row['version']}")
+        except BaseException:
+            self._db.close()
+            raise
 
     def close(self) -> None:
-        self._db.close()
+        with self._lock:
+            self._db.close()
+
+    # -- writes ---------------------------------------------------------------
 
     def put(self, entry: MemoryEntry) -> None:
-        if not entry.key.strip() or not entry.value.strip() or not entry.source_ref.strip() or not entry.scope.strip():
-            raise ValueError("key, value, source_ref and scope must be non-empty")
-        if not math.isfinite(entry.timestamp) or not math.isfinite(entry.confidence) or not 0 <= entry.confidence <= 1:
-            raise ValueError("timestamp must be finite and confidence must be between 0 and 1")
-        if entry.freshness_seconds is not None and (not math.isfinite(entry.freshness_seconds) or entry.freshness_seconds < 0):
-            raise ValueError("freshness_seconds must be finite and non-negative")
-        if entry.embedding is not None and (not entry.embedding or any(not math.isfinite(x) for x in entry.embedding)):
-            raise ValueError("embedding must be a non-empty finite vector")
-        if entry.supersedes_key == entry.key:
-            raise ValueError("an entry cannot supersede itself")
-        with self._db:
-            if entry.supersedes_key:
-                cursor = self._db.execute(
-                    "UPDATE memory SET superseded=1 WHERE key=? AND deleted=0",
-                    (entry.supersedes_key,),
+        with self._lock, self._db:
+            exists = self._db.execute(
+                "SELECT 1 FROM memory WHERE scope=? AND key=?", (entry.scope, entry.key)
+            ).fetchone()
+            if exists is not None:
+                raise MemoryConflictError(
+                    f"key {entry.key!r} already exists in scope {entry.scope!r}; use supersession to update it"
                 )
-                if cursor.rowcount != 1:
-                    raise KeyError(f"superseded key not found: {entry.supersedes_key}")
+            if entry.supersedes is not None:
+                target = self._db.execute(
+                    "SELECT superseded_by, deleted FROM memory WHERE scope=? AND key=?",
+                    (entry.scope, entry.supersedes),
+                ).fetchone()
+                if target is None or target["deleted"] or target["superseded_by"] is not None:
+                    raise MemoryScopeError(
+                        f"supersession target {entry.supersedes!r} is not an active entry in scope {entry.scope!r}"
+                    )
+                self._db.execute(
+                    "UPDATE memory SET superseded_by=? WHERE scope=? AND key=?",
+                    (entry.key, entry.scope, entry.supersedes),
+                )
             self._db.execute(
-                """INSERT INTO memory
-                (key,value,source_ref,scope,timestamp,confidence,freshness_seconds,embedding)
-                VALUES (?,?,?,?,?,?,?,?)""",
-                (entry.key, entry.value, entry.source_ref, entry.scope, entry.timestamp,
-                 entry.confidence, entry.freshness_seconds,
-                 json.dumps(entry.embedding) if entry.embedding is not None else None),
+                "INSERT INTO memory(scope,key,value,source_ref,timestamp,confidence,freshness_seconds,"
+                "embedding,supersedes,superseded_by,deleted) VALUES (?,?,?,?,?,?,?,?,?,NULL,0)",
+                (entry.scope, entry.key, entry.value, entry.source_ref, entry.timestamp, float(entry.confidence),
+                 entry.freshness_seconds,
+                 json.dumps(list(entry.embedding)) if entry.embedding is not None else None,
+                 entry.supersedes),
             )
 
-    def get(self, key: str, *, include_inactive: bool = False, now: float | None = None) -> MemoryEntry | None:
-        row = self._db.execute("SELECT * FROM memory WHERE key=?", (key,)).fetchone()
-        if row is None or (not include_inactive and (row["deleted"] or row["superseded"])):
-            return None
-        if not include_inactive and self._stale(row, time.time() if now is None else now):
-            return None
-        return self._entry(row)
-
-    def retrieve_dense(self, query_embedding: Iterable[float], *, scope: str, k: int = 5,
-                       now: float | None = None) -> list[MemoryEntry]:
-        query = tuple(float(x) for x in query_embedding)
-        if not query or any(not math.isfinite(x) for x in query) or k < 1:
-            raise ValueError("query embedding must be finite/non-empty and k must be positive")
-        rows = self._db.execute(
-            "SELECT * FROM memory WHERE scope=? AND deleted=0 AND superseded=0 AND embedding IS NOT NULL",
-            (scope,),
-        ).fetchall()
-        ranked = []
-        current = time.time() if now is None else now
-        for row in rows:
-            if self._stale(row, current):
-                continue
-            vector = tuple(json.loads(row["embedding"]))
-            if len(vector) != len(query):
-                continue
-            denom = math.sqrt(sum(x*x for x in query) * sum(x*x for x in vector))
-            score = sum(a*b for a, b in zip(query, vector)) / denom if denom else 0.0
-            ranked.append((score, row["timestamp"], self._entry(row)))
-        ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
-        return [item[2] for item in ranked[:k]]
-
-    def delete(self, key: str) -> bool:
-        with self._db:
-            cursor = self._db.execute("UPDATE memory SET deleted=1 WHERE key=? AND deleted=0", (key,))
+    def delete(self, scope: str, key: str) -> bool:
+        check_scope(scope)
+        with self._lock, self._db:
+            cursor = self._db.execute(
+                "UPDATE memory SET deleted=1 WHERE scope=? AND key=? AND deleted=0", (scope, key)
+            )
             return cursor.rowcount == 1
 
-    @staticmethod
-    def _stale(row: sqlite3.Row, now: float) -> bool:
-        ttl = row["freshness_seconds"]
-        return ttl is not None and now > row["timestamp"] + ttl
+    # -- reads ----------------------------------------------------------------
 
-    @staticmethod
-    def _entry(row: sqlite3.Row) -> MemoryEntry:
-        return MemoryEntry(
-            key=row["key"], value=row["value"], source_ref=row["source_ref"], scope=row["scope"],
-            timestamp=row["timestamp"], confidence=row["confidence"],
-            freshness_seconds=row["freshness_seconds"],
-            embedding=tuple(json.loads(row["embedding"])) if row["embedding"] else None,
-        )
+    def get(self, scope: str, key: str, *, now: float, include_inactive: bool = False) -> MemoryEntry | None:
+        check_scope(scope)
+        with self._lock:
+            row = self._db.execute("SELECT * FROM memory WHERE scope=? AND key=?", (scope, key)).fetchone()
+        if row is None:
+            return None
+        if include_inactive:
+            return _entry(row)
+        if row["deleted"] or row["superseded_by"] is not None or _stale(row, now):
+            return None
+        return _entry(row)
+
+    def active_entries(self, scope: str, *, now: float) -> list[MemoryEntry]:
+        """Entries a strategy may rank: same scope, not deleted, not superseded, not stale."""
+        check_scope(scope)
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT * FROM memory WHERE scope=? AND deleted=0 AND superseded_by IS NULL ORDER BY key",
+                (scope,),
+            ).fetchall()
+        return [_entry(row) for row in rows if not _stale(row, now)]
+
+    def history(self, scope: str) -> list[MemoryEntry]:
+        """Every record in a scope, including inactive ones. For audit only."""
+        check_scope(scope)
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM memory WHERE scope=? ORDER BY key", (scope,)).fetchall()
+        return [_entry(row) for row in rows]
+
+    def storage_bytes(self) -> dict[str, int]:
+        """Deterministic content accounting: UTF-8 bytes of stored text, and of embeddings."""
+        with self._lock:
+            content = self._db.execute(
+                "SELECT COALESCE(SUM(LENGTH(CAST(scope AS BLOB))+LENGTH(CAST(key AS BLOB))"
+                "+LENGTH(CAST(value AS BLOB))+LENGTH(CAST(source_ref AS BLOB))"
+                "+COALESCE(LENGTH(CAST(supersedes AS BLOB)),0)),0) FROM memory"
+            ).fetchone()[0]
+            embeddings = self._db.execute(
+                "SELECT COALESCE(SUM(LENGTH(CAST(embedding AS BLOB))),0) FROM memory"
+            ).fetchone()[0]
+        return {"content_bytes": int(content), "embedding_bytes": int(embeddings)}
+
+
+class MemoryStoreSchemaError(RuntimeError):
+    """The database was written by an incompatible schema version. It is refused, not migrated silently."""
+
+
+def _stale(row: sqlite3.Row, now: float) -> bool:
+    ttl = row["freshness_seconds"]
+    return ttl is not None and now > row["timestamp"] + ttl
+
+
+def _entry(row: sqlite3.Row) -> MemoryEntry:
+    return MemoryEntry(
+        scope=row["scope"], key=row["key"], value=row["value"], source_ref=row["source_ref"],
+        timestamp=row["timestamp"], confidence=row["confidence"], freshness_seconds=row["freshness_seconds"],
+        embedding=tuple(json.loads(row["embedding"])) if row["embedding"] else None,
+        supersedes=row["supersedes"],
+    )

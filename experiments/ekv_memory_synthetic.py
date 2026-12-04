@@ -1,44 +1,37 @@
-"""Offline synthetic retrieval comparison; no external embeddings or private data."""
+"""Offline, synthetic equal-budget comparison of memory retrieval strategies.
+
+Runs both strategies on the same governed store built from seeded synthetic sessions.
+Prints the deterministic report as JSON. Latency is printed only with --latency,
+because it depends on the machine and must not be compared across machines.
+
+No embedding provider, no network, no private data and no held-out benchmark data is used.
+"""
 from __future__ import annotations
 
+import argparse
 import json
-from memory import MemoryEntry, SQLiteEkvMemory
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from memory.evaluation import run_comparison  # noqa: E402
 
 
-SESSIONS = (
-    ("s1", "remember project uses sqlite", (1.0, 0.0)),
-    ("s2", "routing cascade requires verifier", (0.0, 1.0)),
-    ("s3", "sqlite memory keeps provenance", (0.9, 0.1)),
-)
-
-
-def main():
-    store = SQLiteEkvMemory()
-    try:
-        for index, (session, value, vector) in enumerate(SESSIONS):
-            store.put(MemoryEntry(
-                key=f"fixture:{index}", value=value, source_ref=f"synthetic://{session}",
-                scope="fixture", timestamp=100.0 + index, confidence=1.0, embedding=vector,
-            ))
-        queries = ((1.0, 0.0, "fixture:0"), (0.0, 1.0, "fixture:1"))
-        rows = []
-        for query, expected in ((q, key) for qx, qy, key in queries for q in [(qx, qy)]):
-            retrieved = store.retrieve_dense(query, scope="fixture", k=2, now=200.0)
-            rows.append({"expected": expected, "retrieved": [item.key for item in retrieved],
-                         "hit_at_2": expected in [item.key for item in retrieved]})
-        report = {
-            "evidence_scope": "synthetic_fixtures_only",
-            "queries": len(rows),
-            "recall_at_2": sum(row["hit_at_2"] for row in rows) / len(rows),
-            "stored_entries": len(SESSIONS),
-            "storage_bytes": store._db.execute("SELECT SUM(LENGTH(key)+LENGTH(value)+LENGTH(source_ref)+LENGTH(embedding)) FROM memory").fetchone()[0],
-            "embedding_token_cost": "not_measured_fixture_vectors_only",
-            "baseline_comparison": "not_claimed_no_existing_equivalent_baseline",
-        }
-        print(json.dumps(report, indent=2, sort_keys=True))
-    finally:
-        store.close()
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--latency", action="store_true", help="also print machine-dependent latency")
+    args = parser.parse_args(argv)
+    with tempfile.TemporaryDirectory() as tmp:
+        report, latency = run_comparison(args.seed, Path(tmp) / "memory.sqlite")
+    print(json.dumps(report, indent=2, sort_keys=True))
+    if args.latency:
+        print(json.dumps(latency, indent=2, sort_keys=True))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
