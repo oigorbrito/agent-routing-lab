@@ -1,6 +1,6 @@
 # Live-provider test plan (Bloco 2): readiness and authorization request
 
-**Status:** prepared and validated offline. **No provider call has been made.** The first call requires explicit operator authorization, a budget decision, and a credential entered by the operator. Research date: **2026-12-04**.
+**Status (2026-12-04): executed once, PASS operational.** The single authorized call returned `status=success`. See [BLOCO2-RUN01-RESULT.md](BLOCO2-RUN01-RESULT.md). The sections below are the pre-execution plan, kept as recorded. Research date: **2026-12-04**.
 
 ## 1. Result of the availability research
 

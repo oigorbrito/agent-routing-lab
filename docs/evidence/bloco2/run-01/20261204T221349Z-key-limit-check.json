@@ -1,0 +1,12 @@
+{
+  "auth_reference": "AUTH-BLOCO2-RUN01-2026-12-04",
+  "started_utc": "20261204T221349Z",
+  "cap_usd": 0.01,
+  "config_sha256": "e4a1f4557d7fd235e9bd33cc50c227768bccb938e1fca4b42830681ac4dc92c6",
+  "key_limit_check": {
+    "label": "<redacted>",
+    "limit": 0.01,
+    "limit_remaining": 0.01,
+    "usage": 0
+  }
+}
