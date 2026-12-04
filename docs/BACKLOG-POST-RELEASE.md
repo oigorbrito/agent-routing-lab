@@ -1,6 +1,6 @@
-# Backlog after v1.0
+# Backlog after v0.0.1
 
-Items here do not block v1.0. Each one needs its own decision and, where noted, a separate authorization. Nothing in this list is a claim of current capability.
+Items here do not block the project, and none is required for v0.0.1. Each one needs its own decision and, where noted, a separate authorization. Nothing in this list is a claim of current capability.
 
 ## Scientific track
 
@@ -15,7 +15,7 @@ Items here do not block v1.0. Each one needs its own decision and, where noted, 
 
 | Item | Current state | Note |
 |---|---|---|
-| Verifier-gated specialist-first cascade (PR #42, issue #38) | Open, not merged, synthetic experiment | Optional. Merge only if the experiment is wanted. It does not affect v1.0 |
+| Verifier-gated specialist-first cascade (PR #42, issue #38) | Open, not merged, synthetic experiment | Optional. Merge only if the experiment is wanted. It does not affect v0.0.1 |
 | EKV memory prototype | Merged and tested. Not used by the runtime by default | Migration needs a comparison against a baseline that the repository does not yet have |
 | Phase 3 evaluator | Merged and tested on synthetic fixtures | Its first use on real data belongs to the benchmark item above |
 
@@ -23,7 +23,7 @@ Items here do not block v1.0. Each one needs its own decision and, where noted, 
 
 | Item | Note |
 |---|---|
-| Off-host backup of the Phase 2 package | Is a v1.0 delivery risk, listed in `BLOCO3-SCIENTIFIC-CLOSURE.md` section 9. Not a backlog item if v1.0 is published |
+| Off-host backup of the Phase 2 package | Was a delivery risk before v0.0.1, listed in `BLOCO3-SCIENTIFIC-CLOSURE.md` section 9. Resolved for v0.0.1 by an off-host copy confirmed by the owner |
 | Hosted serving, authentication, rate limits, retries, monitoring, SLOs | Explicitly outside the harness scope; deployment-specific |
 | Additional provider adapters | The adapter is provider-neutral for OpenAI-compatible Chat Completions. Other protocols would be new work |
 | Billed-cost reconciliation automation | The estimate is a rate-card calculation. Reading provider usage would be a new feature |
