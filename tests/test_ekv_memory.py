@@ -1,3 +1,4 @@
+import sqlite3
 import unittest
 
 from memory import MemoryEntry, SQLiteEkvMemory
@@ -30,6 +31,12 @@ class EkvMemoryTests(unittest.TestCase):
         self.store.put(self.entry("old", "old value", timestamp=10, freshness_seconds=5))
         self.assertIsNone(self.store.get("old", now=16))
         self.assertEqual(self.store.retrieve_dense((1, 0), scope="project", now=16), [])
+
+    def test_conflicting_key_is_rejected_without_overwrite(self):
+        self.store.put(self.entry("decision", "original"))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.store.put(self.entry("decision", "conflicting"))
+        self.assertEqual(self.store.get("decision", now=101).value, "original")
 
     def test_supersession_hides_old_and_keeps_history(self):
         self.store.put(self.entry("v1", "old"))
