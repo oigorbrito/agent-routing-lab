@@ -319,3 +319,11 @@ The evaluator code is in `main`. No held-out evaluation has been run and none is
 - Explicit provider choice, endpoint, rate cards, budget and credential provisioning (user authorization required).
 - An off-host backup of the package (user action; the local second copy on C: is on the same machine).
 - License decision (OSPS-LE-03.01 is a GAP in the local harness, report-only).
+
+## Live status update — Bloco 2 closure (2026-12-04)
+
+- **Bloco 2, run 01: PASS (operational).** One provider call, authorized under AUTH-BLOCO2-RUN01-2026-12-04, returned `status=success` through the real CLI, with the trained LRE artifacts. Details, evidence hashes and the factual caveats: [BLOCO2-RUN01-RESULT.md](BLOCO2-RUN01-RESULT.md) and `evidence/bloco2/run-01/MANIFEST.json`.
+- **Substitute models.** The run used `mistralai/mistral-small-2603` and `openai/gpt-5.6-sol` as `operational-smoke-only`. The calibration of the trained artifacts does not apply to them. The run makes no scientific claim.
+- **Cost.** The recorded US$ 0.0000312 is a rate-card estimate. The billed amount is an open reconciliation item.
+- **Open, non-blocking:** billed reconciliation; operator confirmation of credential removal and key revocation; merge of PR #52 (CI green, awaiting authorization).
+- **Bloco 3:** decision recorded in [BLOCO3-METHODOLOGICAL-DECISION.md](BLOCO3-METHODOLOGICAL-DECISION.md). Recommended: no held-out or benchmark work; the Phase 2 audit stays INCOMPLETE with its two NOT_VERIFIABLE items open.
