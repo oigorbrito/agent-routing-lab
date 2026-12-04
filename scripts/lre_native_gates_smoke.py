@@ -20,6 +20,7 @@ from adapter_lab.contract import EvaluationRequest
 from adapters.llm_routing_engine import LLMRoutingEngineAdapter
 from cascade import CascadeEngine, LLMRoutingEngineStrategy, RunRequest
 from cascade.testing import FakeModel
+from harness import HarnessRuntime, LREBindings, ModelBinding
 from benchmark.phase2_artifacts import validate_phase2_artifacts
 from benchmark.phase2_inputs import EXPECTED_EMBED_MODEL_ID, EXPECTED_EMBED_REVISION
 from scripts.provision_phase2_embedding import provision_embedding
@@ -214,6 +215,64 @@ def main() -> int:
     ):
         raise SystemExit(f"composed engine used an invalid model sequence: {engine_call_ids}")
 
+    # Exercise the public HarnessRuntime entry point as well, not only
+    # CascadeEngine directly. This is the same injection surface a deployment
+    # factory uses, with local deterministic model callables.
+    harness_weak = FakeModel(
+        EXPECTED_WEAK, [cascade_answer], estimated_cost=0.001,
+    )
+    harness_strong = FakeModel(
+        EXPECTED_STRONG, ["Deterministic offline harness strong-tier response."],
+        estimated_cost=0.002,
+    )
+    runtime = HarnessRuntime(
+        models={
+            EXPECTED_WEAK: ModelBinding(
+                EXPECTED_WEAK, harness_weak.generate, estimated_cost=0.001,
+            ),
+            EXPECTED_STRONG: ModelBinding(
+                EXPECTED_STRONG, harness_strong.generate, estimated_cost=0.002,
+            ),
+        },
+        lre=LREBindings(
+            query_embedding=tuple(encoder.encode(
+                cascade_prompt, normalize_embeddings=True
+            ).tolist()),
+            answer_embedder=lambda answer: encoder.encode(
+                answer, normalize_embeddings=True
+            ).tolist(),
+            router_artifact_dir=str(router_dir),
+            verifier_artifact_dir=str(verifier_dir),
+            weak_model_id=EXPECTED_WEAK,
+            strong_model_id=EXPECTED_STRONG,
+        ),
+        execution_path="lre",
+    )
+    try:
+        harness_result = runtime.run(RunRequest(
+            task=cascade_prompt,
+            weak_model_id=EXPECTED_WEAK,
+            strong_model_id=EXPECTED_STRONG,
+            max_calls=2,
+            max_depth=2,
+            max_cost=0.01,
+            request_id="phase2-lre-harness-runtime-smoke",
+        ))
+    finally:
+        runtime.close()
+    harness_call_ids = [call["model_id"] for call in harness_result.model_calls]
+    if harness_result.status != "completed" or not harness_result.final_answer:
+        raise SystemExit(
+            f"HarnessRuntime did not complete: status={harness_result.status}, "
+            f"reason={harness_result.reason}"
+        )
+    if harness_result.execution_path != "lre" or not harness_call_ids:
+        raise SystemExit("HarnessRuntime did not execute the configured LRE path")
+    if harness_call_ids[0] != EXPECTED_WEAK or harness_call_ids not in (
+        [EXPECTED_WEAK], [EXPECTED_WEAK, EXPECTED_STRONG]
+    ):
+        raise SystemExit(f"HarnessRuntime used an invalid model sequence: {harness_call_ids}")
+
     evidence = {
         "status": "passed",
         "upstream_commit": revision,
@@ -231,6 +290,14 @@ def main() -> int:
             "synthetic_total_cost": engine_result.total_cost,
             "terminal_reason": engine_result.reason,
             "composition": "CascadeEngine -> LLMRoutingEngineStrategy -> native trained LRE router/verifier",
+        },
+        "harness_runtime": {
+            "status": harness_result.status,
+            "execution_path": harness_result.execution_path,
+            "calls": harness_call_ids,
+            "final_answer": harness_result.final_answer,
+            "total_cost": harness_result.total_cost,
+            "trace_scope": harness_result.trace_scope,
         },
         "model_pair": [EXPECTED_WEAK, EXPECTED_STRONG],
         "embedding": {
