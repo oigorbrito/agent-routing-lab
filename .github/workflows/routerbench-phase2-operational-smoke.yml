@@ -56,13 +56,13 @@ jobs:
 
       - name: Download the immutable successful Phase 2 artifact
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           archive="$RUNNER_TEMP/routerbench-phase2.zip"
           curl --fail --location --retry 3 \
-            -H "Authorization: Bearer \${GH_TOKEN}" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/\${GITHUB_REPOSITORY}/actions/artifacts/15764298228/zip" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/15764298228/zip" \
             --output "$archive"
           python - <<'PY'
           import os, zipfile
@@ -121,7 +121,7 @@ jobs:
       - name: Load trained scorers and execute native FrugalGPT cascade
         working-directory: project
         env:
-          HF_HOME: \${{ runner.temp }}/huggingface
+          HF_HOME: ${{ runner.temp }}/huggingface
         run: |
           set -o pipefail
           python scripts/frugalgpt_native_cascade_smoke.py \
@@ -140,7 +140,7 @@ jobs:
         with:
           name: routerbench-phase2-native-smoke
           path: |
-            \${{ runner.temp }}/phase2-native-runtime/runtime-manifest.json
-            \${{ runner.temp }}/phase2-native-runtime/smoke-result.json
+            ${{ runner.temp }}/phase2-native-runtime/runtime-manifest.json
+            ${{ runner.temp }}/phase2-native-runtime/smoke-result.json
           if-no-files-found: warn
           retention-days: 7
