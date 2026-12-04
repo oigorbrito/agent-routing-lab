@@ -42,7 +42,7 @@ def main(argv=None) -> int:
         runtime = candidate
         response = runtime.run(request)
         print(json.dumps(asdict(response), ensure_ascii=False, default=str))
-        return 0 if response.status == "completed" else 1
+        return 0 if response.status == "success" else 1
     except Exception as exc:
         print(f"harness execution failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2

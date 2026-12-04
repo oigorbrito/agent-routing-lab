@@ -43,10 +43,10 @@ class Phase3EvaluatorTests(unittest.TestCase):
         }
         self._write_manifest()
         self.runs = [
-            {"query_id": self.rows[0]["query_id"], "status": "completed",
+            {"query_id": self.rows[0]["query_id"], "status": "success",
              "calls": [{"model_id": EXPECTED_MODEL_PAIR["weak"], "actual_cost": 0.01}],
              "answer_model_id": EXPECTED_MODEL_PAIR["weak"]},
-            {"query_id": self.rows[1]["query_id"], "status": "completed",
+            {"query_id": self.rows[1]["query_id"], "status": "success",
              "calls": [{"model_id": EXPECTED_MODEL_PAIR["weak"], "actual_cost": 0.01},
                        {"model_id": EXPECTED_MODEL_PAIR["strong"], "actual_cost": 0.04}],
              "answer_model_id": EXPECTED_MODEL_PAIR["strong"]},
