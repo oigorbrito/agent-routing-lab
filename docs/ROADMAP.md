@@ -1,11 +1,10 @@
-## Current verified status — 2026-12-03
+## Current verified status — 2026-12-04
 
-Phase 1 harness assembly remains complete for the initial supported scope. Phase 2 training/artifact production remains incomplete: run [46920349972](https://github.com/oigorbrito/agent-routing-lab/actions/runs/46920349972) was cancelled, no artifact was published, and the next step is a resumable/checkpointed execution design or feasible non-paid compute. Phase 3 held-out evaluation remains blocked pending validated Phase 2 artifacts and separate explicit authorization.
+Phase 1 harness assembly is complete for the supported initial scope. Phase 2 train/validation artifacts were produced, provenance-validated and hash-verified; the immutable package is retained through the PR verification workflow. PR #35 adds native provisioning and offline execution for both trained paths. Its latest required workflow [47249225351](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47249225351) completed successfully with all four jobs passing on head `e67b25407417715fe74eb38891b0df0041703906`. Native FrugalGPT and LRE smokes passed with synthetic provider/model fixtures; no real provider calls or held-out/test access occurred.
 
-Reliability PRs #21, #22 and #23 are merged. PR #25 (portable Phase 2 handoff/loader) and PR #27 (synthetic recovery invariants) are also merged. PR #26 was closed without merge as superseded by #27. PR #24 was closed without merge and replaced by PR #28, a clean documentation-only PR based on current main. PR #28's initial head passed all three required CI jobs; its current head and CI must be rechecked after the live-status correction commit. No merge is implied or authorized.
+PR [#35](https://github.com/oigorbrito/agent-routing-lab/pull/35) remains open and unmerged. Successful CI is not merge authorization. Phase 3 held-out comparative evaluation remains separately gated and requires explicit user authorization. Live provider connectivity, credentials, hosted serving, monitoring and production SLOs have not been exercised.
 
-See [Project Status and Remaining Work](PROJECT-STATUS-AND-REMAINING-WORK.md) for the dated evidence and limitations. The planning detail below should be read subject to this current status update.
-
+Reliability PRs #21, #22 and #23, and the previously listed #25 and #27, remain merged. See [Project Status and Remaining Work](PROJECT-STATUS-AND-REMAINING-WORK.md) for detailed evidence and operational limitations. The historical planning detail below should be read subject to this current status update.
 ---
 
 # Roadmap — Modular LLM Cascade Harness
@@ -109,9 +108,9 @@ Jules is read-only during its announced sunset period and is not the fresh-train
 
 **Exit:** the harness can be configured to assemble either supported native execution path, with clear ownership and no hidden initialization. This is an assembly milestone, not a performance or quality claim.
 
-### Phase 2 — training and artifact preparation (IN PROGRESS; EXECUTION NOT STARTED)
+### Phase 2 — training, artifacts and offline runtime bootstrap (COMPLETE FOR VALIDATED SCOPE)
 
-**Goal:** produce the task/model-pool-specific artifacts required by the selected native modules, with a process-level boundary that cannot access held-out test outcomes.
+**Goal:** produce task/model-pool-specific artifacts and provision both native runtime paths, with a process-level boundary that cannot access held-out test outcomes. The historical checklist below records the original plan; completed runtime acceptance is evidenced by PR #35 and its green CI.
 
 - [x] Provision physically separate RouterBench train, validation and test JSONL partitions with per-file SHA-256.
 - [x] Emit a train/validation-only manifest that contains no test row IDs, test path or test outcomes; emit a separate test-only manifest for the later evaluator.
