@@ -211,3 +211,33 @@ Phase 3 remains not started and blocked pending validated RouterBench-specific P
 ### Current sequencing
 
 Continue independent offline engineering and documentation. Preserve the order harness → Phase 2 training/artifact validation → separately authorized held-out benchmark. No paid costs and no PR merge without the required explicit authorization.
+
+
+---
+
+## Live status update — 2026-12-03 (after RouterBench Phase 2 Run #5)
+
+This update supersedes earlier Phase 2 execution statuses above where they conflict; earlier entries remain as audit history.
+
+### Phase 2 — training, calibration and artifact validation
+
+- PR #33 was merged into `main` at `10136fd5e423c2b7e247e928b684c9cd675da6f6`; its three required CI jobs passed before merge.
+- Workflow [Run #5](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47152552477) completed successfully on CPU-only `ubuntu-latest`; the single training job and all 14 steps passed in approximately 2 h 53 min.
+- The run used seed 42 and a 0.95 validation quality-retention target. It extracted only train/validation inputs (26,266 / 2,925 rows); the log explicitly states that the test partition was not extracted.
+- Native LRE router and verifier training, FrugalGPT's two native DistilBERT scorer trainings, and validation-only calibration completed. Both FrugalGPT scorers beat the required validation ROC-AUC and Brier-skill baselines. LRE router/cascade validation qualities and the FrugalGPT policy cleared their configured 95% quality floors; FrugalGPT expected cost remained within its calibrated budget.
+- Artifact [`routerbench-phase2-trained-artifacts`](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47152552477/artifacts/15764298228) was uploaded (artifact ID `15764298228`, about 495 MB). The fail-closed validator returned `status=valid`, schema v2, 12 files, all hashes verified, and `held_out_test_access=false`. All 12 internal file hashes were independently recomputed from the downloaded package and matched the manifest.
+- Build-provenance attestation was created: [attestation #75977158](https://github.com/oigorbrito/agent-routing-lab/attestations/75977158). Artifact ZIP SHA-256: `e6de2225849de3dc26e0e2019090284de91308aa462481a8501b0bc5f6a6c0c2`.
+
+**Conclusion:** Phase 2 training/calibration and artifact production/validation are complete. This is not a held-out benchmark and does not establish generated-answer quality.
+
+### Remaining integration boundary
+
+The artifact validator checks provenance, calibration gates, package structure and hashes; it does not load weights or run inference. `harness.artifacts.load_phase2_package` validates and exposes paths/calibrated values, but its current tests use synthetic packages. The FrugalGPT native-cascade bootstrap and provider bindings remain explicit deployment work. The final package does not contain the MiniLM snapshot itself; deployment must supply the exact pinned embedding snapshot and inject query/answer embedders. A real-package loader/integration smoke test is still outstanding.
+
+The Actions artifact has a one-day retention period and is scheduled to expire at `2026-12-04T19:29:18Z`; preserve it outside Actions retention before that deadline if it is needed later.
+
+### Phase 3
+
+Phase 3 remains not started and blocked pending a frozen evaluation protocol and separate explicit user authorization. Do not access held-out/test rows for training, calibration, tuning or development feedback.
+
+See [Phase 2 Run #5 results](PHASE2-RUN-5-RESULTS.md) for detailed metrics, pins, hashes and caveats.
