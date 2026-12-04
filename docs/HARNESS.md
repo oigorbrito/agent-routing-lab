@@ -108,6 +108,42 @@ only and does not fabricate decision events. Deeper native decision tracing is
 deferred unless it can be added without changing upstream semantics.
 Training is a separate next phase.
 
+
+## Optional live-provider configuration boundary
+
+The repository now includes `deployment.provider_config.load_provider_config()`
+as a provider-neutral, fail-closed configuration boundary. Live mode is disabled
+unless `ROUTING_LIVE_ENABLED=true` (or an equivalent explicit true value) is
+set. When enabled, configuration must name `ROUTING_PROVIDER` and
+`ROUTING_API_KEY_ENV`; the latter points to an externally injected environment
+variable. The module validates `ROUTING_MAX_COST_USD`,
+`ROUTING_MAX_CALLS`, and `ROUTING_REQUEST_TIMEOUT_SECONDS` and does not log
+or persist credential values.
+
+Example deployment environment (use a secret manager in hosted environments):
+
+```bash
+ROUTING_LIVE_ENABLED=false
+ROUTING_PROVIDER=
+ROUTING_API_KEY_ENV=
+ROUTING_MAX_COST_USD=0.01
+ROUTING_MAX_CALLS=2
+ROUTING_REQUEST_TIMEOUT_SECONDS=30
+```
+
+This is configuration validation, **not a provider implementation or a complete
+spend-control guarantee**. A future provider factory must enforce the configured
+per-request cost and call ceilings before each invocation, apply request
+timeouts, normalize provider usage/cost into `cascade.ModelResponse`, and
+close only clients it owns. No SDK is selected or imported here. No live calls
+are made by this module. Real credentials, live billing, hosted serving,
+authentication, rate limits, retries, monitoring and SLO exercises remain
+deployment work. Do not treat this scaffold as production-ready.
+
+The deployment CLI still requires an application-owned factory returning
+`(HarnessRuntime, request)`; the provider-neutral settings module deliberately
+does not invent a provider client or a fake live factory.
+
 ## Deployment entry point
 
 Create an importable Python factory that constructs the runtime with explicit
