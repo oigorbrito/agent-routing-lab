@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-routing-lab"
+version = "0.0.1"
+description = "Provider-neutral model-cascade harness with native LLM Routing Engine and FrugalGPT adapters."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "THIRD-PARTY-NOTICES.md"]
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+# Offline training and evaluation utilities.
+benchmark = ["numpy>=1.26,<3", "pandas>=2.2,<3"]
+# Native LRE path. Install torch from the CPU index first: pip install torch --index-url https://download.pytorch.org/whl/cpu
+lre = [
+  "numpy>=1.26,<2",
+  "pandas>=2.2,<3",
+  "sentence-transformers==3.3.1",
+  "transformers==4.45.2",
+  "huggingface_hub>=0.26,<1",
+]
+
+[tool.setuptools.packages.find]
+include = ["adapter_lab*", "adapters*", "benchmark*", "cascade*", "deployment*", "harness*", "memory*", "observability*", "simulation*"]
