@@ -5,6 +5,15 @@ from dataclasses import dataclass, field
 from typing import Mapping, Protocol, TypeAlias
 import math
 
+# Closed vocabulary of terminal run states. Every run ends in exactly one.
+#   success      - a strategy accepted an answer produced by a model call.
+#   failed       - a strategy, adapter, model or response contract error occurred.
+#   aborted      - a strategy policy aborted the run, or the caller cancelled it.
+#   timeout      - a per-call or run-level time limit expired.
+#   inconclusive - a budget limit stopped the run before an answer was accepted,
+#                  or a cost could not be verified against the budget.
+TERMINAL_STATUSES = ("success", "failed", "aborted", "timeout", "inconclusive")
+
 
 @dataclass(frozen=True)
 class RunRequest:
@@ -15,6 +24,7 @@ class RunRequest:
     max_depth: int = 2
     max_cost: float | None = None
     max_elapsed_ms: float | None = None
+    call_timeout_ms: float | None = None
     request_id: str = ""
     metadata: Mapping[str, str] = field(default_factory=dict)
 
@@ -25,7 +35,7 @@ class RunRequest:
             raise ValueError("model ids must not be empty")
         if self.max_calls < 1 or self.max_depth < 1:
             raise ValueError("max_calls and max_depth must be positive")
-        for name in ("max_cost", "max_elapsed_ms"):
+        for name in ("max_cost", "max_elapsed_ms", "call_timeout_ms"):
             value = getattr(self, name)
             if value is not None and (not math.isfinite(value) or value < 0):
                 raise ValueError(f"{name} must be finite and non-negative")

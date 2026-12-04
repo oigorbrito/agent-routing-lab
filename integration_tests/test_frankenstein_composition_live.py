@@ -100,7 +100,7 @@ class FrankensteinCompositionLiveTests(unittest.TestCase):
         probability = self.native_router.prob_strong(strong_query)
         self.assertGreater(probability, self.alpha)
         result = self.run_engine(tau=0.0, query=strong_query)
-        self.assertEqual(result.status, "completed")
+        self.assertEqual(result.status, "success")
         self.assertEqual(result.final_answer, "strong answer")
         self.assertEqual(
             [call.model_id for call in result.calls],
@@ -110,7 +110,7 @@ class FrankensteinCompositionLiveTests(unittest.TestCase):
 
     def test_native_router_and_verifier_compose_with_engine_without_escalation(self):
         result = self.run_engine(tau=0.0)
-        self.assertEqual(result.status, "completed")
+        self.assertEqual(result.status, "success")
         self.assertEqual(result.final_answer, "weak answer")
         self.assertEqual(len(result.calls), 1)
         self.assertEqual(result.calls[0].model_id, self.native_router.weak_model)
@@ -136,7 +136,7 @@ class FrankensteinCompositionLiveTests(unittest.TestCase):
         self.assertIsNotNone(score)
         self.assertLess(score, 1.0, "probe answer must permit a rejecting threshold")
         result = self.run_engine(tau=min(1.0, score + 1e-5))
-        self.assertEqual(result.status, "completed")
+        self.assertEqual(result.status, "success")
         self.assertEqual(result.final_answer, "strong answer")
         self.assertEqual(
             [call.model_id for call in result.calls],

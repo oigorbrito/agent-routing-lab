@@ -1,0 +1,35 @@
+{
+  "schema": "routerbench-frugalgpt-native-runtime-v1",
+  "source_phase2_schema": "routerbench-phase2-artifacts-v2",
+  "source_phase2_artifact_files": 12,
+  "model_ids": [
+    "mistralai/mistral-7b-chat",
+    "gpt-4-1106-preview"
+  ],
+  "budget": 0.003327751452991453,
+  "thresholds": [
+    0.015237494869232177,
+    1.0
+  ],
+  "quantiles": [
+    0.99999
+  ],
+  "tokenizer": {
+    "repo_id": "distilbert/distilbert-base-uncased",
+    "revision": "12040accade4e8a0f71eabdb258fecc2e7e948be"
+  },
+  "files_sha256": {
+    "native-cascade/cascade_strategy.json": "123dc07be5c870ab58b05706a3790e1190666d881bcb020f5e74f7d3c39225ba",
+    "native-cascade/gpt-4-1106-preview/config.json": "ceadf2e09120b8251e3244a890be8df0d66e8e8944e4d0bdd96ced71b57cbb5c",
+    "native-cascade/gpt-4-1106-preview/model.safetensors": "530ad85225e800eb4818235d92692714a363f55d482f061cb0f6e8d3b1287994",
+    "native-cascade/gpt-4-1106-preview/training_args.bin": "50c7f5d6db3ed947a4275202e600ccc67342b16c77832172d56662832da436a2",
+    "native-cascade/mistralai/mistral-7b-chat/config.json": "ceadf2e09120b8251e3244a890be8df0d66e8e8944e4d0bdd96ced71b57cbb5c",
+    "native-cascade/mistralai/mistral-7b-chat/model.safetensors": "73ec38bd0ae3799252a606d53d9e7a3254eeadbad68df357a5ac972e9e88fe6b",
+    "native-cascade/mistralai/mistral-7b-chat/training_args.bin": "e3cbb16961cc382b364c62f9c8aab6dafe2aa81788a542ed51fe6d5e64b244cd",
+    "tokenizer/tokenizer.json": "ce64fce797c24f68df90b40a3f74f579b336a493db14bd583fd520ea0d8c9a98",
+    "tokenizer/tokenizer_config.json": "a025160ef0431f1a392f6f050c1310f4c5d9fb6f275932dbccba73c4d214bf10",
+    "tokenizer/vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+  },
+  "held_out_test_access": false,
+  "provider_calls": false
+}
