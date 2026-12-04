@@ -16,9 +16,16 @@ Adapters are replaceable integration boundaries, not the product. The core runti
 
 ## Current implementation status
 
-The repository now contains a first assembly harness: a generic CascadeEngine with a weak-first policy and deterministic fake models, a native LLM Routing Engine path, and a separate native FrugalGPT cascade path. Provider functions, embeddings and trained artifacts are injected explicitly.
+The candidate implementation in [PR #35](https://github.com/oigorbrito/agent-routing-lab/pull/35) completes the Phase 2 training-to-runtime bootstrap:
 
-This is the harness-assembly phase. It does not perform training, dataset calibration or comparative benchmarking. The FrugalGPT and LRE integrations remain separate execution paths; their independent cascade controllers are not stacked.
+- RouterBench train/validation-only artifacts were produced, provenance-validated and SHA-256 verified.
+- The FrugalGPT native cascade smoke loads the actual trained scorer weights, pinned tokenizer and calibrated strategy through the pinned upstream `LLMCascade.load() -> get_completion()` path.
+- The LRE native smoke loads the actual trained `RouterGate` and `VerifierParams`, uses the exact pinned embedding snapshot, and executes inside the generic `CascadeEngine`.
+- The four required PR checks (LRE native smoke, LRE integration, FrugalGPT integration and `verify`) passed on the current PR head.
+
+FrugalGPT retains its own native cascade controller as a separate execution path. LRE uses its native router/verifier decisions inside the generic CascadeEngine. Both have been exercised with deterministic synthetic provider/model fixtures; no live provider billing or production traffic claim is implied. See the [Phase 2 deployment guide](docs/PHASE2-DEPLOYMENT.md) for provisioning and runtime wiring.
+
+Phase 3 comparative evaluation remains a separate stage and requires explicit authorization before any held-out/test data is accessed.
 
 ## Existing adapter foundation
 
