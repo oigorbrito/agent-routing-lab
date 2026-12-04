@@ -182,6 +182,8 @@ class LoaderTests(unittest.TestCase):
     def test_embedding_provisioner_filters_to_manifested_runtime_files(self):
         manifest_path = Path(__file__).resolve().parents[1] / "benchmark" / "phase2_embedding_manifest.json"
         source_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(_digest(manifest_path),
+                         "ad1dbe96c5e065eec2edfad4a612a960ed96b613883b9ee3236d548ac301028b")
         snapshot = self.root.parent / "embedding-snapshot"
         snapshot.mkdir()
         for relative in source_manifest["files"]:
