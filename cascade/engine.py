@@ -1,4 +1,10 @@
-"""Deterministic orchestration and central budget enforcement."""
+"""Deterministic orchestration and central budget enforcement.
+
+Every run ends in exactly one terminal state from ``TERMINAL_STATUSES``. No
+model call starts after the caller cancels, after a budget is exhausted, or
+after a terminal decision. Each model call runs under ``invoke_guarded``, so a
+time limit or cancellation is enforced even when the provider hangs.
+"""
 from __future__ import annotations
 
 import math
@@ -9,6 +15,7 @@ from .contracts import (
     Abort, Accept, Call, DecisionContext, Model, ModelCall, ModelResponse, Retry,
     RunRequest, RunResult, Strategy, TraceEvent,
 )
+from .guard import CancellationToken, invoke_guarded
 
 
 class CascadeEngine:
@@ -22,20 +29,19 @@ class CascadeEngine:
         self._models = dict(models)
         self._strategy = strategy
 
-    def run(self, request: RunRequest) -> RunResult:
+    def run(self, request: RunRequest, cancel: CancellationToken | None = None) -> RunResult:
         allowed = (request.weak_model_id, request.strong_model_id)
         missing = [model_id for model_id in allowed if model_id not in self._models]
         if missing:
             raise ValueError(f"unregistered model(s): {', '.join(missing)}")
+        if request.call_timeout_ms is not None and request.call_timeout_ms <= 0:
+            raise ValueError("call_timeout_ms must be positive")
 
+        token = cancel if cancel is not None else CancellationToken()
         started = time.monotonic()
         calls: list[ModelCall] = []
         trace: list[TraceEvent] = []
-        spent_cost = 0.0
-        cost_known = True
-        final_answer = None
-        status = "failed"
-        reason = "strategy did not terminate"
+        state = _RunState(spent_cost=0.0, cost_known=True)
 
         def elapsed() -> float:
             return (time.monotonic() - started) * 1000
@@ -43,83 +49,123 @@ class CascadeEngine:
         def emit(event: str, model_id=None, reason_text="", output=None, cost=None) -> None:
             trace.append(TraceEvent(len(trace) + 1, event, model_id, reason_text, output, cost))
 
+        try:
+            status, reason, final_answer = self._loop(request, allowed, calls, emit, state, token, elapsed)
+        except Exception as exc:  # engine defect: still finish with an explicit terminal state
+            status, reason, final_answer = "failed", f"engine error: {type(exc).__name__}: {exc}", None
+
+        total_cost = state.spent_cost if state.cost_known else None
+        emit("terminal", reason_text=reason)
+        return RunResult(
+            request_id=request.request_id, status=status, final_answer=final_answer,
+            calls=tuple(calls), trace=tuple(trace), total_cost=total_cost,
+            elapsed_ms=elapsed(), reason=reason,
+        )
+
+    def _loop(self, request, allowed, calls, emit, state, token, elapsed):
         while True:
+            if token.cancelled:
+                emit("cancelled", reason_text="cancelled before next decision")
+                return "aborted", "cancelled by caller before next decision", None
+
             elapsed_now = elapsed()
             context = DecisionContext(
-                request, allowed, tuple(calls), spent_cost, cost_known, elapsed_now
+                request, allowed, tuple(calls), state.spent_cost, state.cost_known, elapsed_now
             )
             try:
                 action = self._strategy.decide(context)
             except Exception as exc:
-                status, reason = "failed", f"strategy failed: {type(exc).__name__}: {exc}"
+                reason = f"strategy failed: {type(exc).__name__}: {exc}"
                 emit("failure", reason_text=reason)
-                break
+                return "failed", reason, None
             emit("decision", getattr(action, "model_id", None), getattr(action, "reason", ""))
 
             if isinstance(action, Accept):
                 if not calls:
-                    status, reason = "failed", "strategy accepted without a model result"
-                else:
-                    status, reason = "completed", action.reason
-                    final_answer = calls[-1].output
-                break
+                    reason = "strategy accepted without a model result"
+                    emit("failure", reason_text=reason)
+                    return "failed", reason, None
+                return "success", action.reason, calls[-1].output
             if isinstance(action, Abort):
-                status, reason = "aborted", action.reason
-                break
+                return "aborted", action.reason, None
             if not isinstance(action, (Call, Retry)):
-                status, reason = "failed", f"unsupported strategy action: {type(action).__name__}"
+                reason = f"unsupported strategy action: {type(action).__name__}"
                 emit("failure", reason_text=reason)
-                break
+                return "failed", reason, None
 
             model_id = action.model_id
             if model_id not in allowed or model_id not in self._models:
-                status, reason = "failed", f"strategy selected unavailable model: {model_id}"
+                reason = f"strategy selected unavailable model: {model_id}"
                 emit("failure", model_id, reason)
-                break
+                return "failed", reason, None
             if len(calls) >= request.max_calls:
-                status, reason = "budget_exhausted", "maximum model calls reached"
+                reason = "maximum model calls reached"
                 emit("budget_exhausted", model_id, reason)
-                break
+                return "inconclusive", reason, None
 
             previous_depth = calls[-1].depth if calls else 0
             depth = previous_depth if calls and calls[-1].model_id == model_id else previous_depth + 1
             if depth > request.max_depth:
-                status, reason = "budget_exhausted", "maximum cascade depth reached"
+                reason = "maximum cascade depth reached"
                 emit("budget_exhausted", model_id, reason)
-                break
+                return "inconclusive", reason, None
 
             if request.max_elapsed_ms is not None and elapsed_now >= request.max_elapsed_ms:
-                status, reason = "budget_exhausted", "elapsed-time budget exhausted before model call"
+                reason = "elapsed-time budget exhausted before model call"
                 emit("budget_exhausted", model_id, reason)
-                break
+                return "inconclusive", reason, None
 
             model = self._models[model_id]
             estimate = model.estimated_cost
             if request.max_cost is not None:
                 if estimate is None:
-                    status, reason = "budget_exhausted", f"cannot enforce cost budget: no estimate for {model_id}"
+                    reason = f"cannot enforce cost budget: no estimate for {model_id}"
                     emit("budget_exhausted", model_id, reason)
-                    break
+                    return "inconclusive", reason, None
                 if not math.isfinite(estimate) or estimate < 0:
-                    status, reason = "failed", f"invalid estimated cost for {model_id}"
+                    reason = f"invalid estimated cost for {model_id}"
                     emit("failure", model_id, reason)
-                    break
-                if spent_cost + estimate > request.max_cost:
-                    status, reason = "budget_exhausted", f"estimated cost for {model_id} exceeds remaining budget"
+                    return "failed", reason, None
+                if state.spent_cost + estimate > request.max_cost:
+                    reason = f"estimated cost for {model_id} exceeds remaining budget"
                     emit("budget_exhausted", model_id, reason)
-                    break
+                    return "inconclusive", reason, None
 
-            try:
-                response = model.generate(request.task)
-            except Exception as exc:
-                status, reason = "failed", f"model {model_id} failed: {type(exc).__name__}: {exc}"
+            timeout_ms, timeout_scope = _effective_timeout(request, elapsed_now)
+            if timeout_ms is not None and timeout_ms <= 0:
+                reason = "elapsed-time budget exhausted before model call"
+                emit("timeout", model_id, reason)
+                return "timeout", reason, None
+
+            outcome = invoke_guarded(
+                lambda: model.generate(request.task), timeout_ms=timeout_ms, token=token
+            )
+            if outcome.kind == "cancelled":
+                # A started provider request may still complete: its cost is unknown and its result is discarded.
+                state.cost_known = state.cost_known and not outcome.started
+                reason = f"cancelled by caller during model call to {model_id}"
+                emit("cancelled", model_id, reason)
+                return "aborted", reason, None
+            if outcome.kind == "timeout":
+                state.cost_known = False
+                reason = f"model call to {model_id} exceeded {timeout_scope}"
+                emit("timeout", model_id, reason)
+                return "timeout", reason, None
+            if outcome.kind == "error":
+                exc = outcome.error
+                # A failed request may still have been charged: its cost is unknown, not zero.
+                state.cost_known = False
+                reason = f"model {model_id} failed: {type(exc).__name__}: {exc}"
                 emit("failure", model_id, reason)
-                break
+                return "failed", reason, None
 
+            response = outcome.value
             if not isinstance(response, ModelResponse):
-                status, reason = "failed", f"model {model_id} returned an invalid response type"
+                # The provider was called and returned something unusable: its cost is unknown.
+                state.cost_known = False
+                reason = f"model {model_id} returned an invalid response type"
                 emit("failure", model_id, reason)
-                break
+                return "failed", reason, None
 
             call = ModelCall(
                 model_id=model_id, output=response.output, depth=depth,
@@ -130,22 +176,34 @@ class CascadeEngine:
             calls.append(call)
             emit("model_call", model_id, action.reason, response.output, response.cost)
             if response.cost is None:
-                cost_known = False
+                state.cost_known = False
             else:
-                spent_cost += response.cost
-            if request.max_cost is not None and (not cost_known or spent_cost > request.max_cost):
-                status, reason = "budget_exhausted", "actual cost is unknown or exceeded the configured budget"
+                state.spent_cost += response.cost
+            if request.max_cost is not None and (not state.cost_known or state.spent_cost > request.max_cost):
+                reason = "actual cost is unknown or exceeded the configured budget"
                 emit("budget_exhausted", model_id, reason)
-                break
+                return "inconclusive", reason, None
             if request.max_elapsed_ms is not None and elapsed() > request.max_elapsed_ms:
-                status, reason = "budget_exhausted", "model call exceeded the elapsed-time budget"
+                reason = "model call exceeded the elapsed-time budget"
                 emit("budget_exhausted", model_id, reason)
-                break
+                return "inconclusive", reason, None
 
-        total_cost = spent_cost if cost_known else None
-        emit("terminal", reason_text=reason)
-        return RunResult(
-            request_id=request.request_id, status=status, final_answer=final_answer,
-            calls=tuple(calls), trace=tuple(trace), total_cost=total_cost,
-            elapsed_ms=elapsed(), reason=reason,
-        )
+
+class _RunState:
+    """Mutable per-run accounting; never shared between runs."""
+
+    def __init__(self, spent_cost: float, cost_known: bool) -> None:
+        self.spent_cost = spent_cost
+        self.cost_known = cost_known
+
+
+def _effective_timeout(request: RunRequest, elapsed_now: float) -> tuple[float | None, str]:
+    """Return the tighter of the per-call timeout and the remaining run time."""
+    candidates: list[tuple[float, str]] = []
+    if request.call_timeout_ms is not None:
+        candidates.append((request.call_timeout_ms, "the per-call timeout"))
+    if request.max_elapsed_ms is not None:
+        candidates.append((request.max_elapsed_ms - elapsed_now, "the run elapsed-time budget"))
+    if not candidates:
+        return None, "no time limit"
+    return min(candidates, key=lambda item: item[0])

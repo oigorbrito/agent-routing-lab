@@ -34,3 +34,11 @@ dist/
 build/
 out/
 node_modules/
+
+# Local Phase 2 runtime inputs, upstream checkouts and operator configuration (never commit)
+artifacts/
+upstream/
+*.operational.local.json
+
+# Smoke test reports (generated locally)
+runs/

@@ -1,0 +1,27 @@
+{
+  "status": "passed",
+  "upstream_operation": "LLMCascade.load -> LLMCascade.get_completion",
+  "model_chain": [
+    "mistralai/mistral-7b-chat",
+    "gpt-4-1106-preview"
+  ],
+  "provider_calls": [
+    {
+      "service": "mistralai/mistral-7b-chat",
+      "query": "Operational smoke test for the trained RouterBench cascade.",
+      "fixture_cost": 0.001
+    },
+    {
+      "service": "gpt-4-1106-preview",
+      "query": "Operational smoke test for the trained RouterBench cascade.",
+      "fixture_cost": 0.002
+    }
+  ],
+  "answer": "Deterministic offline smoke response for the RouterBench native cascade.",
+  "reported_cost": 0.003,
+  "cost_semantics": "synthetic fixture values; not provider billing",
+  "upstream_commit": "2b23e6acbd4b39f71912816640dcc59e45aa4b5e",
+  "tokenizer_dir": "/home/runner/work/_temp/phase2-native-runtime/tokenizer",
+  "score_max_length": 128,
+  "artifact_dir": "/home/runner/work/_temp/phase2-native-runtime/native-cascade"
+}
