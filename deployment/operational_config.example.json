@@ -1,0 +1,22 @@
+{
+  "schema": "arl-operational-config-v1",
+  "phase2_package_dir": "REPLACE/WITH/ABSOLUTE/PATH/TO/validated/phase2-package",
+  "embedding_dir": "REPLACE/WITH/ABSOLUTE/PATH/TO/provisioned/embedding-snapshot",
+  "embedding_manifest": "REPLACE/WITH/ABSOLUTE/PATH/TO/routerbench-embedding-manifest.json",
+  "task": "REPLACE WITH THE TASK TEXT FOR THIS SINGLE RUN",
+  "request_id": "example-run-0001",
+  "weak": {
+    "model_id": "mistralai/mistral-7b-chat",
+    "endpoint_url": "https://provider.example.invalid/v1/chat/completions",
+    "input_price_per_million": 0,
+    "output_price_per_million": 0,
+    "max_output_tokens": 512
+  },
+  "strong": {
+    "model_id": "gpt-4-1106-preview",
+    "endpoint_url": "https://provider.example.invalid/v1/chat/completions",
+    "input_price_per_million": 0,
+    "output_price_per_million": 0,
+    "max_output_tokens": 512
+  }
+}

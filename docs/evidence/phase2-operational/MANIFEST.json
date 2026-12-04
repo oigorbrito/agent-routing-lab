@@ -1,0 +1,66 @@
+{
+  "files": [
+    {
+      "bytes": 964,
+      "path": "docs/evidence/phase2-operational/frugalgpt-47402319356__smoke-result.json",
+      "sha256": "6f925cd97641d4a7f599f436c2edea0be3cbab86a514a21dacc802dcca2a50d9",
+      "source_job": "native-phase2-frugalgpt",
+      "source_reference": "run 47402319356 job 145283691825, artifact routerbench-phase2-native-smoke"
+    },
+    {
+      "bytes": 1765,
+      "path": "docs/evidence/phase2-operational/frugalgpt-47402319356__runtime-manifest.json",
+      "sha256": "9d7ad86b872cdf05449df414e556f72e0f06d305ef13b8daa31fa779e9709361",
+      "source_job": "native-phase2-frugalgpt",
+      "source_reference": "run 47402319356 job 145283691825, artifact routerbench-phase2-native-smoke"
+    },
+    {
+      "bytes": 2227,
+      "path": "docs/evidence/phase2-operational/lre-47402319356__lre-smoke-result.json",
+      "sha256": "77e031701cfe3a940386213853658c46d2fdad7d51a0fefcc25d45381bfc0fc6",
+      "source_job": "native-phase2-lre",
+      "source_reference": "run 47402319356 job 145283692388, artifact routerbench-phase2-lre-native-smoke"
+    },
+    {
+      "bytes": 2227,
+      "path": "docs/evidence/phase2-operational/lre-47402319192__lre-smoke-result.json",
+      "sha256": "77e031701cfe3a940386213853658c46d2fdad7d51a0fefcc25d45381bfc0fc6",
+      "source_job": "phase2-lre-native-smoke (repository-harness)",
+      "source_reference": "run 47402319192 job 145283691497, artifact routerbench-phase2-lre-native-smoke"
+    }
+  ],
+  "head_commit": "49bdb5b1bc132c779b22d33e1568e97ebccea2ea",
+  "note": "Small JSON evidence copied verbatim from GitHub Actions artifacts. Hashes are SHA-256 of the copied bytes.",
+  "original_package": {
+    "files_verified": 12,
+    "held_out_test_access": false,
+    "name": "routerbench-phase2.zip (training package, Phase 2 run 47152552477)",
+    "not_committed": "the zip (495 MB) stays in GitHub Actions artifacts; this manifest records its hash and ids",
+    "original_artifact": {
+      "expired": false,
+      "id": 15764298228,
+      "name": "routerbench-phase2-trained-artifacts",
+      "run": 47152552477,
+      "size_bytes": 494928813
+    },
+    "preserved_copies": [
+      {
+        "id": 15878730649,
+        "job": "native-phase2-frugalgpt",
+        "name": "routerbench-phase2-trained-artifacts-preserved",
+        "run": 47402319356
+      },
+      {
+        "job": "repository-harness",
+        "note": "same workflow step, see run",
+        "run": 47402319192
+      }
+    ],
+    "provenance_attestation": "https://github.com/oigorbrito/agent-routing-lab/attestations/75977158",
+    "provenance_json_sha256": "220eb2bf1b8546e76be556185a8ff4223d3751c1554c691936e1b638a2377bbb",
+    "zip_bytes": 494928813,
+    "zip_sha256": "e6de2225849de3dc26e0e2019090284de91308aa462481a8501b0bc5f6a6c0c2"
+  },
+  "pr": 35,
+  "schema": "phase2-operational-evidence-v1"
+}
