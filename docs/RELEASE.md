@@ -1,6 +1,6 @@
 # Release
 
-**Status:** version 0.0.1 is prepared. Publication requires the explicit decisions listed in [V1-RELEASE-CHECKLIST.md](V1-RELEASE-CHECKLIST.md).
+**Status:** version 0.0.1 is published (tag `v0.0.1`, 2026-12-04). Checklist: [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md).
 
 ## Basic user guidance
 

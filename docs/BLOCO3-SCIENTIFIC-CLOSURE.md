@@ -83,9 +83,9 @@ The package was re-verified in this block: `SHA256SUMS` passed in both local cop
 
 Executed on a clean worktree of the final main (see the closing report for the exact commands and output). Results are recorded there.
 
-## 9. Decision for Bloco 4 (publication of v1.0)
+## 9. Decision for Bloco 4 (publication of v0.0.1)
 
-Bloco 4 is taken to mean the publication of v1.0. The user did not define it, so this decision states its scope.
+Bloco 4 is taken to mean the publication of v0.0.1. The user did not define it, so this decision states its scope.
 
 - **Technical GO** for the release candidate at main `3f01529`, for the operational harness. The scientific limitations in sections 3 to 5 are documented, and they do not block the operational delivery.
 - **NO-GO for publication until:**

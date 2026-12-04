@@ -299,7 +299,7 @@ The merge order was #35 → #48 → #40 → #41 → #47. Each PR was updated wit
 
 - #34 (run #5 docs): superseded by #35. Its run #5 metrics, hashes, attestation and FrugalGPT packaging findings are preserved in `docs/PHASE2-RUN-5-RESULTS.md`, with status notes.
 
-### Still open (optional, not v1.0 blockers)
+### Still open (optional, not blockers for v0.0.1)
 
 - #42 verifier-gated specialist cascade and issue #38: experimental, offline, synthetic. Not required by the Phase 2 runtime or by Phase 3 evaluation.
 
@@ -335,5 +335,5 @@ The evaluator code is in `main`. No held-out evaluation has been run and none is
 - **Phase 2 audit:** PASS 15, FAIL 0, NOT_VERIFIABLE 2, verdict `INCOMPLETE`. The two items are kept open and are not promoted.
 - **Live run:** one call, operational PASS. Estimated cost US$ 0.0000312; billed amount not reconciled.
 - **Limits, stated:** the calibration does not apply to the substitute models; no answer-quality claim; no comparability with RouterBench.
-- **Backlog:** `docs/BACKLOG-POST-V1.md`.
-- **Release:** not published. Required items: `docs/V1-RELEASE-CHECKLIST.md`. The license choice and the explicit publication authorization are open.
+- **Backlog:** `docs/BACKLOG-POST-RELEASE.md`.
+- **Release:** published, tag `v0.0.1`. Checklist: `docs/RELEASE-CHECKLIST.md`.

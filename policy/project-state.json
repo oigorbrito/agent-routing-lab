@@ -7,11 +7,21 @@
   "maintainers_count": 1,
   "consistent_users": "unknown",
   "release": {
-    "made": false,
-    "version": null,
-    "evidence": null
+    "made": true,
+    "version": "0.0.1",
+    "evidence": {
+      "tag": "v0.0.1",
+      "tag_object": "f4b263dc73ec0c9fc1028b0f294c2b70ad8cd793",
+      "commit": "b4788afc65416c16f8db7367227db3e72501750c",
+      "release_url": "https://github.com/oigorbrito/agent-routing-lab/releases/tag/v0.0.1",
+      "published_utc": "2026-12-04T23:07:33Z",
+      "assets_sha256": {
+        "agent_routing_lab-0.0.1-py3-none-any.whl": "02bc41f0f91b15f366d3c138f006821f8e841007f954c60b72de97e8eac9d34d",
+        "agent_routing_lab-0.0.1.tar.gz": "3a7fc1137888bcd7d14f31e6d90c0774e5b9b5fa2b75a295dc79a89ad4574dcf"
+      }
+    }
   },
   "production_deployed": false,
-  "notes": "Record observable facts only. Product stage does not determine OSPS maturity.",
+  "notes": "Record observable facts only. Product stage does not determine OSPS maturity. Project in maintenance after v0.0.1 (2026-12-04); see docs/ROADMAP.md.",
   "enforce_local_gaps": false
 }

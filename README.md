@@ -182,7 +182,7 @@ The FrugalGPT native path has additional dependencies. See [docs/PHASE2-DEPLOYME
 - [Scientific closure and limitations](docs/BLOCO3-SCIENTIFIC-CLOSURE.md)
 - [Release artifacts, recovery and backup](docs/RELEASE-ARTIFACTS.md)
 - [Changelog](CHANGELOG.md)
-- [Roadmap](docs/ROADMAP.md) and [post-v1.0 backlog](docs/BACKLOG-POST-V1.md)
+- [Roadmap](docs/ROADMAP.md) and [post-release backlog](docs/BACKLOG-POST-RELEASE.md)
 
 ## Development
 
