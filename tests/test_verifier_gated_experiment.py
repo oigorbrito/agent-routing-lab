@@ -9,7 +9,7 @@ class VerifierGatedExperimentTests(unittest.TestCase):
     def test_synthetic_comparison_reports_all_three_policies(self):
         root = Path(__file__).resolve().parents[1]
         completed = subprocess.run(
-            [sys.executable, str(root / "experiments" / "verifier_gated_synthetic.py")],
+            [sys.executable, "-m", "experiments.verifier_gated_synthetic"],
             cwd=root,
             check=True,
             capture_output=True,
