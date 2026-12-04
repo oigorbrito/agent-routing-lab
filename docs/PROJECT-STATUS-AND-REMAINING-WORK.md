@@ -7,14 +7,16 @@
 This document distinguishes code that exists, code proposed on open pull requests, work awaiting trained artifacts, empirical evaluation, and production readiness. These are different acceptance gates and must not be conflated.
 
 
-> **Current verified update — 2026-12-04:** Phase 2 training artifacts are validated, provenance-pinned and hash-verified. PR #35, verified at commit `49bdb5b1bc132c779b22d33e1568e97ebccea2ea`, adds native offline provisioning/execution plus provider-neutral, fail-closed configuration. Verification run [47402319192](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47402319192) passed all four jobs (`verify`, `phase2-lre-native-smoke`, `llm-routing-engine-live`, `frugalgpt-live`); operational run [47402319356](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47402319356) passed `native-phase2-frugalgpt` and `native-phase2-lre`. The live-provider settings default off; tests validate opt-in, external secret reference, budget/call/timeout values, and missing/invalid configuration. This is not a provider implementation and does not itself enforce per-call spend. PR #35 remains open and unmerged. No live provider calls, paid inference, or held-out/test access occurred.
+> **Consolidation update — 2026-12-04 (Block 1):** PRs #35, #48, #40, #41 and #47 are merged into `main`. PR #34 is closed as superseded. PR #42 and issue #38 remain open as optional future work. The section at the end of this file is the authoritative current state. The paragraph below describes PR #35 before its merge and is kept as history.
+>
+> **Earlier update — 2026-12-04:** Phase 2 training artifacts are validated, provenance-pinned and hash-verified. PR #35, verified at commit `49bdb5b1bc132c779b22d33e1568e97ebccea2ea`, adds native offline provisioning/execution plus provider-neutral, fail-closed configuration. Verification run [47402319192](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47402319192) passed all four jobs (`verify`, `phase2-lre-native-smoke`, `llm-routing-engine-live`, `frugalgpt-live`); operational run [47402319356](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47402319356) passed `native-phase2-frugalgpt` and `native-phase2-lre`. The live-provider settings default off; tests validate opt-in, external secret reference, budget/call/timeout values, and missing/invalid configuration. This is not a provider implementation and does not itself enforce per-call spend. PR #35 remains open and unmerged. No live provider calls, paid inference, or held-out/test access occurred.
 
 ## Executive status
 
 | Area | Status | What this means |
 |---|---|---|
 | Phase 1 — harness assembly | **Complete for initial supported scope** | The generic harness and the selected native LRE and FrugalGPT paths are assembled. This is not a performance claim. |
-| Phase 2 — RouterBench training/artifacts/runtime bootstrap | **Validated for offline scope; PR #35 open** | Train/validation artifacts validated and hash-verified; native FrugalGPT and LRE offline paths pass CI. Provider-neutral live config is added but no provider client or live call exists. |
+| Phase 2 — RouterBench training/artifacts/runtime bootstrap | **Validated for offline scope; PR #35 merged** | Train/validation artifacts validated and hash-verified; native FrugalGPT and LRE offline paths pass CI. Provider-neutral live config is added but no provider client or live call exists. |
 | Phase 3 — comparative benchmark | **Not started; gated** | Held-out evaluation requires separate explicit authorization; no held-out/test rows used. |
 | Reliability / recovery | **Design baselined; implementation PRs open** | Pure decision/classification primitives are proposed, not yet merged or proven operational. |
 | Post-MVP | **Incomplete** | Generated-answer quality, orchestration, recovery execution, fault injection and broader observability remain. |
@@ -278,3 +280,42 @@ PR [#35 — make trained Phase 2 cascades provisionable](https://github.com/oigo
 Phase 2 training, artifact validation and offline native runtime acceptance are complete for the validated scope. Remaining production work is environment-specific: provider SDK/client implementation, credentials/secrets, hosted serving, authentication, rate limits, retries, monitoring, operational ownership and production SLO exercises. These are not established by synthetic smoke tests.
 
 Phase 3 comparative evaluation remains a separate gate. Do not access held-out/test rows until explicit user authorization. Do not incur paid provider or compute costs without explicit provider and budget authorization.
+
+## Live status update — 2026-12-04 (Block 1 consolidation, authoritative)
+
+### Merged into `main`
+
+| PR | Merge commit | Gate before merge |
+|---|---|---|
+| #35 operational bootstrap, factory, retained-package fetch | `50aa889` | six required checks SUCCESS at head `a24523b` |
+| #48 Phase 2 audit | `bd9b2d8` | CI SUCCESS on the head merged with `main` (`99e7a43`) |
+| #40 premise gate | `3e3c4c9` | CI SUCCESS on the head merged with `main` (`2bb0c80`) |
+| #41 handoff contract | `1dcb8d8` | CI SUCCESS on the head merged with `main` (`b6d1454`) |
+| #47 Phase 3 evaluator (synthetic only) | `63ebcfa` | CI SUCCESS on the head merged with `main` (`d8c50bc`) |
+
+The merge order was #35 → #48 → #40 → #41 → #47. Each PR was updated with the then-current `main` before its CI run, so the CI result covers the content that entered `main`.
+
+### Closed without merge
+
+- #34 (run #5 docs): superseded by #35. Its run #5 metrics, hashes, attestation and FrugalGPT packaging findings are preserved in `docs/PHASE2-RUN-5-RESULTS.md`, with status notes.
+
+### Still open (optional, not v1.0 blockers)
+
+- #42 verifier-gated specialist cascade and issue #38: experimental, offline, synthetic. Not required by the Phase 2 runtime or by Phase 3 evaluation.
+
+### Phase 2 status
+
+- Package custody: the original Actions artifact `15764298228` has expired. The preserved copy and the local custody copy are verified by SHA-256 `e6de2225…`. Procedure: `docs/PHASE2-TRAINING-EVIDENCE.md` and `D:\arl_evidence\phase2\RESTORE.md` (local copy, outside the repository).
+- Audit reassessment (`docs/phase2-audit/REASSESSMENT-2026-12-04.md`): PASS 15, NOT_VERIFIABLE 2, verdict INCOMPLETE. The two open items (`calibration.validation_only`, `training.train_only`) need row-level identity that no retained record contains. They are not promoted.
+- Native runtimes: offline synthetic smokes passed in CI at head `a24523b`.
+- Not executed: live provider calls, paid inference, held-out inference, benchmark, training.
+
+### Phase 3
+
+The evaluator code is in `main`. No held-out evaluation has been run and none is authorized by this update.
+
+### Remaining gaps before a live-provider test
+
+- Explicit provider choice, endpoint, rate cards, budget and credential provisioning (user authorization required).
+- An off-host backup of the package (user action; the local second copy on C: is on the same machine).
+- License decision (OSPS-LE-03.01 is a GAP in the local harness, report-only).

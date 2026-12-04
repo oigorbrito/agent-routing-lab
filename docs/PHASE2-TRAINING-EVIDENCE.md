@@ -14,6 +14,20 @@ Machine-readable record: [`evidence/phase2-training/MANIFEST.json`](evidence/pha
 | Package hashes match the attested provenance | `provenance.json` (whose `artifacts_sha256` the workflow refreshed before attestation) is attested by GitHub (`gh attestation verify` exit 0; unrelated-file control exit 1); all 12 `artifacts_sha256` entries match the downloaded ZIP | PASS |
 | Retained package is the one that was produced | ZIP SHA-256 `e6de2225…` equals the value in the training log (line 3183) and the preserved artifact | PASS |
 
+## Local custody (2026-12-04)
+
+A verified copy is kept outside the repository:
+
+- `D:\arl_evidence\phase2\` contains the package ZIP, its `provenance.json`, the two original logs, the manifest, the attestation verification output, the validator output on the extracted package, `SHA256SUMS` and `RESTORE.md`.
+- `C:\arl_evidence_copy\phase2\` is a second copy on another volume of the same machine. It is not an independent backup.
+- `sha256sum -c SHA256SUMS` passed for every file in both copies.
+
+Restore and backup instructions: `D:\arl_evidence\phase2\RESTORE.md`. An independent off-host backup has not been made and needs a destination chosen by the user.
+
+## Audit reassessment
+
+See `docs/phase2-audit/REASSESSMENT-2026-12-04.md`. The audit remains PASS 15, NOT_VERIFIABLE 2, verdict INCOMPLETE. The two open items are not promoted.
+
 ## What is not established by the log
 
 - The training log does not print per-line hashes. Row identity is established at partition level (SHA-256 of each file) plus the per-row `query_id` derivation check enforced by the code before training. That is the strongest identity available without re-reading the corpus.
