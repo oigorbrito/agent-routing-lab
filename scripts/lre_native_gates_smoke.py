@@ -208,7 +208,7 @@ def main() -> int:
         request_id="phase2-lre-composed-engine-smoke",
     ))
     engine_call_ids = [call.model_id for call in engine_result.calls]
-    if engine_result.status != "completed" or not engine_result.final_answer:
+    if engine_result.status != "success" or not engine_result.final_answer:
         raise SystemExit(
             f"composed CascadeEngine did not complete: "
             f"status={engine_result.status}, reason={engine_result.reason}"
@@ -267,7 +267,7 @@ def main() -> int:
     finally:
         runtime.close()
     harness_call_ids = [call["model_id"] for call in harness_result.model_calls]
-    if harness_result.status != "completed" or not harness_result.final_answer:
+    if harness_result.status != "success" or not harness_result.final_answer:
         raise SystemExit(
             f"HarnessRuntime did not complete: status={harness_result.status}, "
             f"reason={harness_result.reason}"
