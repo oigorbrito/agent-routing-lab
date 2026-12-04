@@ -6,15 +6,26 @@ providers.
 
 ## 1. Obtain the trained package on the deployment machine
 
-The package remains attached to the successful GitHub Actions run. Download it
-directly with GitHub CLI; no ChatGPT attachment/download is required:
+The original training package is attached to run `47152552477`. The
+operational-smoke workflow also mirrors that immutable ZIP into a new artifact
+named `routerbench-phase2-trained-artifacts-preserved` with 90-day retention,
+so the deployment copy does not depend on the original short-lived artifact.
+Find the latest smoke run and download its preserved package directly with
+GitHub CLI:
 
-\`\`\`bash
-gh run download 47152552477 \
+```bash
+gh run list --workflow routerbench-phase2-operational-smoke.yml \
+  --repo oigorbrito/agent-routing-lab --limit 5
+gh run download <SMOKE_RUN_ID> \
   --repo oigorbrito/agent-routing-lab \
-  --name routerbench-phase2-trained-artifacts \
-  --dir artifacts/phase2
-\`\`\`
+  --name routerbench-phase2-trained-artifacts-preserved \
+  --dir artifacts/phase2-archive
+```
+
+The downloaded file is the original immutable ZIP. Extract it into
+`artifacts/phase2` before running the validation and provisioning commands
+below. The smoke workflow uploads this retained copy after retrieving the
+training artifact and before running either native smoke.
 
 Validate before loading any weights:
 
