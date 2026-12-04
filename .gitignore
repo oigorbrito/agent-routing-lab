@@ -34,3 +34,6 @@ dist/
 build/
 out/
 node_modules/
+
+# Smoke test reports (generated locally)
+runs/

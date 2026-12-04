@@ -5,11 +5,16 @@ past its deadline and never trusts a late result: when a call times out or is
 cancelled, the worker is marked abandoned, its eventual return value or
 exception is discarded, and the caller stops waiting immediately. The
 provider-side request may still complete in the background; callers must treat
-its cost as unknown. Worker threads are daemonic, so an abandoned call cannot
-keep the interpreter alive.
+its cost as unknown.
+
+Abandonment is also visible to the call itself. ``call_abandoned()`` lets a
+model adapter that retries stop before its next attempt, so that no request is
+sent after the caller has given up. Worker threads are daemonic, so an
+abandoned call cannot keep the interpreter alive.
 """
 from __future__ import annotations
 
+import contextvars
 import threading
 import time
 from collections.abc import Callable
@@ -19,6 +24,9 @@ from typing import Any, Literal
 Kind = Literal["ok", "error", "timeout", "cancelled"]
 
 _POLL_SECONDS = 0.01
+_CALL_ABANDON: contextvars.ContextVar["CancellationToken | None"] = contextvars.ContextVar(
+    "cascade_call_abandon", default=None
+)
 
 
 class CancellationToken:
@@ -34,6 +42,10 @@ class CancellationToken:
     def cancelled(self) -> bool:
         return self._event.is_set()
 
+    def wait(self, timeout: float) -> bool:
+        """Block up to ``timeout`` seconds; return True if the token is cancelled."""
+        return self._event.wait(timeout)
+
 
 class ModelCallTimeout(TimeoutError):
     """A model call exceeded its effective timeout; its result is discarded."""
@@ -41,6 +53,21 @@ class ModelCallTimeout(TimeoutError):
 
 class ModelCallCancelled(RuntimeError):
     """A model call was abandoned because the caller cancelled the run."""
+
+
+def call_abandoned() -> bool:
+    """True when the current model call has been abandoned by its guard.
+
+    Always False outside a guarded call. Adapters that retry must check it
+    before every attempt and while waiting between attempts.
+    """
+    token = _CALL_ABANDON.get()
+    return token is not None and token.cancelled
+
+
+def abandonment_token() -> CancellationToken | None:
+    """The per-call abandonment token, or None outside a guarded call."""
+    return _CALL_ABANDON.get()
 
 
 @dataclass(frozen=True)
@@ -52,11 +79,12 @@ class GuardOutcome:
 
 
 class _Slot:
-    def __init__(self) -> None:
+    def __init__(self, abandon: CancellationToken) -> None:
         self.lock = threading.Lock()
         self.done = threading.Event()
         self.outcome: GuardOutcome | None = None
         self.abandoned = False
+        self.abandon = abandon
 
 
 def invoke_guarded(
@@ -77,11 +105,16 @@ def invoke_guarded(
     if token is not None and token.cancelled:
         return GuardOutcome("cancelled", started=False)
 
-    slot = _Slot()
+    slot = _Slot(CancellationToken())
+
+    def run_with_abandon_signal() -> Any:
+        _CALL_ABANDON.set(slot.abandon)
+        return call()
 
     def worker() -> None:
         try:
-            outcome = GuardOutcome("ok", value=call())
+            context = contextvars.copy_context()
+            outcome = GuardOutcome("ok", value=context.run(run_with_abandon_signal))
         except BaseException as exc:  # noqa: BLE001 - every failure is reported uniformly
             outcome = GuardOutcome("error", error=exc)
         with slot.lock:
@@ -109,4 +142,5 @@ def _abandon(slot: _Slot, fallback: GuardOutcome) -> GuardOutcome:
         if slot.outcome is not None:
             return slot.outcome
         slot.abandoned = True
+        slot.abandon.cancel()
         return fallback

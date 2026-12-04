@@ -255,6 +255,26 @@ class EngineCancellationTests(unittest.TestCase):
         self.assertEqual(strong.calls, 0)
 
 
+class FailedCallCostTests(unittest.TestCase):
+    def test_failed_model_call_has_unknown_cost_not_zero(self):
+        weak = FakeModel(WEAK, [RuntimeError("provider 500")], estimated_cost=0.01)
+        engine = CascadeEngine({WEAK: weak, STRONG: FakeModel(STRONG, ["y"], estimated_cost=0.01)},
+                               Scripted([Call(WEAK, "try")]))
+        result = engine.run(request())
+        self.assertEqual(result.status, "failed")
+        self.assertIsNone(result.total_cost)
+
+    def test_successful_call_then_failed_escalation_has_unknown_total(self):
+        weak = FakeModel(WEAK, ["answer"], estimated_cost=0.01, actual_cost=0.01)
+        strong = FakeModel(STRONG, [RuntimeError("500")], estimated_cost=0.05)
+        engine = CascadeEngine({WEAK: weak, STRONG: strong},
+                               Scripted([Call(WEAK, "a"), Call(STRONG, "b")]))
+        result = engine.run(request())
+        self.assertEqual(result.status, "failed")
+        self.assertEqual(len(result.calls), 1)
+        self.assertIsNone(result.total_cost)
+
+
 class EngineBudgetTests(unittest.TestCase):
     def test_retries_cannot_exceed_max_calls(self):
         weak = FakeModel(WEAK, ["a", "b", "c", "d"], estimated_cost=0.01)
