@@ -211,3 +211,43 @@ Phase 3 remains not started and blocked pending validated RouterBench-specific P
 ### Current sequencing
 
 Continue independent offline engineering and documentation. Preserve the order harness → Phase 2 training/artifact validation → separately authorized held-out benchmark. No paid costs and no PR merge without the required explicit authorization.
+
+
+---
+
+## Live status update — 2026-12-03 (Phase 2 operational bootstrap)
+
+This section supersedes earlier dated status statements above where they conflict; historical snapshots remain for audit context.
+
+### Phase 2 — completed for the validated training/runtime scope
+
+The train-only RouterBench artifact workflow completed successfully:
+- Workflow run [47152552477](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47152552477), commit `10136fd5e423c2b7e247e928b684c9cd675da6f6`.
+- Train/validation partitions only: 26,266 training rows and 2,925 validation rows. The held-out/test partition was not extracted.
+- Artifact schema `routerbench-phase2-artifacts-v2`, 12 files, per-file hashes verified; provenance records `held_out_test_access=false`.
+- CPU-only training/calibration; no real provider inference or paid provider calls.
+- The trained FrugalGPT policy and LRE router/verifier artifacts are preserved in the immutable workflow artifact and its provenance.
+
+### Native runtime acceptance
+
+Both native runtimes have passed against the trained weights and frozen upstream revisions:
+- FrugalGPT native smoke: [run 47244235512](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47244235512). The actual scorer weights, pinned DistilBERT tokenizer and native `LLMCascade.load() -> get_completion()` path executed with synthetic provider fixtures.
+- LRE native smoke: [run 47247323020](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47247323020). The actual `RouterGate` and `VerifierParams` artifacts loaded with the exact pinned MiniLM runtime snapshot; route, verifier and composed `CascadeEngine` paths completed using synthetic inputs/model fixtures.
+- Final full PR workflow: [run 47247455709](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47247455709): all four jobs passed — `phase2-lre-native-smoke`, `llm-routing-engine-live`, `frugalgpt-live` and `verify`.
+
+These checks prove the trained decision components and the tested offline composition execute together. They do not prove live commercial-provider connectivity, production credentials, hosted serving, production SLOs or generated-answer quality.
+
+### Current delivery branch
+
+- PR [#35 — make trained Phase 2 cascades provisionable](https://github.com/oigorbrito/agent-routing-lab/pull/35) contains the operational provisioning, smoke workflows, tests and deployment runbook.
+- The PR is open, unmerged and mergeable. CI is green at the last verified head. Do not infer merge approval from successful checks.
+- The deployment guide now documents exact artifact download, validation, native provisioning, pinned upstream checkouts, synthetic smoke commands and explicit provider injection.
+
+### Next sequence
+
+1. Finish reviewing and validating the deployment/runbook changes on the latest PR head.
+2. Keep PR #35 open until explicit merge approval is given.
+3. Prepare a provider-backed deployment factory as an opt-in integration point; do not invoke real providers or incur costs without explicit provider/credential/budget authorization.
+4. Keep Phase 3 held-out evaluation separate; do not access test rows until the user explicitly authorizes that stage.
+
+Phase 2 training, artifact validation and offline native runtime acceptance are complete for this scope. The remaining production deployment integrations are environment configuration, not a reason to reopen or repeat the completed training work.
