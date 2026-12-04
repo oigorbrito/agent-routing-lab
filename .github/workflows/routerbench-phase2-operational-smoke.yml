@@ -28,6 +28,7 @@ jobs:
       OMP_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
       HF_HUB_DISABLE_TELEMETRY: "1"
+      PYTHONPATH: ${{ github.workspace }}/project
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -85,10 +86,7 @@ jobs:
 
       - name: Validate and provision native FrugalGPT runtime
         working-directory: project
-        env:
-          PYTHONPATH: ${{ github.workspace }}/project
         run: |
-          export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
           python -c "import benchmark.phase2_artifacts; print('benchmark package import: OK')"
           package="$(cat "$RUNNER_TEMP/phase2-root.txt")"
           python scripts/validate_phase2_artifacts.py --artifacts-dir "$package"
@@ -98,6 +96,7 @@ jobs:
             --download-tokenizer
 
       - name: Build deterministic provider fixtures from calibrated native strategy
+        working-directory: project
         run: |
           python - <<'PY'
           import json, os
