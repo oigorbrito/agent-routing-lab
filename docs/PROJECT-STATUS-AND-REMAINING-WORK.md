@@ -1,21 +1,24 @@
 # Project status and remaining work
 
-**Snapshot:** 2026-12-02  
+**Snapshot:** 2026-12-04  
 **Repository:** `oigorbrito/agent-routing-lab`  
 **Purpose:** durable status record supporting the canonical [project roadmap](ROADMAP.md).
 
 This document distinguishes code that exists, code proposed on open pull requests, work awaiting trained artifacts, empirical evaluation, and production readiness. These are different acceptance gates and must not be conflated.
+
+
+> **Current verified update — 2026-12-04:** Phase 2 training artifacts are validated, provenance-pinned and hash-verified. PR #35 head `44ce49e2f4d57c0f85c37e94bf4f129af453421a` adds native offline provisioning/execution plus provider-neutral, fail-closed configuration. Verification run [47251985853](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47251985853) passed all four jobs (`verify`, `phase2-lre-native-smoke`, `llm-routing-engine-live`, `frugalgpt-live`). The live-provider settings default off; tests validate opt-in, external secret reference, budget/call/timeout values, and missing/invalid configuration. This is not a provider implementation and does not itself enforce per-call spend. PR #35 remains open and unmerged. No live provider calls, paid inference, or held-out/test access occurred.
 
 ## Executive status
 
 | Area | Status | What this means |
 |---|---|---|
 | Phase 1 — harness assembly | **Complete for initial supported scope** | The generic harness and the selected native LRE and FrugalGPT paths are assembled. This is not a performance claim. |
-| Phase 2 — RouterBench training/artifacts | **In progress; artifacts not yet validated** | A train/calibration workflow is running. No validated artifact package is confirmed in this snapshot. |
-| Phase 3 — comparative benchmark | **Not started; gated** | Held-out evaluation requires validated Phase 2 artifacts and explicit user authorization. |
+| Phase 2 — RouterBench training/artifacts/runtime bootstrap | **Validated for offline scope; PR #35 open** | Train/validation artifacts validated and hash-verified; native FrugalGPT and LRE offline paths pass CI. Provider-neutral live config is added but no provider client or live call exists. |
+| Phase 3 — comparative benchmark | **Not started; gated** | Held-out evaluation requires separate explicit authorization; no held-out/test rows used. |
 | Reliability / recovery | **Design baselined; implementation PRs open** | Pure decision/classification primitives are proposed, not yet merged or proven operational. |
 | Post-MVP | **Incomplete** | Generated-answer quality, orchestration, recovery execution, fault injection and broader observability remain. |
-| Production readiness | **Not complete** | Security, deployment, monitoring, cost controls and runbooks remain to be implemented and exercised. |
+| Production readiness | **Not complete** | Provider SDK/client, per-call cost enforcement, hosted serving, auth, rate limits, retries, monitoring and SLO exercises remain. |
 
 ## What is already in the harness
 
