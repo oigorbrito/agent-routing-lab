@@ -75,10 +75,10 @@
 
 | Item | Status | Evidence / gap |
 |---|---|---|
-| Phase 2 artifact package validated | DONE (tested, one package) | Run 47152552477; `docs/phase2-audit/`. |
+| Phase 2 artifact package validated | DONE (validator run on one package) | Run 47152552477, checked by `validate_phase2_artifacts`. The read-only audit is in PR #48, not in this PR. |
 | Phase 2 runtime row identity | BLOCKED (evidence) | `NOT_VERIFIABLE` until the training log is archived. |
-| Held-out data isolation | DONE (static checks and tests) | Audit and comparative evaluator refuse held-out names. Residual exposure disclosed in `docs/PHASE2-COMPLETION-REPORT.md`. |
-| Comparative evaluator | DONE (tested on synthetic fixtures) | `benchmark/comparative.py`. No benchmark run. |
+| Held-out data isolation | PARTIAL | The runtime, the memory and the integration tests do not read held-out data. The audit and the comparative evaluator, which refuse held-out names, are in PRs #48 and #47. Residual CI exposure is disclosed in PR #48. |
+| Comparative evaluator | NOT INTEGRATED (PR #47) | Tested on synthetic fixtures in PR #47. No benchmark run. |
 | Benchmark gate | BLOCKED (decision) | NO-GO. See `docs/BENCHMARK-PREPARATION.md`. |
 
 ## Operations and delivery

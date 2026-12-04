@@ -1,8 +1,23 @@
 # Maturity report: runtime, memory and operational integration
 
-**Scope:** the integration branch `feat/operational-integration`, which combines PR #44 (runtime closure), PR #45 (observability), PR #46 (offline simulator and smoke command) and PR #43 (memory, redesigned). It also reads the Phase 2 and Phase 3 status from the repository's documents.
+**Scope:** PR #49 (branch `feat/operational-integration`), which integrates PR #44 (runtime closure), PR #45 (observability), PR #46 (offline simulator and smoke command) and PR #43 (memory, redesigned). It does **not** include PR #47 (comparative evaluator) or PR #48 (Phase 2 audit). Section 0 separates the three groups.
 
 **Verdict:** the runtime runs end to end offline, against local simulators, with tested limits, terminal states, traces and metrics. It is **not ready for production**. No real provider is configured or tested. The benchmark remains NO-GO.
+
+## 0. Integration status: what is in this PR, what is separate, what is pending
+
+| Group | Item | Where it is | Evidence in this PR |
+|---|---|---|---|
+| **Integrated in PR #49** | Runtime closure: timeouts, cancellation, budgets, closed terminal states | `cascade/engine.py`, `cascade/guard.py`, `cascade/contracts.py` | `tests/test_runtime_closure.py`, `tests/test_cascade_engine.py` |
+| **Integrated in PR #49** | Observability: redacted, persisted traces, integrity check, metrics, JSONL export | `observability/` | 43 test methods, `tests/test_observability_*.py` |
+| **Integrated in PR #49** | HTTP model adapter and offline simulator | `adapters/http_model.py`, `simulation/` | 29 test methods in `tests/test_http_model.py` |
+| **Integrated in PR #49** | Smoke command and end-to-end example | `scripts/smoke_integration.py`, `examples/end_to_end/` | `tests/test_integration_resilience.py`, `tests/test_end_to_end_and_smoke.py` |
+| **Integrated in PR #49** | Governed external memory (PR #43, redesigned) | `memory/` | 46 test methods, `tests/test_memory_*.py` |
+| **Separate PR #47, not in this PR** | Independent comparative evaluator (synthetic fixtures only) | `benchmark/comparative.py`, `scripts/evaluate_comparative.py`, `docs/PHASE3-COMPARATIVE-EVALUATOR.md` | Only in PR #47. Not on `main`. |
+| **Separate PR #48, not in this PR** | Read-only Phase 2 audit and completion report | `benchmark/phase2_audit.py`, `scripts/audit_phase2_package.py`, `docs/PHASE2-COMPLETION-REPORT.md`, `docs/phase2-audit/` | Only in PR #48. Not on `main`. |
+| **Pending evidence or authorisation** | Real provider; training-log archive; Phase 3; corpus-validator decision; licence | See section 6 | Not claimed. |
+
+Nothing in the "separate" group is described as delivered by this PR. PRs #47 and #48 remain open and independent. Their integration, if wanted, is a separate decision.
 
 ## 1. Implemented and integrated
 
@@ -19,15 +34,13 @@
 | Retrieval strategies: a lexical reference and a cosine strategy | `memory/strategies.py` | `tests/test_memory_strategies.py`. |
 | Equal-budget memory comparison on synthetic sessions | `memory/evaluation.py`, `experiments/ekv_memory_synthetic.py` | `tests/test_memory_evaluation.py`. |
 | End-to-end example: two sessions, memory, cascade, traces, metrics | `examples/end_to_end/run_example.py` | `tests/test_end_to_end_and_smoke.py`. |
-| Comparative evaluator (synthetic fixtures only) | `benchmark/comparative.py` | `tests/test_comparative_*.py`. |
-| Read-only Phase 2 artifact audit | `benchmark/phase2_audit.py` | `tests/test_phase2_audit.py` (12). |
 
 ## 2. Test results
 
 - **Full suite:** 339 tests. Four fail, and they failed before this work too. Two are `ImportError`s for `pandas`, which the CI installs and the local environment does not. Two are path-separator assertions in `test_frugalgpt_training` that assume POSIX paths.
 - **Smoke:** 10 of 10 scenarios meet their expectation.
 - **End-to-end example:** all five checks pass.
-- **Mutation checks** were run on the engine's guard, budget and cost rules, on the memory's governance rules, on the comparative evaluator, on the HTTP adapter's retry and cost rules, and on the audit's verdict. Each mutation was detected by at least one test, and each file was restored afterwards.
+- **Mutation checks** were run on the engine's guard, budget and cost rules, on the memory's governance rules and on the HTTP adapter's retry and cost rules. The comparative evaluator and the audit's mutation checks were run in PRs #47 and #48, which are not part of this PR. Each mutation was detected by at least one test, and each file was restored afterwards.
 
 ## 3. Evidence and its limits
 
@@ -44,8 +57,8 @@
 ## 5. Phase status
 
 - **Phase 1 (harness assembly):** complete for the initial scope. The runtime closure was integrated here, and its branch was not yet on `main` when this report was written.
-- **Phase 2 (artifact preparation):** one artifact package is produced and validated (run 47152552477). Runtime row identity and validation-only calibration are **not verifiable** from the package. The training log is not archived in the repository. See `docs/PHASE2-COMPLETION-REPORT.md`.
-- **Phase 3 (comparative benchmark):** not started. Gated by explicit authorisation, a frozen protocol and the comparison gate in `docs/COMPARATIVE-EVALUATION.md`. The independent evaluator exists and has been tested on synthetic fixtures only.
+- **Phase 2 (artifact preparation):** one artifact package is produced and validated by `validate_phase2_artifacts` (run 47152552477). The read-only audit and the completion report are in PR #48, not in this PR. Runtime row identity and validation-only calibration are **not verifiable** from the package, and the training log is not archived in the repository.
+- **Phase 3 (comparative benchmark):** not started. Gated by explicit authorisation, a frozen protocol and the comparison gate in `docs/COMPARATIVE-EVALUATION.md`. The independent evaluator is in PR #47, not in this PR, and has been tested on synthetic fixtures only.
 
 ## 6. Pending external dependencies
 
@@ -53,6 +66,8 @@
 |---|---|---|
 | Choice of a real provider and budget | User | Not decided. |
 | Archive of the Phase 2 training log | User | Needed to close two `NOT_VERIFIABLE` items. |
+| Review and decision on PR #47 (comparative evaluator) | User | Independent. Not part of this PR. |
+| Review and decision on PR #48 (Phase 2 audit and completion report) | User | Independent. Not part of this PR. |
 | Decision on the corpus-validator gate | User | The full-corpus validator reads held-out rows and was not run. |
 | Licence selection (`OSPS-LE-03.01`) | User | Reported by `scripts/harness.py`. |
 | Explicit authorisation for Phase 3 | User | Not given. |
@@ -65,7 +80,7 @@
 - **Cancellation cannot stop a provider request already in flight.** The request may complete and be charged. The run records the cost as unknown.
 - **SQLite is single-writer.** Concurrent writers across processes have not been tested.
 - **The synthetic memory results may be read as more than they are.** The report says so; a reader may not.
-- **Residual test-partition exposure in CI.** The Phase 2 workflow downloads an archive that contains the test partition. Documented in `docs/PHASE2-COMPLETION-REPORT.md`.
+- **Residual test-partition exposure in CI.** The Phase 2 workflow downloads an archive that contains the test partition. Documented in PR #48 (`docs/PHASE2-COMPLETION-REPORT.md`).
 - **A defect was found twice.** Failed calls were reported with a known cost of zero. It was fixed in the engine on one branch and then again on another. Integration also showed a mismatch between branches: one used the closed terminal vocabulary and another still expected the old names. Integration branches must be re-tested as a whole, as this one was.
 
 ## 8. Instructions to activate a real provider
