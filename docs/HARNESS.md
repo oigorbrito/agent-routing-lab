@@ -176,6 +176,44 @@ shape, bearer header injection, token/cost normalization, budget preflight,
 malformed/missing usage, HTTP errors, HTTPS enforcement, and invalid settings.
 No provider SDK, real credential, external endpoint, or paid inference is used.
 
+
+## Explicit guarded HTTP provider assembly
+
+For the supported Chat Completions-compatible transport, the repository now
+provides `deployment.provider_factory.build_guarded_http_model_binding()`.
+It accepts a previously loaded `ProviderRuntimeConfig`, refuses disabled mode
+and unsupported provider identifiers, and returns both a `ModelBinding` and
+its `GuardedProvider` so cumulative usage remains inspectable. It does not
+read environment variables itself, select an endpoint, or make a request while
+being constructed.
+
+Example (the endpoint and rate card below are operator-supplied; do not copy
+placeholder rates into a real deployment):
+
+```python
+from deployment.provider_config import load_provider_config
+from deployment.provider_factory import build_guarded_http_model_binding
+
+config = load_provider_config()  # ROUTING_LIVE_ENABLED must be explicitly true
+model_binding, provider_guard = build_guarded_http_model_binding(
+    config,
+    model_id="your-model-id",
+    endpoint_url="https://your-provider.example/v1/chat/completions",
+    input_price_per_million=YOUR_INPUT_RATE,
+    output_price_per_million=YOUR_OUTPUT_RATE,
+    max_output_tokens=256,
+)
+# Inject model_binding into HarnessRuntime.models.
+# Inspect provider_guard.usage for cumulative calls and estimated spend.
+```
+
+The factory is assembly glue, not a hosted serving service. Its HTTP adapter
+uses a configured rate-card estimate, not invoice data; the deployment operator
+must verify the provider's actual pricing and limits before enabling live mode.
+Factory tests replace the HTTP transport with an in-memory fake, while the
+adapter/guard integration tests use loopback only. No external provider is
+called by CI.
+
 ## Deployment entry point
 
 Create an importable Python factory that constructs the runtime with explicit
