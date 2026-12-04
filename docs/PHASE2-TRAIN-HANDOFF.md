@@ -76,3 +76,10 @@ See [Phase 2 Run #5 results](PHASE2-RUN-5-RESULTS.md) for metrics, provenance, a
 The loader still exposes validated paths/calibrated values rather than loading weights or running inference. The current loader tests use synthetic fixtures; a real-package loader/integration smoke test and explicit deployment bootstrap remain outstanding. The MiniLM snapshot is not embedded in the final package and must be supplied at its exact pinned revision by the deployment environment.
 
 Phase 3 evaluation remains gated and requires a frozen protocol and separate explicit user authorization. Do not use held-out/test rows for training, calibration, tuning or development feedback.
+
+
+### Additional findings from inspection of the real Run #5 package
+
+The real ZIP is hash-verified, but its FrugalGPT portion is not directly consumable by the pinned upstream `LLMCascade.load()`: scorer folders are nested under candidate placeholders rather than the service-ID leaf paths referenced by the strategy, and the strategy filename differs from the native loader's required `cascade_strategy.json`. The upstream loader enumerates leaf directories as scorer IDs, so a conversion/bootstrap step must map the two frozen model IDs to the corresponding trained scorer directories and emit the native strategy filename without changing thresholds or model order.
+
+The scorer model files also omit tokenizer assets. The pinned upstream `Score()` constructor downloads/initializes `distilbert-base-uncased` without a revision pin, while `Score.load()` restores only model weights. Deployment therefore needs an explicit, revision-pinned tokenizer snapshot and integrity checks. Until both gaps are closed and the resulting package is exercised through the real pinned `LLMCascade.load()`, FrugalGPT deployment integration is not complete.
