@@ -66,6 +66,7 @@ class GuardedProvider:
         self._calls = 0
         self._spent = 0.0
         self._last_duration: float | None = None
+        self._cost_unknown = False
         self._lock = threading.Lock()
         self._invoke_lock = threading.Lock()
 
@@ -84,6 +85,8 @@ class GuardedProvider:
         if not isinstance(task, str) or not task.strip():
             raise ValueError("task must not be empty")
         with self._lock:
+            if self._cost_unknown:
+                raise ProviderGuardError("previous provider call has unknown cost; refusing further calls")
             if self._calls >= self._max_calls:
                 raise ProviderGuardError("maximum provider call count reached")
             remaining = self._max_cost - self._spent
@@ -99,27 +102,41 @@ class GuardedProvider:
                 task, timeout_seconds=self._timeout, max_cost_usd=remaining
             )
         except Exception:
+            # The request may have been billed before a transport failure.
+            with self._lock:
+                self._cost_unknown = True
+                self._last_duration = (time.monotonic() - started) * 1000
             raise
         elapsed = time.monotonic() - started
-        self._last_duration = elapsed * 1000
+
+        if not isinstance(response, ModelResponse):
+            with self._lock:
+                self._cost_unknown = True
+                self._last_duration = elapsed * 1000
+            raise ProviderGuardError("provider adapter must return ModelResponse")
+        if response.cost is None or response.cost_source == "unknown":
+            with self._lock:
+                self._cost_unknown = True
+                self._last_duration = max(response.duration_ms, elapsed * 1000)
+            raise ProviderGuardError("provider response must report a known cost")
+        if not math.isfinite(response.cost) or response.cost < 0:
+            with self._lock:
+                self._cost_unknown = True
+                self._last_duration = max(response.duration_ms, elapsed * 1000)
+            raise ProviderGuardError("provider response reported an invalid cost")
+
+        # Record known billed usage even when the provider returned late or
+        # exceeded its requested ceiling; never hide an observed overrun.
+        with self._lock:
+            self._spent += response.cost
+            self._last_duration = max(response.duration_ms, elapsed * 1000)
+            over_budget = self._spent > self._max_cost
 
         if elapsed > self._timeout:
             raise ProviderGuardError(
                 "provider adapter returned after timeout; adapter must enforce "
                 "the request timeout at the transport/SDK layer"
             )
-        if not isinstance(response, ModelResponse):
-            raise ProviderGuardError("provider adapter must return ModelResponse")
-        if response.cost is None or response.cost_source == "unknown":
-            raise ProviderGuardError("provider response must report a known cost")
-        if not math.isfinite(response.cost) or response.cost < 0:
-            raise ProviderGuardError("provider response reported an invalid cost")
-        if response.cost > remaining:
+        if response.cost > remaining or over_budget:
             raise ProviderGuardError("provider response exceeded remaining cost budget")
-
-        with self._lock:
-            self._spent += response.cost
-            self._last_duration = max(response.duration_ms, elapsed * 1000)
-            if self._spent > self._max_cost:
-                raise ProviderGuardError("cumulative provider cost budget exceeded")
         return response
