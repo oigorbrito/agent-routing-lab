@@ -47,6 +47,8 @@ class ProviderGuardTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ProviderGuardError, "known cost"):
             guarded.generate("one")
+        with self.assertRaisesRegex(ProviderGuardError, "unknown cost"):
+            guarded.generate("two")
 
     def test_reported_cost_cannot_exceed_remaining_budget(self):
         guarded = GuardedProvider(
@@ -55,6 +57,7 @@ class ProviderGuardTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ProviderGuardError, "remaining cost"):
             guarded.generate("one")
+        self.assertAlmostEqual(guarded.usage.spent_cost_usd, 0.2)
 
     def test_slow_adapter_is_rejected_after_return(self):
         def slow(task, **kwargs):
@@ -65,6 +68,7 @@ class ProviderGuardTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ProviderGuardError, "after timeout"):
             guarded.generate("one")
+        self.assertAlmostEqual(guarded.usage.spent_cost_usd, 0.01)
 
     def test_invalid_limits_are_rejected(self):
         for kwargs in (
