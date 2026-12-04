@@ -4,10 +4,13 @@
   "train_validation_manifest_sha256": "55a91f3a18a8c0c56b1b33a8abeca06edd2359f9f24d9bc092595fe5c876a215",
   "train_partition_sha256": "4fd05ea7fc4eece35f4d9ffcdf010397d18b4742f5b7cdb885d8f9aa97eb23a3",
   "validation_partition_sha256": "b0cad73c90bdced7f021c7ae8ed5b18a7b3fb4e1d5acc5f77193b94314b2b426",
-  "row_counts": {"train": 26266, "validation": 2925},
+  "row_counts": {
+    "train": 26266,
+    "validation": 2925
+  },
   "embedding_model_id": "sentence-transformers/all-MiniLM-L6-v2",
   "embedding_revision": "119db08db89d1ebea18d6ca349f22ef21052e0d5",
   "lre_commit": "0e1bf796e1d9599d33776d5ae5d9f91931df5c88",
   "frugalgpt_commit": "2b23e6acbd4b39f71912816640dcc59e45aa4b5e",
-  "training_evidence": "GitHub Actions run 47152552477 (routerbench-phase2-train-only, main 10136fd), step 'Train native LRE and FrugalGPT artifacts; calibrate on validation only'. The step log is not reproduced in this repository."
+  "training_evidence": "GitHub Actions run 47152552477 (routerbench-phase2-train-only, commit 10136fd5e423c2b7e247e928b684c9cd675da6f6), job 'train'. Original log archived at docs/evidence/phase2-training/run-47152552477-train-job.txt (SHA-256 2035271019997818c17b692019300e1b57d5e0f02ccbaaee593bc0a22d62e572). Identity chain and limits: docs/PHASE2-TRAINING-EVIDENCE.md."
 }

@@ -1,0 +1,117 @@
+{
+  "checks": [
+    {
+      "check_id": "package.validator",
+      "detail": "validate_phase2_artifacts passed: 12 files, hashes verified",
+      "evidence": "",
+      "status": "PASS"
+    },
+    {
+      "check_id": "inputs.manifest_pin",
+      "detail": "train/validation manifest hash equals the pinned value",
+      "evidence": "Train/validation manifest and partition hashes verified against corpus gate run 46901600809 (manifest sha256 55a91f3a..., partition hashes equal to the values recorded in the gate manifest); embedding and upstream pins from benchmark/phase2_inputs.py and benchmark/phase2_artifacts.py.",
+      "status": "PASS"
+    },
+    {
+      "check_id": "inputs.partition_pins",
+      "detail": "train and validation partition hashes equal the pinned values",
+      "evidence": "Train/validation manifest and partition hashes verified against corpus gate run 46901600809 (manifest sha256 55a91f3a..., partition hashes equal to the values recorded in the gate manifest); embedding and upstream pins from benchmark/phase2_inputs.py and benchmark/phase2_artifacts.py.",
+      "status": "PASS"
+    },
+    {
+      "check_id": "inputs.row_counts",
+      "detail": "row counts equal the frozen counts {'train': 26266, 'validation': 2925}",
+      "evidence": "",
+      "status": "PASS"
+    },
+    {
+      "check_id": "embedding.revision",
+      "detail": "provenance and both LRE configs use embedding revision 119db08db89d1ebea18d6ca349f22ef21052e0d5",
+      "evidence": "",
+      "status": "PASS"
+    },
+    {
+      "check_id": "upstream.commits",
+      "detail": "upstream LRE and FrugalGPT commits equal the pinned values",
+      "evidence": "",
+      "status": "PASS"
+    },
+    {
+      "check_id": "calibration.lre_consistency",
+      "detail": "served LRE alpha and tau equal the recorded calibration values",
+      "evidence": "",
+      "status": "PASS"
+    },
+    {
+      "check_id": "isolation.provenance_keys",
+      "detail": "no provenance key refers to a test partition (held_out_test_access=false is the only allowed key)",
+      "evidence": "",
+      "status": "PASS"
+    },
+    {
+      "check_id": "isolation.declared_scope",
+      "detail": "provenance declares held_out_test_access=false",
+      "evidence": "",
+      "status": "PASS"
+    },
+    {
+      "check_id": "training.scorer_config_recorded",
+      "detail": "FrugalGPT scorer configuration and per-candidate metrics are recorded in provenance",
+      "evidence": "",
+      "status": "PASS"
+    },
+    {
+      "check_id": "calibration.validation_only",
+      "detail": "the package does not record which rows the calibration read; this needs the training log",
+      "evidence": "GitHub Actions run 47152552477 (routerbench-phase2-train-only, commit 10136fd5e423c2b7e247e928b684c9cd675da6f6), job 'train'. Original log archived at docs/evidence/phase2-training/run-47152552477-train-job.txt (SHA-256 2035271019997818c17b692019300e1b57d5e0f02ccbaaee593bc0a22d62e572). Identity chain and limits: docs/PHASE2-TRAINING-EVIDENCE.md.",
+      "status": "NOT_VERIFIABLE"
+    },
+    {
+      "check_id": "training.train_only",
+      "detail": "the package does not record training row identities; this needs the training log",
+      "evidence": "GitHub Actions run 47152552477 (routerbench-phase2-train-only, commit 10136fd5e423c2b7e247e928b684c9cd675da6f6), job 'train'. Original log archived at docs/evidence/phase2-training/run-47152552477-train-job.txt (SHA-256 2035271019997818c17b692019300e1b57d5e0f02ccbaaee593bc0a22d62e572). Identity chain and limits: docs/PHASE2-TRAINING-EVIDENCE.md.",
+      "status": "NOT_VERIFIABLE"
+    },
+    {
+      "check_id": "isolation.train_entry_point",
+      "detail": "routerbench_train_only.py contains no reference to test partitions or manifests",
+      "evidence": "",
+      "status": "PASS"
+    },
+    {
+      "check_id": "isolation.train_validator",
+      "detail": "phase2_inputs.py contains no reference to test partitions or manifests",
+      "evidence": "",
+      "status": "PASS"
+    },
+    {
+      "check_id": "isolation.train_workflow",
+      "detail": "routerbench-phase2-train-only.yml contains no reference to test partitions or manifests",
+      "evidence": "",
+      "status": "PASS"
+    },
+    {
+      "check_id": "isolation.extraction_allowlist",
+      "detail": "the workflow extracts an explicit allowlist that excludes the test partition",
+      "evidence": "",
+      "status": "PASS"
+    },
+    {
+      "check_id": "isolation.extraction_message",
+      "detail": "the workflow asserts that the test partition is not extracted",
+      "evidence": "",
+      "status": "PASS"
+    }
+  ],
+  "counts": {
+    "FAIL": 0,
+    "NOT_VERIFIABLE": 2,
+    "PASS": 15
+  },
+  "disclosures": [
+    "The training workflow downloads the complete corpus archive to the runner. The archive contains the test partition bytes. The workflow extracts only an allowlist and does not read the test partition, but those bytes are present in the runner's temporary storage during the job. Reduce this by publishing a train/validation-only archive."
+  ],
+  "schema": "phase2-audit-report-v1",
+  "scope": "artifact integrity, provenance and training-code isolation only; no model quality is measured",
+  "verdict": "INCOMPLETE"
+}
