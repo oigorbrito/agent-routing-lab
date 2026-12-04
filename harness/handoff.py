@@ -80,6 +80,12 @@ def validate_handoff(contract: HandoffContract) -> HandoffDecision:
     errors: list[str] = []
     if contract.schema_version != HANDOFF_SCHEMA_VERSION:
         errors.append(f"unsupported schema_version: {contract.schema_version!r}")
+    if contract.status not in ("accepted", "rejected", "blocked", "inconclusive"):
+        errors.append(f"invalid handoff status: {contract.status!r}")
+    if not contract.constraints:
+        errors.append("constraints must be explicit (use a 'none' entry when unrestricted)")
+    if not contract.tool_limits:
+        errors.append("tool_limits must be explicit (use a 'none' entry when unrestricted)")
     _required(contract.objective, "objective", errors)
     _required(contract.expected_output, "expected_output", errors)
     _required(contract.reason, "reason", errors)
@@ -93,6 +99,7 @@ def validate_handoff(contract: HandoffContract) -> HandoffDecision:
     if not contract.premises:
         errors.append("at least one premise with evidence is required")
     seen_premises: set[str] = set()
+    seen_evidence: set[str] = set()
     for premise in contract.premises:
         _required(premise.premise_id, "premise_id", errors)
         _required(premise.statement, "premise.statement", errors)
@@ -103,6 +110,9 @@ def validate_handoff(contract: HandoffContract) -> HandoffDecision:
             errors.append(f"premise {premise.premise_id!r} has no evidence")
         for item in premise.evidence:
             _required(item.evidence_id, "evidence_id", errors)
+            if item.evidence_id in seen_evidence:
+                errors.append(f"duplicate evidence_id: {item.evidence_id}")
+            seen_evidence.add(item.evidence_id)
             _required(item.source, "evidence.source", errors)
             _required(item.excerpt, "evidence.excerpt", errors)
             if item.relation not in ("supports", "refutes", "insufficient"):
