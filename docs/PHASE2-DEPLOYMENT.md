@@ -88,6 +88,7 @@ PY
 Check out the exact upstream commit and run the smoke:
 
 \`\`\`bash
+mkdir -p upstream
 git clone https://github.com/stanford-futuredata/FrugalGPT.git upstream/FrugalGPT
 git -C upstream/FrugalGPT checkout 2b23e6acbd4b39f71912816640dcc59e45aa4b5e
 PYTHONPATH=.:upstream/FrugalGPT/src python scripts/frugalgpt_native_cascade_smoke.py \
