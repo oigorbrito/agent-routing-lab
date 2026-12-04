@@ -64,6 +64,7 @@ Draft, outside the repository: `D:\arl_bloco2\run-01\config.json` and `D:\arl_bl
   - a non-success status with the engine's call-limit reason, when the verifier asks for escalation. The engine allows only one call, so the second call is refused without cost.
   - `run_harness.py` exits 0 only for `success`.
 - **Stop conditions:** any call refused before sending, any `unknown cost` error, any cost above the aggregate cap, any response that is not a single completion. Stop and do not retry. Record the output.
+- **Reasoning-token check:** GPT-5-family models may bill hidden reasoning tokens. Before the run, confirm in the provider's documentation that `max_tokens` also caps reasoning tokens. After the run, compare the dashboard's billed amount with the rate-card estimate in the output. If the billed amount exceeds the estimate, stop and report.
 - **Evidence to keep:** the stdout JSON, the stderr, the timestamps, the provider's dashboard usage line for the call, the config file hash, and the `env.ps1` hash. Store them in `D:\arl_evidence\bloco2\run-01\`. Never store the key.
 
 ## 6. Credential procedure (operator, in the session only)
