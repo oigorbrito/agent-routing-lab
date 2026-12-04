@@ -106,24 +106,46 @@ and upstream cascade can work together with deterministic provider adapters. It
 does not prove that a commercial provider account is configured or that
 production traffic is ready.
 
-## 4. Provision the LRE embedding model
+## 4. Provision and execute the native LRE router/verifier
 
 The LRE artifacts require the exact Sentence-Transformers snapshot used during
-training. It was deliberately not bundled in the Phase 2 ZIP. Provision and
-verify it against the tree hash recorded in the package:
+training. Provision and verify it against the tree hash recorded in the package:
 
-\`\`\`bash
+```bash
 PYTHONPATH=. python scripts/provision_phase2_embedding.py \
   --package-dir artifacts/phase2 \
   --output-dir artifacts/phase2-lre-embedding
-\`\`\`
+```
 
-Use that directory as the local model path for the pinned Sentence-Transformers
-revision. For each request, encode its query and pass the resulting vector as
-\`LREBindings.query_embedding\`; use the same encoder in
-\`LREBindings.answer_embedder\`. Supply the validated \`lre-router\` and
-\`lre-verifier\` directories from the package and register provider callables
-under the exact frozen weak/strong model IDs.
+Check out the exact upstream implementation and install its CPU runtime:
+
+```bash
+git clone https://github.com/mangnit/llm-routing-engine.git upstream/llm-routing-engine
+git -C upstream/llm-routing-engine checkout 0e1bf796e1d9599d33776d5ae5d9f91931df5c88
+python -m pip install "numpy>=1.26,<2" "pandas>=2.2,<3" \
+  "sentence-transformers==3.3.1" "transformers==4.45.2" torch
+```
+
+Run the trained native gates end to end with synthetic text. The smoke script
+validates the package and embedding tree hash, loads the real router and
+verifier weights through `RouterGate.load()` and `VerifierParams.load()`,
+encodes inputs with the pinned local embedding snapshot, and executes both
+the route and cascade/verifier paths. It does not call model providers:
+
+```bash
+PYTHONPATH=.:upstream/llm-routing-engine python scripts/lre_native_gates_smoke.py
+```
+
+The adapter accepts caller-supplied normalized query/answer embeddings. In a
+serving integration, use this exact pinned encoder for both query and answer
+vectors, then pass the validated `lre-router` and `lre-verifier` directories
+through `router_artifact_dir` and `verifier_artifact_dir`. The calibrated
+`alpha_cascade_default` and `tau_default` are loaded from the trained
+verifier configuration unless an explicit override is supplied.
+
+A passing smoke proves that the trained LRE decision gates and pinned embedding
+model execute together. It does not generate an answer or prove provider,
+credential, hosted-serving, or production traffic readiness.
 
 ## 5. Connect real model providers
 
