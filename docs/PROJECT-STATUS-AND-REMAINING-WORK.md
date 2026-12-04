@@ -251,3 +251,27 @@ These checks prove the trained decision components and the tested offline compos
 4. Keep Phase 3 held-out evaluation separate; do not access test rows until the user explicitly authorizes that stage.
 
 Phase 2 training, artifact validation and offline native runtime acceptance are complete for this scope. The remaining production deployment integrations are environment configuration, not a reason to reopen or repeat the completed training work.
+
+
+---
+
+## Live status update — 2026-12-04 (Phase 2 operational acceptance)
+
+This update supersedes earlier statements in the historical snapshot that Phase 2 training/artifact production had not completed.
+
+### Verified artifact and runtime evidence
+
+- Train/validation-only Phase 2 training completed; the package passed provenance and per-file SHA-256 validation. The test partition was not extracted or accessed by the training workflow.
+- The package is mirrored by PR verification as `routerbench-phase2-trained-artifacts-preserved` with 90-day retention. Latest retained copy: [artifact from run 47249225351](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47249225351/artifacts/15797550943), expiring 2027-03-04.
+- Latest PR verification: [workflow run 47249225351](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47249225351), conclusion `success`, all four required jobs passed on commit `e67b25407417715fe74eb38891b0df0041703906`.
+- FrugalGPT native smoke loaded the actual trained scorer weights and pinned tokenizer, then executed the upstream native cascade with deterministic synthetic provider fixtures.
+- LRE native smoke loaded the trained RouterGate and VerifierParams with the pinned embedding snapshot and exercised the native route/verifier path through CascadeEngine and the public HarnessRuntime.run() entry point.
+- Runtime smoke evidence is synthetic/offline. No real provider calls, paid inference or held-out/test data access occurred.
+
+### Current PR and remaining production boundary
+
+PR [#35 — make trained Phase 2 cascades provisionable](https://github.com/oigorbrito/agent-routing-lab/pull/35) is open, unmerged and mergeable at the verified head. Do not merge without explicit approval for this PR.
+
+Phase 2 training, artifact validation and offline native runtime acceptance are complete for the validated scope. Remaining production work is environment-specific: provider SDK/client implementation, credentials/secrets, hosted serving, authentication, rate limits, retries, monitoring, operational ownership and production SLO exercises. These are not established by synthetic smoke tests.
+
+Phase 3 comparative evaluation remains a separate gate. Do not access held-out/test rows until explicit user authorization. Do not incur paid provider or compute costs without explicit provider and budget authorization.
