@@ -12,8 +12,13 @@ from dataclasses import asdict
 import importlib
 import json
 import sys
+from pathlib import Path
 
-from harness import HarnessRuntime
+# Running this file puts scripts/ first on sys.path, where scripts/harness.py would
+# shadow the harness package. Put the repository root ahead of it.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from harness import HarnessRuntime  # noqa: E402
 
 
 def load_factory(spec: str):
