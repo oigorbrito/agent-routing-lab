@@ -28,7 +28,7 @@ class VerifierGatedSpecialistTests(unittest.TestCase):
         result, weak, strong = self.run_case(
             "specialist answer", "unused", [VerifierOutcome.ACCEPT]
         )
-        self.assertEqual(result.status, "completed")
+        self.assertEqual(result.status, "success")
         self.assertEqual(result.final_answer, "specialist answer")
         self.assertEqual([call.model_id for call in result.calls], ["specialist"])
         self.assertEqual(strong.calls, 0)
@@ -38,7 +38,7 @@ class VerifierGatedSpecialistTests(unittest.TestCase):
             "weak answer", "harness answer",
             [VerifierOutcome.REJECT, VerifierOutcome.ACCEPT],
         )
-        self.assertEqual(result.status, "completed")
+        self.assertEqual(result.status, "success")
         self.assertEqual(result.final_answer, "harness answer")
         self.assertEqual([call.model_id for call in result.calls], ["specialist", "harness"])
 
@@ -47,7 +47,7 @@ class VerifierGatedSpecialistTests(unittest.TestCase):
             "uncertain answer", "verified answer",
             [VerifierOutcome.INCONCLUSIVE, VerifierOutcome.ACCEPT],
         )
-        self.assertEqual(result.status, "completed")
+        self.assertEqual(result.status, "success")
         self.assertEqual(strong.calls, 1)
 
     def test_rejected_harness_result_is_not_accepted(self):
