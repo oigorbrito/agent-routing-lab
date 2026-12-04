@@ -7,7 +7,7 @@
 This document distinguishes code that exists, code proposed on open pull requests, work awaiting trained artifacts, empirical evaluation, and production readiness. These are different acceptance gates and must not be conflated.
 
 
-> **Current verified update — 2026-12-04:** Phase 2 training artifacts are validated, provenance-pinned and hash-verified. PR #35 head `44ce49e2f4d57c0f85c37e94bf4f129af453421a` adds native offline provisioning/execution plus provider-neutral, fail-closed configuration. Verification run [47251985853](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47251985853) passed all four jobs (`verify`, `phase2-lre-native-smoke`, `llm-routing-engine-live`, `frugalgpt-live`). The live-provider settings default off; tests validate opt-in, external secret reference, budget/call/timeout values, and missing/invalid configuration. This is not a provider implementation and does not itself enforce per-call spend. PR #35 remains open and unmerged. No live provider calls, paid inference, or held-out/test access occurred.
+> **Current verified update — 2026-12-04:** Phase 2 training artifacts are validated, provenance-pinned and hash-verified. PR #35, verified at commit `49bdb5b1bc132c779b22d33e1568e97ebccea2ea`, adds native offline provisioning/execution plus provider-neutral, fail-closed configuration. Verification run [47402319192](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47402319192) passed all four jobs (`verify`, `phase2-lre-native-smoke`, `llm-routing-engine-live`, `frugalgpt-live`); operational run [47402319356](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47402319356) passed `native-phase2-frugalgpt` and `native-phase2-lre`. The live-provider settings default off; tests validate opt-in, external secret reference, budget/call/timeout values, and missing/invalid configuration. This is not a provider implementation and does not itself enforce per-call spend. PR #35 remains open and unmerged. No live provider calls, paid inference, or held-out/test access occurred.
 
 ## Executive status
 
@@ -222,7 +222,7 @@ Continue independent offline engineering and documentation. Preserve the order h
 
 This section supersedes earlier dated status statements above where they conflict; historical snapshots remain for audit context.
 
-### Phase 2 — completed for the validated training/runtime scope
+### Phase 2 — artifact package validated; offline runtime accepted; training-log evidence pending
 
 The train-only RouterBench artifact workflow completed successfully:
 - Workflow run [47152552477](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47152552477), commit `10136fd5e423c2b7e247e928b684c9cd675da6f6`.
@@ -253,7 +253,7 @@ These checks prove the trained decision components and the tested offline compos
 3. Prepare a provider-backed deployment factory as an opt-in integration point; do not invoke real providers or incur costs without explicit provider/credential/budget authorization.
 4. Keep Phase 3 held-out evaluation separate; do not access test rows until the user explicitly authorizes that stage.
 
-Phase 2 training, artifact validation and offline native runtime acceptance are complete for this scope. The remaining production deployment integrations are environment configuration, not a reason to reopen or repeat the completed training work.
+Phase 2 artifact validation and offline native runtime acceptance are complete for this scope. The runtime row identity of the training (which rows were read at runtime) cannot be verified from the package alone: archiving the training log as evidence closes it (see PR #48). Production deployment integrations are not part of this acceptance.
 
 
 ---
@@ -265,8 +265,8 @@ This update supersedes earlier statements in the historical snapshot that Phase 
 ### Verified artifact and runtime evidence
 
 - Train/validation-only Phase 2 training completed; the package passed provenance and per-file SHA-256 validation. The test partition was not extracted or accessed by the training workflow.
-- The package is mirrored by PR verification as `routerbench-phase2-trained-artifacts-preserved` with 90-day retention. Latest retained copy: [artifact from run 47249225351](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47249225351/artifacts/15797550943), expiring 2027-03-04.
-- Latest PR verification: [workflow run 47249225351](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47249225351), conclusion `success`, all four required jobs passed on commit `e67b25407417715fe74eb38891b0df0041703906`.
+- The package is mirrored by PR verification as `routerbench-phase2-trained-artifacts-preserved` with 90-day retention. Latest retained copy: [artifact 15878730649 from run 47402319356](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47402319356/artifacts/15878730649) (zip sha256 `e6de2225849de3dc26e0e2019090284de91308aa462481a8501b0bc5f6a6c0c2`). Durable references: `docs/evidence/phase2-operational/MANIFEST.json`.
+- Latest PR verification: [workflow run 47402319192](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47402319192), conclusion `success`, all four required jobs passed on commit `49bdb5b1bc132c779b22d33e1568e97ebccea2ea`.
 - FrugalGPT native smoke loaded the actual trained scorer weights and pinned tokenizer, then executed the upstream native cascade with deterministic synthetic provider fixtures.
 - LRE native smoke loaded the trained RouterGate and VerifierParams with the pinned embedding snapshot and exercised the native route/verifier path through CascadeEngine and the public HarnessRuntime.run() entry point.
 - Runtime smoke evidence is synthetic/offline. No real provider calls, paid inference or held-out/test data access occurred.
