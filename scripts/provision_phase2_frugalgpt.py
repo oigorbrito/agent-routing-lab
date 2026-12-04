@@ -82,8 +82,11 @@ def provision_native_layout(package_dir: Path, output_dir: Path, tokenizer_dir: 
         if not config.is_file() or not weights.is_file():
             raise ValueError(f"trained scorer is incomplete for candidate-{index}: {source}")
         config_data = json.loads(config.read_text(encoding="utf-8"))
-        if config_data.get("model_type") != "distilbert" or config_data.get("num_labels") != 2:
-            raise ValueError(f"scorer {service_id!r} must be a binary DistilBERT classifier")
+        # Transformers serializes classifier cardinality through id2label/label2id;
+        # the derived config.num_labels property need not appear as a literal key.
+        # The native smoke validates the instantiated head (num_labels == 2).
+        if config_data.get("model_type") != "distilbert":
+            raise ValueError(f"scorer {service_id!r} must use the DistilBERT architecture")
         destination = native_dir / _safe_service_id(service_id)
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(source, destination)
