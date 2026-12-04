@@ -88,7 +88,7 @@ def provision_native_layout(package_dir: Path, output_dir: Path, tokenizer_dir: 
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(source, destination)
     (native_dir / "cascade_strategy.json").write_text(
-        json.dumps(strategy, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(strategy, indent=2) + "\n", encoding="utf-8"
     )
     # Keep tokenizer outside native-cascade: upstream loadmodelnames() treats
     # every leaf directory below native-cascade as a scorer.
