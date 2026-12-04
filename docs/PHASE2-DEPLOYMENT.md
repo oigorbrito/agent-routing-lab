@@ -130,11 +130,23 @@ Run the trained native gates end to end with synthetic text. The smoke script
 validates the package and embedding tree hash, loads the real router and
 verifier weights through `RouterGate.load()` and `VerifierParams.load()`,
 encodes inputs with the pinned local embedding snapshot, and executes both
-the route and cascade/verifier paths. It does not call model providers:
+the route and cascade/verifier paths inside the generic `CascadeEngine`.
+Its model responses and costs are deterministic fixtures; it does not call
+model providers:
 
 ```bash
+mkdir -p upstream
+git clone https://github.com/mangnit/llm-routing-engine.git upstream/llm-routing-engine
+git -C upstream/llm-routing-engine checkout 0e1bf796e1d9599d33776d5ae5d9f91931df5c88
+export PHASE2_PACKAGE="$PWD/artifacts/phase2"
+export RUNNER_TEMP="$(mktemp -d)"
 PYTHONPATH=.:upstream/llm-routing-engine python scripts/lre_native_gates_smoke.py
 ```
+
+The script provisions the pinned embedding snapshot into `$RUNNER_TEMP` and
+writes `lre-smoke-result.json` there. It requires the validated package
+directory in `PHASE2_PACKAGE` and the pinned upstream checkout at the exact
+relative path shown above.
 
 The adapter accepts caller-supplied normalized query/answer embeddings. In a
 serving integration, use this exact pinned encoder for both query and answer
