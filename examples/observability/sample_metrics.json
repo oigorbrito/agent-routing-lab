@@ -1,0 +1,36 @@
+{
+  "attempted_calls_per_run": 1.3333333333333333,
+  "by_status": {
+    "failed": 1,
+    "inconclusive": 1,
+    "success": 1
+  },
+  "escalation_rate": 0.3333333333333333,
+  "estimated_cost_known_runs": 3,
+  "estimated_cost_per_run": 0.06333333333333334,
+  "failure_rate": 0.3333333333333333,
+  "interrupted_runs": 0,
+  "latency_known_runs": 3,
+  "mean_run_latency_ms": 7.333333333333332,
+  "open_runs": 0,
+  "per_model": {
+    "strong": {
+      "attempts": 1,
+      "mean_duration_ms": 2.0,
+      "returned": 1,
+      "timed_calls": 1
+    },
+    "weak": {
+      "attempts": 3,
+      "mean_duration_ms": 2.0000000000000004,
+      "returned": 2,
+      "timed_calls": 3
+    }
+  },
+  "provider_cost_known_runs": 2,
+  "provider_cost_per_run": 0.0775,
+  "success_rate": 0.3333333333333333,
+  "tokens_known_runs": 2,
+  "tokens_per_run": 7.5,
+  "total_runs": 3
+}

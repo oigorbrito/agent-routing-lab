@@ -11,7 +11,7 @@ class RunRecordNormalizationTests(unittest.TestCase):
 
     def response(self, **overrides):
         values = {
-            "status": "completed",
+            "status": "success",
             "final_answer": "answer",
             "trace_scope": "engine_decisions_and_model_calls",
             "model_calls": (
@@ -34,7 +34,7 @@ class RunRecordNormalizationTests(unittest.TestCase):
         result = to_evaluator_run_record(self.query_id, self.response())
         self.assertEqual(result, {
             "query_id": self.query_id,
-            "status": "completed",
+            "status": "success",
             "calls": [
                 {"model_id": EXPECTED_MODEL_PAIR["weak"], "actual_cost": 0.012},
                 {"model_id": EXPECTED_MODEL_PAIR["strong"], "actual_cost": 0.034},
@@ -64,7 +64,7 @@ class RunRecordNormalizationTests(unittest.TestCase):
                     to_evaluator_run_record(self.query_id, self.response(model_calls=tuple(calls)))
 
     def test_rejects_failed_run_and_unknown_model(self):
-        with self.assertRaisesRegex(RunRecordError, "completed"):
+        with self.assertRaisesRegex(RunRecordError, "successful"):
             to_evaluator_run_record(self.query_id, self.response(status="failed"))
         calls = list(self.response().model_calls)
         calls[0] = dict(calls[0], model_id="unfrozen-model")

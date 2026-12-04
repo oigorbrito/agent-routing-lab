@@ -15,6 +15,8 @@ from typing import Any
 
 from adapter_lab.contract import AdapterManifest, EvaluationRequest, EvaluationResult
 
+from cascade.guard import CancellationToken, ModelCallCancelled, ModelCallTimeout, invoke_guarded
+
 from .llmchain import FRUGALGPT_COMMIT
 
 
@@ -30,10 +32,14 @@ class _ProviderBridge:
         self._providers = dict(providers)
         self._cost = 0.0
         self._calls: list[dict[str, Any]] = []
+        self._timeout_ms: float | None = None
+        self._cancel: CancellationToken | None = None
 
-    def reset(self) -> None:
+    def reset(self, *, timeout_ms: float | None = None, cancel: CancellationToken | None = None) -> None:
         self._cost = 0.0
         self._calls.clear()
+        self._timeout_ms = timeout_ms
+        self._cancel = cancel
 
     @property
     def trace(self) -> tuple[dict[str, Any], ...]:
@@ -45,8 +51,27 @@ class _ProviderBridge:
         except KeyError as exc:
             raise ValueError(f"no provider registered for FrugalGPT service {service_name!r}") from exc
         started = time.monotonic()
-        result = provider(query, genparams)
+        outcome = invoke_guarded(
+            lambda: provider(query, genparams), timeout_ms=self._timeout_ms, token=self._cancel
+        )
         duration_ms = (time.monotonic() - started) * 1000
+        if outcome.kind == "cancelled":
+            self._calls.append({
+                "sequence": len(self._calls) + 1, "event": "model_call_cancelled",
+                "model_id": service_name, "duration_ms": duration_ms,
+                "cost": None, "cost_source": "unknown-cancelled",
+            })
+            raise ModelCallCancelled(f"run cancelled before or during FrugalGPT call to {service_name!r}")
+        if outcome.kind == "timeout":
+            self._calls.append({
+                "sequence": len(self._calls) + 1, "event": "model_call_timeout",
+                "model_id": service_name, "duration_ms": duration_ms,
+                "cost": None, "cost_source": "unknown-timed-out",
+            })
+            raise ModelCallTimeout(f"FrugalGPT call to {service_name!r} exceeded its timeout")
+        if outcome.kind == "error":
+            raise outcome.error
+        result = outcome.value
         if not isinstance(result, tuple) or len(result) != 2:
             raise TypeError(
                 f"provider {service_name!r} must return (text, actual_cost)"
@@ -124,7 +149,13 @@ class FrugalGPTLLMCascadeAdapter:
         if not isinstance(query, str) or not query.strip():
             raise ValueError("input.query must be a non-empty string")
         started = time.monotonic()
-        self._bridge.reset()
+        timeout_ms = request.options.get("call_timeout_ms")
+        cancel = request.options.get("cancel_token")
+        if timeout_ms is not None and (isinstance(timeout_ms, bool) or not isinstance(timeout_ms, (int, float)) or timeout_ms <= 0):
+            raise ValueError("options.call_timeout_ms must be a positive number")
+        if cancel is not None and not isinstance(cancel, CancellationToken):
+            raise TypeError("options.cancel_token must be a cascade.guard.CancellationToken")
+        self._bridge.reset(timeout_ms=timeout_ms, cancel=cancel)
         # This is the upstream method itself: it advances LLMChain, invokes
         # MyScores, and stops on FrugalGPT's native score threshold.
         try:
