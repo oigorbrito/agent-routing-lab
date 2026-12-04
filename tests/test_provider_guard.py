@@ -22,10 +22,12 @@ class ProviderGuardTests(unittest.TestCase):
         )
         guarded.generate("first")
         guarded.generate("second")
-        self.assertEqual(seen, [
-            ("first", 3, 0.05),
-            ("second", 3, 0.03),
+        self.assertEqual([item[:2] for item in seen], [
+            ("first", 3),
+            ("second", 3),
         ])
+        self.assertAlmostEqual(seen[0][2], 0.05)
+        self.assertAlmostEqual(seen[1][2], 0.03)
         self.assertEqual(guarded.usage.calls, 2)
         self.assertAlmostEqual(guarded.usage.spent_cost_usd, 0.04)
 
