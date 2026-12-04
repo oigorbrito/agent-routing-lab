@@ -11,6 +11,7 @@ on:
       - "adapters/llm_routing_engine/**"
       - "benchmark/phase2_artifacts.py"
       - "benchmark/phase2_inputs.py"
+      - "benchmark/phase2_embedding_manifest.json"
       - "tests/test_phase2_loader.py"
   workflow_dispatch:
 
