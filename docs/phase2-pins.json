@@ -1,0 +1,13 @@
+{
+  "schema": "phase2-expected-pins-v1",
+  "pin_source": "Train/validation manifest and partition hashes verified against corpus gate run 46901600809 (manifest sha256 55a91f3a..., partition hashes equal to the values recorded in the gate manifest); embedding and upstream pins from benchmark/phase2_inputs.py and benchmark/phase2_artifacts.py.",
+  "train_validation_manifest_sha256": "55a91f3a18a8c0c56b1b33a8abeca06edd2359f9f24d9bc092595fe5c876a215",
+  "train_partition_sha256": "4fd05ea7fc4eece35f4d9ffcdf010397d18b4742f5b7cdb885d8f9aa97eb23a3",
+  "validation_partition_sha256": "b0cad73c90bdced7f021c7ae8ed5b18a7b3fb4e1d5acc5f77193b94314b2b426",
+  "row_counts": {"train": 26266, "validation": 2925},
+  "embedding_model_id": "sentence-transformers/all-MiniLM-L6-v2",
+  "embedding_revision": "119db08db89d1ebea18d6ca349f22ef21052e0d5",
+  "lre_commit": "0e1bf796e1d9599d33776d5ae5d9f91931df5c88",
+  "frugalgpt_commit": "2b23e6acbd4b39f71912816640dcc59e45aa4b5e",
+  "training_evidence": "GitHub Actions run 47152552477 (routerbench-phase2-train-only, main 10136fd), step 'Train native LRE and FrugalGPT artifacts; calibrate on validation only'. The step log is not reproduced in this repository."
+}

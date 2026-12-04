@@ -161,7 +161,7 @@ def _index_run_records(run_records: list[dict[str, Any]], expected_ids: set[str]
         query_id = record["query_id"]
         if not isinstance(query_id, str) or query_id in indexed:
             raise EvaluationInputError("run records contain a missing or duplicate query_id")
-        if record["status"] != "completed":
+        if record["status"] != "success":
             raise EvaluationInputError(f"run {query_id} did not complete successfully")
         calls = record["calls"]
         if not isinstance(calls, list) or not calls:
