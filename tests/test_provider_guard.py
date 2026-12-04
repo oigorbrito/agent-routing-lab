@@ -72,6 +72,71 @@ class ProviderGuardTests(unittest.TestCase):
             guarded.generate("one")
         self.assertAlmostEqual(guarded.usage.spent_cost_usd, 0.01)
 
+
+    def test_decimal_accounting_does_not_false_reject_exact_budget(self):
+        guarded = GuardedProvider(
+            lambda task, **kwargs: self.make_response(0.1),
+            max_cost_usd=0.3, max_calls=3, timeout_seconds=2,
+        )
+        guarded.generate("one")
+        guarded.generate("two")
+        guarded.generate("three")
+        self.assertAlmostEqual(guarded.usage.spent_cost_usd, 0.3)
+        with self.assertRaisesRegex(ProviderGuardError, "budget exhausted"):
+            guarded.generate("four")
+
+    def test_adapter_exception_fails_closed_for_unknown_billing(self):
+        calls = []
+        def failing(task, **kwargs):
+            calls.append(task)
+            raise TimeoutError("transport ended without usage evidence")
+        guarded = GuardedProvider(
+            failing, max_cost_usd=1, max_calls=3, timeout_seconds=2,
+        )
+        with self.assertRaises(TimeoutError):
+            guarded.generate("first")
+        with self.assertRaisesRegex(ProviderGuardError, "unknown cost"):
+            guarded.generate("second")
+        self.assertEqual(calls, ["first"])
+
+    def test_concurrent_invocations_are_serialized(self):
+        import threading
+        import time
+        active = 0
+        max_active = 0
+        lock = threading.Lock()
+        def call(task, **kwargs):
+            nonlocal active, max_active
+            with lock:
+                active += 1
+                max_active = max(max_active, active)
+            time.sleep(0.01)
+            with lock:
+                active -= 1
+            return self.make_response(0.01)
+        guarded = GuardedProvider(
+            call, max_cost_usd=1, max_calls=2, timeout_seconds=2,
+        )
+        errors = []
+        threads = [
+            threading.Thread(target=lambda n=n: self._capture(errors, guarded, str(n)))
+            for n in range(2)
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(errors, [])
+        self.assertEqual(guarded.usage.calls, 2)
+        self.assertEqual(max_active, 1)
+
+    @staticmethod
+    def _capture(errors, guarded, task):
+        try:
+            guarded.generate(task)
+        except Exception as exc:
+            errors.append(exc)
+
     def test_invalid_limits_are_rejected(self):
         for kwargs in (
             {"max_cost_usd": 0, "max_calls": 1, "timeout_seconds": 1},
