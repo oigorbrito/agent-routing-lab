@@ -16,6 +16,12 @@ import zipfile
 
 from sentence_transformers import SentenceTransformer
 
+# This script lives under scripts/, which also contains a legacy harness.py
+# module. Put the repository root first so `import harness` resolves the
+# actual harness package rather than the similarly named script module.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
+
 from adapter_lab.contract import EvaluationRequest
 from adapters.llm_routing_engine import LLMRoutingEngineAdapter
 from cascade import CascadeEngine, LLMRoutingEngineStrategy, RunRequest
