@@ -55,3 +55,15 @@ Before any repository write, extract factual premises that materially justify th
 - Before completion, inspect the actual diff and compare every changed path with the explicitly authorized scope. Flag and justify out-of-scope changes (especially project/configuration files such as `pyproject.toml`); revert unrelated changes rather than silently retaining them.
 - Use `harness.evidence_gate` to validate the evidence record and path scope where applicable. It validates declared evidence structure and classifications; it does not independently establish semantic truth.
 - A change is authorized only when all material premises are supported and every changed path is within the declared scope. Missing evidence fails closed.
+
+## Evidence-backed delegation handoffs
+
+At an actual agent-to-agent delegation boundary, use the versioned contract in `harness.handoff` and validate it before the receiving agent treats work as accepted.
+
+- Structured fields are authoritative; free-form notes are supplementary.
+- Include the objective, expected output, authorized and out-of-scope paths, constraints/tool limits, supported premises with evidence references, actions/artifacts, validation results, and evidenced acceptance criteria.
+- Missing, refuting, or insufficient premise evidence; failed validation; or unmet/unevidenced acceptance criteria must not produce an accepted handoff.
+- Preserve `rejected`, `blocked`, and `inconclusive` statuses. Never silently promote them to success.
+- This contract is opt-in for delegation boundaries. Existing single-agent flows remain unchanged.
+- The validator checks structure and declared evidence classifications; it does not independently establish source truth or enforce filesystem permissions.
+- See `docs/HANDOFF-CONTRACT.md` and its synthetic tests.
