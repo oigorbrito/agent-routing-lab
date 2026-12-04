@@ -19,7 +19,7 @@ class CascadeEngineTests(unittest.TestCase):
     def test_weak_answer_accepted_without_escalation(self):
         engine, weak, strong = self.make_engine(["accepted"], ["unused"])
         result = engine.run(self.request())
-        self.assertEqual(result.status, "completed")
+        self.assertEqual(result.status, "success")
         self.assertEqual(result.final_answer, "accepted")
         self.assertEqual([c.model_id for c in result.calls], ["weak"])
         self.assertEqual(strong.calls, 0)
@@ -32,7 +32,7 @@ class CascadeEngineTests(unittest.TestCase):
     def test_rejected_weak_answer_escalates_to_strong(self):
         engine, weak, strong = self.make_engine(["weak answer"], ["accepted"])
         result = engine.run(self.request())
-        self.assertEqual(result.status, "completed")
+        self.assertEqual(result.status, "success")
         self.assertEqual(result.final_answer, "accepted")
         self.assertEqual([call.model_id for call in result.calls], ["weak", "strong"])
         self.assertEqual([call.depth for call in result.calls], [1, 2])
@@ -41,20 +41,20 @@ class CascadeEngineTests(unittest.TestCase):
     def test_call_limit_stops_before_extra_invocation(self):
         engine, weak, strong = self.make_engine(["no"], ["accepted"])
         result = engine.run(self.request(max_calls=1))
-        self.assertEqual(result.status, "budget_exhausted")
+        self.assertEqual(result.status, "inconclusive")
         self.assertEqual(weak.calls, 1)
         self.assertEqual(strong.calls, 0)
 
     def test_depth_limit_stops_escalation(self):
         engine, weak, strong = self.make_engine(["no"], ["accepted"])
         result = engine.run(self.request(max_depth=1))
-        self.assertEqual(result.status, "budget_exhausted")
+        self.assertEqual(result.status, "inconclusive")
         self.assertEqual(strong.calls, 0)
 
     def test_cost_budget_prevents_unaffordable_escalation(self):
         engine, weak, strong = self.make_engine(["no"], ["accepted"])
         result = engine.run(self.request(max_cost=0.05))
-        self.assertEqual(result.status, "budget_exhausted")
+        self.assertEqual(result.status, "inconclusive")
         self.assertEqual(weak.calls, 1)
         self.assertEqual(strong.calls, 0)
         self.assertEqual(result.total_cost, 0.01)
@@ -75,7 +75,7 @@ class CascadeEngineTests(unittest.TestCase):
             WeakFirstStrategy(lambda task, answer: True),
         )
         result = engine.run(self.request(max_cost=1.0))
-        self.assertEqual(result.status, "budget_exhausted")
+        self.assertEqual(result.status, "inconclusive")
         self.assertEqual(weak.calls, 0)
 
     def test_retry_reuses_depth_and_records_each_call(self):
@@ -93,7 +93,7 @@ class CascadeEngineTests(unittest.TestCase):
         result = CascadeEngine(
             {"weak": weak, "strong": strong}, RetryOnce()
         ).run(self.request())
-        self.assertEqual(result.status, "completed")
+        self.assertEqual(result.status, "success")
         self.assertEqual([call.depth for call in result.calls], [1, 1])
         self.assertEqual([call.model_id for call in result.calls], ["weak", "weak"])
         self.assertAlmostEqual(result.total_cost, 0.02)
@@ -130,30 +130,57 @@ class CascadeEngineTests(unittest.TestCase):
             WeakFirstStrategy(lambda task, answer: True),
         )
         result = engine.run(self.request(max_cost=0.05))
-        self.assertEqual(result.status, "budget_exhausted")
+        self.assertEqual(result.status, "inconclusive")
         self.assertEqual(weak.calls, 1)
         self.assertAlmostEqual(result.total_cost, 0.08)
 
-    def test_elapsed_budget_flags_synchronous_overrun_after_return(self):
-        class SlowModel(FakeModel):
+    def test_elapsed_budget_is_enforced_during_a_call_and_late_result_is_discarded(self):
+        import threading
+
+        release = threading.Event()
+
+        class GatedModel(FakeModel):
             def generate(self, task):
-                time.sleep(0.02)
+                self.calls += 1
+                release.wait(timeout=10)
                 return super().generate(task)
 
-        weak = SlowModel("weak", ["accepted"], estimated_cost=0.01)
+        weak = GatedModel("weak", ["late"], estimated_cost=0.01)
         strong = FakeModel("strong", ["unused"], estimated_cost=0.10)
         engine = CascadeEngine(
             {"weak": weak, "strong": strong},
             WeakFirstStrategy(lambda task, answer: True),
         )
-        result = engine.run(self.request(max_elapsed_ms=1))
-        self.assertEqual(result.status, "budget_exhausted")
+        try:
+            result = engine.run(self.request(max_elapsed_ms=20))
+        finally:
+            release.set()
+        self.assertEqual(result.status, "timeout")
+        self.assertEqual(result.calls, ())
+        self.assertIsNone(result.final_answer)
         self.assertEqual(weak.calls, 1)
-        self.assertIn("exceeded", result.reason)
+        self.assertIn("run elapsed-time budget", result.reason)
 
     def test_invalid_request_rejected(self):
         with self.assertRaises(ValueError):
             RunRequest("", "weak", "strong")
+
+
+class FailedCallCostTests(unittest.TestCase):
+    def test_failed_model_call_has_unknown_cost_not_zero(self):
+        from cascade.contracts import Call
+        weak = FakeModel("weak", [RuntimeError("provider 500")], estimated_cost=0.01)
+        strong = FakeModel("strong", ["unused"], estimated_cost=0.01)
+
+        class Once:
+            def decide(self, context):
+                return Call("weak", "try weak")
+
+        result = CascadeEngine({"weak": weak, "strong": strong}, Once()).run(
+            RunRequest(task="t", weak_model_id="weak", strong_model_id="strong", request_id="f1")
+        )
+        self.assertEqual(result.status, "failed")
+        self.assertIsNone(result.total_cost)
 
 
 if __name__ == "__main__":

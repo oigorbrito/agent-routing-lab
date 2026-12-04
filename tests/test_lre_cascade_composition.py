@@ -51,7 +51,7 @@ class LLMRoutingEngineStrategyTests(unittest.TestCase):
             task="question", weak_model_id="weak", strong_model_id="strong",
             max_calls=2, max_depth=2,
         ))
-        self.assertEqual(result.status, "completed")
+        self.assertEqual(result.status, "success")
         self.assertEqual(result.final_answer, "strong answer")
         self.assertEqual([call.model_id for call in result.calls], ["weak", "strong"])
         self.assertEqual(adapter.operations, ["route", "cascade"])
@@ -81,7 +81,7 @@ class LLMRoutingEngineStrategyTests(unittest.TestCase):
             task="question", weak_model_id="weak", strong_model_id="strong",
             max_calls=2, max_depth=2,
         ))
-        self.assertEqual(result.status, "completed")
+        self.assertEqual(result.status, "success")
         self.assertEqual(result.final_answer, "good answer")
         self.assertEqual([call.model_id for call in result.calls], ["weak"])
         self.assertEqual(adapter.operations, ["route", "cascade"])

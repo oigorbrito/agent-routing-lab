@@ -15,6 +15,7 @@ from typing import Any, Callable, Literal
 from adapter_lab.contract import Adapter, EvaluationResult
 from adapters.llm_routing_engine.router import LLMRoutingEngineAdapter
 from cascade.contracts import ModelResponse, RunRequest, RunResult
+from cascade.guard import CancellationToken, ModelCallCancelled, ModelCallTimeout
 from cascade.engine import CascadeEngine
 from cascade.strategies import LLMRoutingEngineStrategy
 
@@ -139,12 +140,17 @@ class HarnessRuntime:
     def execution_path(self) -> ExecutionPath | None:
         return self._execution_path
 
-    def run(self, request: RunRequest | Mapping[str, Any]) -> HarnessResponse:
+    def run(
+        self,
+        request: RunRequest | Mapping[str, Any],
+        cancel: CancellationToken | None = None,
+    ) -> HarnessResponse:
         """Dispatch through the explicitly configured native execution path.
 
-        LRE returns the generic RunResult, including the engine-owned trace.
-        FrugalGPT returns its native adapter EvaluationResult; no synthetic
-        per-call trace is fabricated where the upstream API exposes none.
+        Every return value carries one terminal status from TERMINAL_STATUSES.
+        Configuration and input-validation errors still raise to the caller.
+        Execution errors inside an adapter become ``failed``; time limits become
+        ``timeout``; cancellation becomes ``aborted``.
         """
         self._ensure_open()
         if self._execution_path is None:
@@ -154,7 +160,17 @@ class HarnessRuntime:
         if self._execution_path == "lre":
             if not isinstance(request, RunRequest):
                 raise TypeError("the LRE path requires cascade.RunRequest")
-            result = self.run_lre(request)
+            try:
+                result = self.run_lre(request, cancel)
+            except (ValueError, TypeError):
+                raise
+            except Exception as exc:
+                return HarnessResponse(
+                    execution_path="lre", request_id=request.request_id, status="failed",
+                    final_answer=None, total_cost=None, elapsed_ms=0.0,
+                    reason=f"{type(exc).__name__}: {exc}", model_calls=(), trace=(),
+                    trace_scope="engine_decisions_and_model_calls",
+                )
             from dataclasses import asdict
             return HarnessResponse(
                 execution_path="lre", request_id=result.request_id,
@@ -171,32 +187,45 @@ class HarnessRuntime:
         if not isinstance(request_id, str):
             raise TypeError("FrugalGPT request_id must be a string")
         started = time.monotonic()
-        try:
-            result = self.run_frugalgpt(request)
-        except Exception as exc:
-            adapter_trace = getattr(self._frugalgpt.adapter, "trace", ())
+        if cancel is not None and cancel.cancelled:
             return HarnessResponse(
-                execution_path="frugalgpt", request_id=request_id,
-                status="failed", final_answer=None, total_cost=None,
-                elapsed_ms=(time.monotonic() - started) * 1000,
-                reason=f"{type(exc).__name__}: {exc}",
-                model_calls=tuple(adapter_trace),
-                trace=tuple(adapter_trace), trace_scope="native_model_calls_only",
+                execution_path="frugalgpt", request_id=request_id, status="aborted",
+                final_answer=None, total_cost=None, elapsed_ms=0.0,
+                reason="cancelled by caller before start", model_calls=(), trace=(),
+                trace_scope="native_model_calls_only",
             )
+        try:
+            result = self.run_frugalgpt(request, cancel)
+        except ModelCallTimeout as exc:
+            return self._frugalgpt_failure(request_id, started, "timeout", str(exc))
+        except ModelCallCancelled as exc:
+            return self._frugalgpt_failure(request_id, started, "aborted", str(exc))
+        except Exception as exc:
+            return self._frugalgpt_failure(request_id, started, "failed", f"{type(exc).__name__}: {exc}")
         output = result.output if isinstance(result.output, Mapping) else {}
         raw_cost = output.get("cost")
         cost = float(raw_cost) if isinstance(raw_cost, (int, float)) else None
         adapter_trace = result.metadata.get("provider_call_trace", ())
         return HarnessResponse(
             execution_path="frugalgpt", request_id=request_id,
-            status="completed", final_answer=output.get("answer"),
+            status="success", final_answer=output.get("answer"),
             total_cost=cost, elapsed_ms=(time.monotonic() - started) * 1000,
             reason="native FrugalGPT cascade completed",
             model_calls=tuple(adapter_trace),
             trace=tuple(adapter_trace), trace_scope="native_model_calls_only",
         )
 
-    def run_lre(self, request: RunRequest) -> RunResult:
+    def _frugalgpt_failure(self, request_id: str, started: float, status: str, reason: str) -> HarnessResponse:
+        adapter_trace = getattr(self._frugalgpt.adapter, "trace", ())
+        return HarnessResponse(
+            execution_path="frugalgpt", request_id=request_id, status=status,
+            final_answer=None, total_cost=None,
+            elapsed_ms=(time.monotonic() - started) * 1000,
+            reason=reason, model_calls=tuple(adapter_trace),
+            trace=tuple(adapter_trace), trace_scope="native_model_calls_only",
+        )
+
+    def run_lre(self, request: RunRequest, cancel: CancellationToken | None = None) -> RunResult:
         """Run the LRE RouterGate/VerifierParams strategy inside CascadeEngine."""
         self._ensure_open()
         if self._lre is None or self._lre_adapter is None:
@@ -212,9 +241,11 @@ class HarnessRuntime:
             alpha=self._lre.alpha,
             tau=self._lre.tau,
         )
-        return CascadeEngine(self._models, strategy).run(request)
+        return CascadeEngine(self._models, strategy).run(request, cancel)
 
-    def run_frugalgpt(self, request: Mapping[str, Any]) -> EvaluationResult:
+    def run_frugalgpt(
+        self, request: Mapping[str, Any], cancel: CancellationToken | None = None
+    ) -> EvaluationResult:
         """Run FrugalGPT's own LLMCascade; do not wrap it in CascadeEngine."""
         self._ensure_open()
         if self._frugalgpt is None:
@@ -225,9 +256,14 @@ class HarnessRuntime:
         request_id = request.get("request_id", "")
         if not isinstance(query, str) or not query.strip():
             raise ValueError("FrugalGPT request must contain a non-empty query")
+        options: dict[str, Any] = {"genparams": self._frugalgpt.genparams}
+        if request.get("call_timeout_ms") is not None:
+            options["call_timeout_ms"] = request["call_timeout_ms"]
+        if cancel is not None:
+            options["cancel_token"] = cancel
         return self._frugalgpt.adapter.evaluate(EvaluationRequest(
             input={"query": query},
-            options={"genparams": self._frugalgpt.genparams},
+            options=options,
             request_id=request_id,
         ))
 
