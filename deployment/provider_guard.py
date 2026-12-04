@@ -29,6 +29,10 @@ class ProviderGuardError(RuntimeError):
     """A provider invocation violated a configured execution guard."""
 
 
+class RequestNotSentError(RuntimeError):
+    """The adapter refused before any network request was sent. The call costs nothing."""
+
+
 @dataclass(frozen=True)
 class ProviderUsage:
     calls: int
@@ -102,6 +106,12 @@ class GuardedProvider:
             response = self._call(
                 task, timeout_seconds=self._timeout, max_cost_usd=float(remaining)
             )
+        except RequestNotSentError:
+            # Nothing reached the network, so nothing was billed. The call slot stays
+            # reserved (conservative), but later calls remain allowed.
+            with self._lock:
+                self._last_duration = (time.monotonic() - started) * 1000
+            raise
         except Exception:
             # The request may have been billed before a transport failure.
             with self._lock:

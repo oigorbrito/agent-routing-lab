@@ -134,5 +134,65 @@ class ChatCompletionsHTTPAdapterTests(unittest.TestCase):
             self.make_adapter(max_output_tokens=0)
 
 
+class CredentialLeakTests(unittest.TestCase):
+    def test_repr_never_contains_the_api_key(self):
+        secret = "sk-TEST-ADAPTER-REPR-0001"
+        adapter = ChatCompletionsHTTPAdapter(
+            endpoint_url="http://127.0.0.1:9/v1/chat/completions",
+            model="m", input_price_per_million=1.0, output_price_per_million=1.0,
+            api_key=secret,
+        )
+        self.assertNotIn(secret, repr(adapter))
+        self.assertNotIn(secret, str(adapter))
+
+    def test_redirect_is_not_followed_and_the_bearer_token_is_not_forwarded(self):
+        secret = "sk-TEST-REDIRECT-0001"
+        received = {}
+
+        class Target(BaseHTTPRequestHandler):
+            def do_GET(self):
+                received["method"] = "GET"
+                received["authorization"] = self.headers.get("Authorization")
+                self.send_response(200)
+                self.end_headers()
+
+            def do_POST(self):
+                received["method"] = "POST"
+                received["authorization"] = self.headers.get("Authorization")
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *args):
+                return
+
+        class Redirect(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", 0))
+                self.rfile.read(length)
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{target_port}/landing")
+                self.end_headers()
+
+            def log_message(self, *args):
+                return
+
+        target = ThreadingHTTPServer(("127.0.0.1", 0), Target)
+        target_port = target.server_port
+        redirect = ThreadingHTTPServer(("127.0.0.1", 0), Redirect)
+        for server in (target, redirect):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(lambda: [server.shutdown() or server.server_close() for server in (target, redirect)])
+
+        adapter = ChatCompletionsHTTPAdapter(
+            endpoint_url=f"http://127.0.0.1:{redirect.server_port}/v1/chat/completions",
+            model="m", input_price_per_million=1.0, output_price_per_million=1.0,
+            api_key=secret,
+        )
+        with self.assertRaisesRegex(ChatCompletionsError, "HTTP 302"):
+            adapter(task="hello", timeout_seconds=5, max_cost_usd=1.0)
+        self.assertNotIn("method", received, "the redirect target must receive no request")
+        self.assertNotIn("authorization", received)
+
+
 if __name__ == "__main__":
     unittest.main()

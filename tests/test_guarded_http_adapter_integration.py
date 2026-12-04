@@ -88,8 +88,8 @@ class GuardedHTTPAdapterIntegrationTests(unittest.TestCase):
             timeout_seconds=3,
         )
         # The estimated maximum is slightly above this budget. The HTTP
-        # adapter must reject before sending; the guard then fails closed
-        # because the adapter raised without a billing receipt.
+        # adapter must reject before sending. Nothing was sent, so nothing was
+        # billed: the guard must stay usable and keep refusing for the same reason.
         guarded = GuardedProvider(
             adapter,
             max_cost_usd=0.00001,
@@ -99,9 +99,10 @@ class GuardedHTTPAdapterIntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "estimated request cost"):
             guarded.generate("preflight")
         self.assertEqual(_FixtureHandler.requests, 0)
-        with self.assertRaisesRegex(ProviderGuardError, "unknown cost"):
+        with self.assertRaisesRegex(RuntimeError, "estimated request cost"):
             guarded.generate("second attempt")
         self.assertEqual(_FixtureHandler.requests, 0)
+        self.assertEqual(guarded.usage.spent_cost_usd, 0.0)
 
 
 if __name__ == "__main__":

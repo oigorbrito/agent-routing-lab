@@ -146,5 +146,34 @@ class ProviderGuardTests(unittest.TestCase):
                 GuardedProvider(lambda task, **kw: self.make_response(), **kwargs)
 
 
+class PreSendRefusalTests(unittest.TestCase):
+    def test_refusal_before_sending_keeps_cost_known_and_guard_usable(self):
+        from deployment.provider_guard import RequestNotSentError
+        responses = iter([None, ModelResponse(output="ok", cost=0.001, cost_source="test")])
+
+        def call(task, **kwargs):
+            value = next(responses)
+            if value is None:
+                raise RequestNotSentError("refused before sending")
+            return value
+
+        guarded = GuardedProvider(call, max_cost_usd=1, max_calls=5, timeout_seconds=2)
+        with self.assertRaises(RequestNotSentError):
+            guarded.generate("first")
+        response = guarded.generate("second")
+        self.assertEqual(response.output, "ok")
+        self.assertEqual(guarded.usage.spent_cost_usd, 0.001)
+
+    def test_an_ordinary_transport_failure_still_makes_cost_unknown(self):
+        def call(task, **kwargs):
+            raise ConnectionError("reset after send")
+
+        guarded = GuardedProvider(call, max_cost_usd=1, max_calls=5, timeout_seconds=2)
+        with self.assertRaises(ConnectionError):
+            guarded.generate("first")
+        with self.assertRaisesRegex(ProviderGuardError, "unknown cost"):
+            guarded.generate("second")
+
+
 if __name__ == "__main__":
     unittest.main()

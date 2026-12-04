@@ -64,5 +64,19 @@ class ProviderConfigTests(unittest.TestCase):
             load_provider_config(env)
 
 
+class CredentialRedactionTests(unittest.TestCase):
+    def test_repr_of_loaded_configuration_never_contains_the_key(self):
+        secret = "sk-TEST-CONFIG-REPR-0001"
+        config = load_provider_config({
+            "ROUTING_LIVE_ENABLED": "true",
+            "ROUTING_PROVIDER": "openai-compatible-chat-completions",
+            "ROUTING_API_KEY_ENV": "PROVIDER_KEY",
+            "PROVIDER_KEY": secret,
+        })
+        self.assertEqual(config.api_key, secret)  # the caller still receives the value
+        self.assertNotIn(secret, repr(config))
+        self.assertNotIn(secret, str(config))
+
+
 if __name__ == "__main__":
     unittest.main()

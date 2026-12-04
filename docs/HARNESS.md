@@ -221,7 +221,7 @@ provider clients, embeddings, artifacts, and `execution_path`, then returns
 `(runtime, request)`. Run it with:
 
 ```bash
-PYTHONPATH=.:./deployment python scripts/run_harness.py --factory deployment.config:build_run
+PYTHONPATH=.:mydeploy python scripts/run_harness.py --factory mydeploy.build:build_run
 ```
 
 The CLI emits one JSON `HarnessResponse` and closes adapter-owned resources.

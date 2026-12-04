@@ -7,19 +7,34 @@ they are not provider invoices or hard remote spend guarantees.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import math
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from cascade.contracts import ModelResponse
+from deployment.provider_guard import RequestNotSentError
 
 
 class ChatCompletionsError(RuntimeError):
     """The HTTP endpoint failed or returned an invalid completion."""
+
+
+class ChatCompletionsRequestNotSent(ChatCompletionsError, RequestNotSentError):
+    """Refused before sending: the estimated cost exceeds the remaining budget."""
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    """Never follow a redirect. A bearer token must not be sent to a Location target."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None  # urllib then raises HTTPError for the 3xx status, which fails closed
+
+
+_OPENER = build_opener(_NoRedirect)
 
 
 @dataclass(frozen=True)
@@ -29,7 +44,7 @@ class ChatCompletionsHTTPAdapter:
     input_price_per_million: float
     output_price_per_million: float
     max_output_tokens: int = 512
-    api_key: str | None = None
+    api_key: str | None = field(default=None, repr=False)
     system_prompt: str = "You are a helpful assistant."
     timeout_seconds: float = 30.0
 
@@ -71,7 +86,7 @@ class ChatCompletionsHTTPAdapter:
             + self.max_output_tokens * self.output_price_per_million
         ) / 1_000_000
         if estimated_max_cost > max_cost_usd:
-            raise ChatCompletionsError(
+            raise ChatCompletionsRequestNotSent(
                 "estimated request cost exceeds remaining budget; request not sent"
             )
 
@@ -94,7 +109,7 @@ class ChatCompletionsHTTPAdapter:
         )
         started = time.monotonic()
         try:
-            with urlopen(request, timeout=min(timeout_seconds, self.timeout_seconds)) as response:
+            with _OPENER.open(request, timeout=min(timeout_seconds, self.timeout_seconds)) as response:
                 raw = response.read()
         except HTTPError as exc:
             # Provider error bodies are untrusted and may echo prompts, headers,

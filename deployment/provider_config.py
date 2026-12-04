@@ -5,7 +5,7 @@ discover credentials, create clients, or make network requests.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 import re
 from collections.abc import Mapping
@@ -24,7 +24,7 @@ class ProviderRuntimeConfig:
     enabled: bool
     provider: str | None
     api_key_env: str | None
-    api_key: str | None
+    api_key: str | None = field(repr=False)
     max_cost_usd: float
     max_calls: int
     request_timeout_seconds: float
