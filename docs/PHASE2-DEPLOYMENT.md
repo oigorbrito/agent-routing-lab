@@ -141,9 +141,9 @@ Run the trained native gates end to end with synthetic text. The smoke script
 validates the package and embedding tree hash, loads the real router and
 verifier weights through `RouterGate.load()` and `VerifierParams.load()`,
 encodes inputs with the pinned local embedding snapshot, and executes both
-the route and cascade/verifier paths inside the generic `CascadeEngine`.
-Its model responses and costs are deterministic fixtures; it does not call
-model providers:
+the route and cascade/verifier paths inside the generic `CascadeEngine` and
+through the public `HarnessRuntime.run()` entry point. Its model responses and
+costs are deterministic fixtures; it does not call model providers:
 
 ```bash
 mkdir -p upstream
@@ -167,7 +167,8 @@ through `router_artifact_dir` and `verifier_artifact_dir`. The calibrated
 verifier configuration unless an explicit override is supplied.
 
 A passing smoke proves that the trained LRE decision gates and pinned embedding
-model execute together. It does not generate an answer or prove provider,
+model execute through the harness with deterministic model fixtures. It does
+not prove live provider connectivity,
 credential, hosted-serving, or production traffic readiness.
 
 ## 5. Connect real model providers
