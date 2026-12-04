@@ -15,6 +15,7 @@ from harness.artifacts import (
 )
 from harness.runtime import HarnessRuntime, ModelBinding
 from cascade.contracts import ModelResponse
+from scripts.provision_phase2_frugalgpt import provision_native_layout
 
 FRUGAL = "2b23e6acbd4b39f71912816640dcc59e45aa4b5e"
 
@@ -47,6 +48,12 @@ def write_valid_package(root: Path) -> None:
     write("lre-verifier/weights.npz", b"verifier weights")
     write("frugalgpt-scorers/candidate-0/model.bin", b"scorer weak")
     write("frugalgpt-scorers/candidate-1/model.bin", b"scorer strong")
+    write("frugalgpt-scorers/candidate-0/model/config.json",
+          {"model_type": "distilbert", "num_labels": 2})
+    write("frugalgpt-scorers/candidate-0/model/model.safetensors", b"weak weights")
+    write("frugalgpt-scorers/candidate-1/model/config.json",
+          {"model_type": "distilbert", "num_labels": 2})
+    write("frugalgpt-scorers/candidate-1/model/model.safetensors", b"strong weights")
     policy = {
         "model_ids": list(EXPECTED_MODEL_PAIR.values()), "budget": 0.02,
         "thresholds": [0.5], "quantiles": [0.5],
