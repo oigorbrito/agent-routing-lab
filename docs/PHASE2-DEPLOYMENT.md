@@ -181,7 +181,7 @@ provider-reported cost and usage. Load API credentials from the deployment
 secret manager or environment, never from source control or a committed
 configuration file.
 
-The repository does **not** ship a provider factory. The operator writes one,
+The repository ships an operational LRE factory (`deployment.operational_factory:build_run`, described in section 5a). A custom factory follows the same contract, and the operator may write one for another composition,
 as an importable function in the deployment's own package, that returns
 `(HarnessRuntime, RunRequest)`. The shape below uses the guarded HTTP binding;
 it is not shipped here and must be completed by the operator:
@@ -212,6 +212,22 @@ PYTHONPATH=.:mydeploy python scripts/run_harness.py --factory mydeploy.build:bui
 ```
 
 The CLI prints one normalized JSON response and closes adapter-owned resources.
+
+### 5a. Operational LRE factory with external, secret-free configuration
+
+`deployment.operational_factory:build_run` assembles the guarded LRE runtime and a single run request. Its inputs are:
+
+1. **External JSON file** named by `ARL_OPERATIONAL_CONFIG`, stored outside the repository. Start from `deployment/operational_config.example.json`. It declares the validated Phase 2 package directory, the provisioned embedding snapshot and its manifest, the single task text, and for each tier the frozen model ID, the HTTPS endpoint, and the rate card. Unknown keys are rejected, so credentials cannot be placed in this file. The model pair is frozen to `mistralai/mistral-7b-chat` and `gpt-4-1106-preview`.
+2. **Environment** read by `deployment.provider_config`: `ROUTING_LIVE_ENABLED=true`, `ROUTING_PROVIDER=openai-compatible-chat-completions`, `ROUTING_API_KEY_ENV=<NAME>`, where `<NAME>` is set in the environment or secret manager, plus `ROUTING_MAX_COST_USD`, `ROUTING_MAX_CALLS` and `ROUTING_REQUEST_TIMEOUT_SECONDS`.
+
+Before any HTTP binding is created, the factory checks the live opt-in, validates the package with `validate_phase2_artifacts`, checks the package provenance (`held_out_test_access=false`) and the LRE artifact embedding identity, and verifies the embedding snapshot against its manifest by file hash. It loads the pinned embedding with `local_files_only=True`. Building the factory makes no provider call.
+
+```bash
+PYTHONPATH=.:upstream/llm-routing-engine ARL_OPERATIONAL_CONFIG=/secure/path/run.json \
+  python scripts/run_harness.py --factory deployment.operational_factory:build_run
+```
+
+Budget: `ROUTING_MAX_COST_USD` and `ROUTING_MAX_CALLS` are enforced by one guard per model binding. The combined ceiling for one run is therefore up to twice the configured values. Rate-card costs are estimates, not invoices. Running the factory against a live provider is a separate, explicitly authorized step.
 
 ## Operational boundary
 

@@ -222,7 +222,7 @@ Continue independent offline engineering and documentation. Preserve the order h
 
 This section supersedes earlier dated status statements above where they conflict; historical snapshots remain for audit context.
 
-### Phase 2 — artifact package validated; offline runtime accepted; training-log evidence pending
+### Phase 2 — artifact package validated; offline runtime accepted; training-log evidence archived
 
 The train-only RouterBench artifact workflow completed successfully:
 - Workflow run [47152552477](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47152552477), commit `10136fd5e423c2b7e247e928b684c9cd675da6f6`.
@@ -253,7 +253,7 @@ These checks prove the trained decision components and the tested offline compos
 3. Prepare a provider-backed deployment factory as an opt-in integration point; do not invoke real providers or incur costs without explicit provider/credential/budget authorization.
 4. Keep Phase 3 held-out evaluation separate; do not access test rows until the user explicitly authorizes that stage.
 
-Phase 2 artifact validation and offline native runtime acceptance are complete for this scope. The runtime row identity of the training (which rows were read at runtime) cannot be verified from the package alone: archiving the training log as evidence closes it (see PR #48). Production deployment integrations are not part of this acceptance.
+Phase 2 artifact validation and offline native runtime acceptance are complete for this scope. The runtime row identity of the training is now traced in [PHASE2-TRAINING-EVIDENCE.md](PHASE2-TRAINING-EVIDENCE.md): the original run log is archived under `docs/evidence/phase2-training/`, and the partition hashes match an independent corpus-gate log. The original Actions artifact has expired (HTTP 404); the preserved copy and its attestation anchors are documented there. Production deployment integrations are not part of this acceptance.
 
 
 ---

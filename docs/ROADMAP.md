@@ -108,7 +108,7 @@ Jules is read-only during its announced sunset period and is not the fresh-train
 
 **Exit:** the harness can be configured to assemble either supported native execution path, with clear ownership and no hidden initialization. This is an assembly milestone, not a performance or quality claim.
 
-### Phase 2 — training, artifacts and offline runtime bootstrap (ARTIFACTS VALIDATED; OFFLINE RUNTIME ACCEPTED; TRAINING-LOG EVIDENCE PENDING)
+### Phase 2 — training, artifacts and offline runtime bootstrap (ARTIFACTS VALIDATED; OFFLINE RUNTIME ACCEPTED; TRAINING-LOG EVIDENCE ARCHIVED)
 
 **Goal:** produce task/model-pool-specific artifacts and provision both native runtime paths, with a process-level boundary that cannot access held-out test outcomes. The historical checklist below records the original plan; completed runtime acceptance is evidenced by PR #35 and its green CI.
 

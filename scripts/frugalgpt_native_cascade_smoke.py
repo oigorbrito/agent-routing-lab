@@ -74,7 +74,7 @@ def validate_artifact_layout(artifact_dir: Path, strategy: dict, budget: float) 
     for root, dirs, _files in os.walk(artifact_dir):
         if not dirs and Path(root) != artifact_dir:
             leaf_dirs.append(Path(root))
-    actual_ids = {str(path.relative_to(artifact_dir)) for path in leaf_dirs}
+    actual_ids = {path.relative_to(artifact_dir).as_posix() for path in leaf_dirs}
     expected_ids = set(model_ids)
     missing_ids = expected_ids - actual_ids
     if missing_ids:
