@@ -1,0 +1,156 @@
+# RouterBench Phase 2 deployment bootstrap
+
+This guide turns the validated Phase 2 package into local runtime inputs. It does
+not retrain, recalibrate, benchmark, access held-out/test data, or call paid model
+providers.
+
+## 1. Obtain the trained package on the deployment machine
+
+The package remains attached to the successful GitHub Actions run. Download it
+directly with GitHub CLI; no ChatGPT attachment/download is required:
+
+\`\`\`bash
+gh run download 47152552477 \
+  --repo oigorbrito/agent-routing-lab \
+  --name routerbench-phase2-trained-artifacts \
+  --dir artifacts/phase2
+\`\`\`
+
+Validate before loading any weights:
+
+\`\`\`bash
+python scripts/validate_phase2_artifacts.py --artifacts-dir artifacts/phase2
+\`\`\`
+
+The validator checks provenance and every package SHA-256. Stop on any failure.
+
+## 2. Provision the native FrugalGPT runtime
+
+Install the same Transformers compatibility profile used by the successful
+training run:
+
+\`\`\`bash
+python -m pip install "numpy>=1.26,<3" "transformers==4.45.2" \
+  torch accelerate evaluate datasets scikit-learn scipy pandas smart-open \
+  huggingface_hub safetensors
+\`\`\`
+
+Convert the two trained scorer directories into the exact leaf-directory
+layout expected by the pinned native \`LLMCascade.load()\`. The conversion
+preserves the calibrated model order, budget, thresholds and quantiles. It
+also fetches the tokenizer at an immutable Hugging Face revision and records
+SHA-256 hashes for the provisioned runtime:
+
+\`\`\`bash
+python scripts/provision_phase2_frugalgpt.py \
+  --package-dir artifacts/phase2 \
+  --output-dir artifacts/phase2-frugalgpt \
+  --download-tokenizer
+\`\`\`
+
+The resulting layout is:
+
+- \`native-cascade/cascade_strategy.json\`
+- \`native-cascade/<weak-service-id>/config.json\` and scorer weights
+- \`native-cascade/<strong-service-id>/config.json\` and scorer weights
+- \`tokenizer/\` — pinned DistilBERT tokenizer, outside the cascade tree so
+  FrugalGPT does not mistake it for a scorer
+- \`runtime-manifest.json\` — model IDs, calibration values, tokenizer revision,
+  and per-file SHA-256 hashes
+
+## 3. Exercise the actual trained scorers without provider credentials
+
+The native smoke script loads the pinned upstream FrugalGPT implementation,
+loads both trained classifier heads, and executes the original
+\`LLMCascade.get_completion()\` decision loop. Its provider fixture is synthetic;
+there are no external LLM calls and its costs are not billing measurements.
+
+Create a fixture from the generated manifest:
+
+\`\`\`bash
+python - <<'PY'
+import json
+from pathlib import Path
+root = Path("artifacts/phase2-frugalgpt")
+manifest = json.loads((root / "runtime-manifest.json").read_text())
+fixture = {
+    model_id: {
+        "answer": "Offline integration smoke response.",
+        "cost": 0.001 * (index + 1),
+    }
+    for index, model_id in enumerate(manifest["model_ids"])
+}
+(root / "providers.fixture.json").write_text(json.dumps(fixture, indent=2))
+(root / "budget.txt").write_text(str(manifest["budget"]))
+PY
+\`\`\`
+
+Check out the exact upstream commit and run the smoke:
+
+\`\`\`bash
+git clone https://github.com/stanford-futuredata/FrugalGPT.git upstream/FrugalGPT
+git -C upstream/FrugalGPT checkout 2b23e6acbd4b39f71912816640dcc59e45aa4b5e
+PYTHONPATH=.:upstream/FrugalGPT/src python scripts/frugalgpt_native_cascade_smoke.py \
+  --upstream-src upstream/FrugalGPT/src \
+  --artifact-dir artifacts/phase2-frugalgpt/native-cascade \
+  --providers-json artifacts/phase2-frugalgpt/providers.fixture.json \
+  --budget "$(cat artifacts/phase2-frugalgpt/budget.txt)" \
+  --tokenizer-dir artifacts/phase2-frugalgpt/tokenizer \
+  --score-max-length 128 \
+  --query "Operational smoke test"
+\`\`\`
+
+A passing result proves the trained scorer weights, tokenizer, native strategy,
+and upstream cascade can work together with deterministic provider adapters. It
+does not prove that a commercial provider account is configured or that
+production traffic is ready.
+
+## 4. Provision the LRE embedding model
+
+The LRE artifacts require the exact Sentence-Transformers snapshot used during
+training. It was deliberately not bundled in the Phase 2 ZIP. Provision and
+verify it against the tree hash recorded in the package:
+
+\`\`\`bash
+python scripts/provision_phase2_embedding.py \
+  --package-dir artifacts/phase2 \
+  --output-dir artifacts/phase2-lre-embedding
+\`\`\`
+
+Use that directory as the local model path for the pinned Sentence-Transformers
+revision. For each request, encode its query and pass the resulting vector as
+\`LREBindings.query_embedding\`; use the same encoder in
+\`LREBindings.answer_embedder\`. Supply the validated \`lre-router\` and
+\`lre-verifier\` directories from the package and register provider callables
+under the exact frozen weak/strong model IDs.
+
+## 5. Connect real model providers
+
+Provider calls remain intentionally injected rather than inferred from model
+names. For FrugalGPT, provide one callable per exact service ID; each callable
+must return \`(generated_text, actual_cost_in_the_same_currency_as_the_policy)\`.
+For LRE, each \`ModelBinding.generate\` must return a \`ModelResponse\` with
+provider-reported cost and usage. Load API credentials from the deployment
+secret manager or environment, never from source control or a committed
+configuration file.
+
+Run one request through the existing CLI factory contract:
+
+\`\`\`bash
+PYTHONPATH=.:./deployment python scripts/run_harness.py \
+  --factory deployment.config:build_run
+\`\`\`
+
+The factory must construct the selected runtime path and request. The CLI
+prints one normalized JSON response and closes adapter-owned resources.
+
+## Operational boundary
+
+- FrugalGPT native scorer/strategy/tokenizer bootstrap is provided here.
+- LRE embedding snapshot provisioning and hash verification are provided here.
+- The repository does not ship API keys, provider SDK clients, a hosted API
+  service, authentication, rate limiting, retries, or deployment secrets.
+  Those are environment-specific and must be supplied by the operator.
+- The smoke workflow uses synthetic provider responses and costs only. No
+  provider billing or user-facing quality claim can be inferred from it.
+- Phase 3 and all held-out/test evaluation remain separately gated.
