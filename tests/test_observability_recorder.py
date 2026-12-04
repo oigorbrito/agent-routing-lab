@@ -49,7 +49,7 @@ class RecorderTests(unittest.TestCase):
         }
         result, run_id = observed_run(models, WeakFirstStrategy(lambda t, a: a == "good"), request(), s,
                                       run_id="run-1", monotonic=monotonic_ticks())
-        self.assertEqual(result.status, "completed")
+        self.assertEqual(result.status, "success")
         kinds = [e["kind"] for e in s.events("run-1")]
         self.assertEqual(kinds, [
             "run_started", "decision", "call_started", "call_returned", "decision", "escalation",
@@ -153,7 +153,7 @@ class RecorderTests(unittest.TestCase):
                   "strong": FakeModel("strong", ["x"], estimated_cost=0.1)}
         result, _ = observed_run(models, ScriptedStrategy([Call("weak", "a"), Call("weak", "b"), Call("weak", "c")]),
                                  request(max_calls=2), s, run_id="run-b", monotonic=monotonic_ticks())
-        self.assertEqual(result.status, "budget_exhausted")
+        self.assertEqual(result.status, "inconclusive")
         self.assertEqual(s.run("run-b")["attempted_calls"], 2)
         self.assertEqual(s.verify_trace("run-b"), [])
 

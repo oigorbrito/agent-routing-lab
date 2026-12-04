@@ -1,9 +1,9 @@
 {
   "attempted_calls_per_run": 1.3333333333333333,
   "by_status": {
-    "budget_exhausted": 1,
-    "completed": 1,
-    "failed": 1
+    "failed": 1,
+    "inconclusive": 1,
+    "success": 1
   },
   "escalation_rate": 0.3333333333333333,
   "estimated_cost_known_runs": 3,

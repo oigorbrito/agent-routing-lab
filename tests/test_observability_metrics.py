@@ -71,7 +71,7 @@ class MetricsTests(unittest.TestCase):
     def test_rates_and_counts_match_the_fixture(self):
         m = compute_metrics(fixture_store())
         self.assertEqual(m["total_runs"], 5)
-        self.assertEqual(m["by_status"], {"budget_exhausted": 1, "completed": 3, "failed": 1})
+        self.assertEqual(m["by_status"], {"failed": 1, "inconclusive": 1, "success": 3})
         self.assertAlmostEqual(m["success_rate"], 3 / 5)
         self.assertAlmostEqual(m["failure_rate"], 1 / 5)
         self.assertAlmostEqual(m["escalation_rate"], 1 / 5)
