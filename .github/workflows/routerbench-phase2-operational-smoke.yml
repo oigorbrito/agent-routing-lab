@@ -127,7 +127,7 @@ jobs:
       - name: Load trained scorers and execute native FrugalGPT cascade
         working-directory: project
         env:
-          HF_HOME: ${{ runner.temp }}/huggingface
+          HF_HOME: ${{ github.workspace }}/.cache/huggingface
         run: |
           set -o pipefail
           python scripts/frugalgpt_native_cascade_smoke.py \
