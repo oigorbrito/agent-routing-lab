@@ -28,6 +28,9 @@ class ProviderRuntimeConfig:
     max_cost_usd: float
     max_calls: int
     request_timeout_seconds: float
+    # Aggregate ceilings across every model binding of one run. Required when enabled.
+    total_max_cost_usd: float | None = None
+    total_max_calls: int | None = None
 
 
 def load_provider_config(
@@ -69,6 +72,7 @@ def load_provider_config(
     if not enabled:
         return ProviderRuntimeConfig(False, None, None, None, max_cost, max_calls, timeout)
 
+
     provider = env.get("ROUTING_PROVIDER", "").strip()
     key_env = env.get("ROUTING_API_KEY_ENV", "").strip()
     if not provider:
@@ -83,6 +87,14 @@ def load_provider_config(
             f"credential environment variable {key_env} is missing or empty"
         )
 
+    if not env.get("ROUTING_TOTAL_MAX_COST_USD", "").strip():
+        raise ProviderConfigurationError("ROUTING_TOTAL_MAX_COST_USD is required when live mode is enabled")
+    if not env.get("ROUTING_TOTAL_MAX_CALLS", "").strip():
+        raise ProviderConfigurationError("ROUTING_TOTAL_MAX_CALLS is required when live mode is enabled")
+    total_cost = positive_float("ROUTING_TOTAL_MAX_COST_USD", "0")
+    total_calls = positive_int("ROUTING_TOTAL_MAX_CALLS", "0")
+
     return ProviderRuntimeConfig(
-        True, provider, key_env, secret, max_cost, max_calls, timeout
+        True, provider, key_env, secret, max_cost, max_calls, timeout,
+        total_max_cost_usd=total_cost, total_max_calls=total_calls,
     )

@@ -37,6 +37,7 @@ from benchmark.phase2_inputs import (
 from cascade.contracts import RunRequest
 from deployment.provider_config import load_provider_config
 from deployment.provider_factory import build_guarded_http_model_binding
+from deployment.provider_guard import BudgetLedger
 from harness import HarnessRuntime, LREBindings
 
 CONFIG_ENV = "ARL_OPERATIONAL_CONFIG"
@@ -44,7 +45,12 @@ CONFIG_SCHEMA = "arl-operational-config-v1"
 FROZEN_WEAK_MODEL = "mistralai/mistral-7b-chat"
 FROZEN_STRONG_MODEL = "gpt-4-1106-preview"
 
-_TOP_LEVEL_KEYS = {"schema", "phase2_package_dir", "embedding_dir", "embedding_manifest", "task", "request_id", "weak", "strong"}
+_TOP_LEVEL_KEYS = {
+    "schema", "phase2_package_dir", "embedding_dir", "embedding_manifest", "task", "request_id",
+    "engine_max_calls", "substitution", "weak", "strong",
+}
+SUBSTITUTION_SCOPE = "operational-smoke-only"
+_SUBSTITUTION_KEYS = {"reason", "approved_by", "authorization_reference", "scope"}
 _TIER_KEYS = {"model_id", "endpoint_url", "input_price_per_million", "output_price_per_million", "max_output_tokens"}
 
 
@@ -99,9 +105,13 @@ def load_operational_config(path: str | os.PathLike[str]) -> dict[str, Any]:
             raise OperationalConfigError(f"unknown {tier} keys: {sorted(unknown_tier)}")
         model_id = _require_text(block.get("model_id"), f"{tier}.model_id")
         if model_id != frozen_model:
-            raise OperationalConfigError(
-                f"{tier}.model_id must equal the frozen Phase 2 model {frozen_model!r}"
-            )
+            # A different model is allowed only with an explicit, recorded substitution.
+            # It is never selected silently.
+            if raw.get("substitution") is None:
+                raise OperationalConfigError(
+                    f"{tier}.model_id differs from the frozen Phase 2 model {frozen_model!r}; "
+                    "an explicit 'substitution' block is required"
+                )
         endpoint = _require_text(block.get("endpoint_url"), f"{tier}.endpoint_url")
         max_tokens = block.get("max_output_tokens", 512)
         if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens <= 0:
@@ -115,7 +125,37 @@ def load_operational_config(path: str | os.PathLike[str]) -> dict[str, Any]:
         }
     config["weak"] = tiers["weak"]
     config["strong"] = tiers["strong"]
+    config["engine_max_calls"] = _engine_max_calls(raw.get("engine_max_calls", 2))
+    config["substitution"] = _substitution(raw.get("substitution"), tiers)
     return config
+
+
+def _engine_max_calls(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise OperationalConfigError("engine_max_calls must be a positive integer")
+    return value
+
+
+def _substitution(block: Any, tiers: Mapping[str, Mapping[str, Any]]) -> dict[str, str] | None:
+    """Validate an explicit model substitution. Returns None when the frozen pair is used."""
+    frozen = {"weak": FROZEN_WEAK_MODEL, "strong": FROZEN_STRONG_MODEL}
+    differs = any(tiers[tier]["model_id"] != frozen[tier] for tier in frozen)
+    if block is None:
+        return None
+    if not isinstance(block, dict):
+        raise OperationalConfigError("substitution must be an object")
+    if set(block) != _SUBSTITUTION_KEYS:
+        raise OperationalConfigError(f"substitution keys must be exactly {sorted(_SUBSTITUTION_KEYS)}")
+    if block["scope"] != SUBSTITUTION_SCOPE:
+        raise OperationalConfigError(f"substitution.scope must be {SUBSTITUTION_SCOPE!r}")
+    if not differs:
+        raise OperationalConfigError("substitution declared but both tiers use the frozen models")
+    values = {key: _require_text(block[key], f"substitution.{key}") for key in sorted(_SUBSTITUTION_KEYS)}
+    for key in ("approved_by", "authorization_reference"):
+        # Drafts ship with REQUIRED_ placeholders. A run must not start until the operator fills them.
+        if values[key].upper().startswith(("REQUIRED", "PENDING", "TODO")):
+            raise OperationalConfigError(f"substitution.{key} is a placeholder; operator authorization is required")
+    return values
 
 
 def _validate_package(package_dir: Path) -> None:
@@ -184,6 +224,12 @@ def build_run(
     task = config["task"]
     query_embedding = tuple(encoder.encode(task, normalize_embeddings=True).tolist())
 
+    # One ledger for the whole run: the aggregate call and cost ceiling covers both models.
+    ledger = BudgetLedger(
+        max_cost_usd=provider.total_max_cost_usd, max_calls=provider.total_max_calls,
+    )
+    weak_id = config["weak"]["model_id"]
+    strong_id = config["strong"]["model_id"]
     bindings = {}
     for tier in ("weak", "strong"):
         block = config[tier]
@@ -194,6 +240,7 @@ def build_run(
             input_price_per_million=block["input_price_per_million"],
             output_price_per_million=block["output_price_per_million"],
             max_output_tokens=block["max_output_tokens"],
+            ledger=ledger,
         )
         bindings[block["model_id"]] = binding
 
@@ -204,16 +251,26 @@ def build_run(
             answer_embedder=lambda answer: encoder.encode(answer, normalize_embeddings=True).tolist(),
             router_artifact_dir=str(package_dir / "lre-router"),
             verifier_artifact_dir=str(package_dir / "lre-verifier"),
-            weak_model_id=FROZEN_WEAK_MODEL,
-            strong_model_id=FROZEN_STRONG_MODEL,
+            weak_model_id=weak_id,
+            strong_model_id=strong_id,
         ),
         execution_path="lre",
     )
+    substitution = config["substitution"]
     request = RunRequest(
         task=task,
-        weak_model_id=FROZEN_WEAK_MODEL,
-        strong_model_id=FROZEN_STRONG_MODEL,
-        max_calls=2,
+        weak_model_id=weak_id,
+        strong_model_id=strong_id,
+        max_calls=config["engine_max_calls"],
         request_id=config["request_id"],
+        # Recorded with the request so a substituted run can never be mistaken for the frozen pair.
+        metadata={
+            "model_pair_frozen": "true" if substitution is None else "false",
+            "artifact_pair": f"{FROZEN_WEAK_MODEL}|{FROZEN_STRONG_MODEL}",
+            **({"substitution_scope": substitution["scope"],
+                "substitution_reason": substitution["reason"],
+                "substitution_authorization": substitution["authorization_reference"]}
+               if substitution else {}),
+        },
     )
     return runtime, request
