@@ -18,6 +18,8 @@ from sentence_transformers import SentenceTransformer
 
 from adapter_lab.contract import EvaluationRequest
 from adapters.llm_routing_engine import LLMRoutingEngineAdapter
+from cascade import CascadeEngine, LLMRoutingEngineStrategy, RunRequest
+from cascade.testing import FakeModel
 from benchmark.phase2_artifacts import validate_phase2_artifacts
 from benchmark.phase2_inputs import EXPECTED_EMBED_MODEL_ID, EXPECTED_EMBED_REVISION
 from scripts.provision_phase2_embedding import provision_embedding
@@ -103,6 +105,7 @@ def main() -> int:
     route_result = None
     cascade_result = None
     cascade_prompt = None
+    cascade_answer = None
     for index, prompt in enumerate(prompts):
         query_vector = encoder.encode(prompt, normalize_embeddings=True).tolist()
         answer_text = answers[index % len(answers)]
@@ -146,12 +149,70 @@ def main() -> int:
                 raise SystemExit("native verifier returned invalid score or threshold")
             cascade_result = dict(result.output)
             cascade_prompt = prompt
+            cascade_answer = answer_text
             break
 
     if route_result is None:
         raise SystemExit("native LRE router operation was not exercised")
     if cascade_result is None:
         raise SystemExit("no synthetic prompt entered the weak-tier verifier path")
+
+    # Compose the real trained LRE adapter with the repository's generic
+    # CascadeEngine. FakeModel provides deterministic outputs/costs, so this
+    # executes route -> weak generation -> verifier -> optional strong
+    # escalation without any provider API calls.
+    weak_fixture = FakeModel(
+        EXPECTED_WEAK,
+        [cascade_answer],
+        estimated_cost=0.001,
+    )
+    strong_fixture = FakeModel(
+        EXPECTED_STRONG,
+        ["Deterministic offline strong-tier response."],
+        estimated_cost=0.002,
+    )
+    strategy = LLMRoutingEngineStrategy(
+        adapter,
+        query_embedding=encoder.encode(
+            cascade_prompt, normalize_embeddings=True
+        ).tolist(),
+        answer_embedder=lambda answer: encoder.encode(
+            answer, normalize_embeddings=True
+        ).tolist(),
+        router_artifact_dir=str(router_dir),
+        verifier_artifact_dir=str(verifier_dir),
+        weak_model=EXPECTED_WEAK,
+        strong_model=EXPECTED_STRONG,
+    )
+    engine = CascadeEngine(
+        {
+            EXPECTED_WEAK: weak_fixture,
+            EXPECTED_STRONG: strong_fixture,
+        },
+        strategy,
+    )
+    engine_result = engine.run(RunRequest(
+        task=cascade_prompt,
+        weak_model_id=EXPECTED_WEAK,
+        strong_model_id=EXPECTED_STRONG,
+        max_calls=2,
+        max_depth=2,
+        max_cost=0.01,
+        request_id="phase2-lre-composed-engine-smoke",
+    ))
+    engine_call_ids = [call.model_id for call in engine_result.calls]
+    if engine_result.status != "completed" or not engine_result.final_answer:
+        raise SystemExit(
+            f"composed CascadeEngine did not complete: "
+            f"status={engine_result.status}, reason={engine_result.reason}"
+        )
+    if not engine_call_ids or engine_call_ids[0] != EXPECTED_WEAK:
+        raise SystemExit(f"composed engine did not start with the trained weak tier: {engine_call_ids}")
+    if engine_call_ids not in (
+        [EXPECTED_WEAK],
+        [EXPECTED_WEAK, EXPECTED_STRONG],
+    ):
+        raise SystemExit(f"composed engine used an invalid model sequence: {engine_call_ids}")
 
     evidence = {
         "status": "passed",
@@ -163,6 +224,14 @@ def main() -> int:
         "router": route_result,
         "cascade": cascade_result,
         "cascade_prompt": cascade_prompt,
+        "composed_engine": {
+            "status": engine_result.status,
+            "calls": engine_call_ids,
+            "final_answer": engine_result.final_answer,
+            "synthetic_total_cost": engine_result.total_cost,
+            "terminal_reason": engine_result.reason,
+            "composition": "CascadeEngine -> LLMRoutingEngineStrategy -> native trained LRE router/verifier",
+        },
         "model_pair": [EXPECTED_WEAK, EXPECTED_STRONG],
         "embedding": {
             "model_id": embedding_manifest["repo_id"],
