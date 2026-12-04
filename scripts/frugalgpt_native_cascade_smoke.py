@@ -27,6 +27,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--query", required=True)
     parser.add_argument("--budget", type=float, required=True,
                         help="Exact budget key present in cascade_strategy.json")
+    parser.add_argument("--tokenizer-dir", type=Path,
+                        help="Optional local, revision-pinned DistilBERT tokenizer snapshot")
+    parser.add_argument("--score-max-length", type=int, default=128,
+                        help="Validated scorer truncation length")
     return parser.parse_args()
 
 
@@ -181,6 +185,32 @@ def main() -> int:
     sys.modules["service.modelservice"] = service_model
 
     from FrugalGPT.llmcascade import LLMCascade
+    import FrugalGPT.llmcascade as llmcascade_module
+    from transformers import DistilBertTokenizerFast
+
+    if args.score_max_length < 1 or args.score_max_length > 512:
+        raise SystemExit("--score-max-length must be between 1 and 512")
+    if args.tokenizer_dir is not None:
+        tokenizer_dir = args.tokenizer_dir.resolve()
+        if not tokenizer_dir.is_dir() or not all(
+            (tokenizer_dir / name).is_file()
+            for name in ("tokenizer.json", "tokenizer_config.json", "vocab.txt")
+        ):
+            raise SystemExit(f"pinned tokenizer snapshot is incomplete: {tokenizer_dir}")
+        NativeScore = llmcascade_module.Score
+
+        class PinnedScore(NativeScore):
+            """Native Score implementation with only its tokenizer source injected."""
+            def __init__(self, score_type="DistilBert", test_size=0.55):
+                if score_type != "DistilBert":
+                    raise SystemExit(f"unsupported Phase 2 scorer type: {score_type!r}")
+                self.tokenizer = DistilBertTokenizerFast.from_pretrained(
+                    str(tokenizer_dir), local_files_only=True
+                )
+                self.score_type = score_type
+                self.test_size = test_size
+
+        llmcascade_module.Score = PinnedScore
 
     from adapter_lab.contract import EvaluationRequest
     from adapters.frugalgpt.llmcascade import FrugalGPTLLMCascadeAdapter
@@ -194,7 +224,13 @@ def main() -> int:
     # the actual pinned upstream implementation. The adapter injects providers.
     native = LLMCascade.__new__(LLMCascade)
     native.MyScores = {}
-    native.load(loadpath=str(artifact_dir) + os.sep, budget=args.budget)
+    try:
+        native.load(loadpath=str(artifact_dir) + os.sep, budget=args.budget)
+    finally:
+        if args.tokenizer_dir is not None:
+            llmcascade_module.Score = NativeScore
+    for loaded_score in native.MyScores.values():
+        loaded_score.tokenizer.model_max_length = args.score_max_length
     native.prefix = ""
     native.score_noise_injection = False
 
@@ -245,6 +281,8 @@ def main() -> int:
         "reported_cost": result.output["cost"],
         "cost_semantics": "synthetic fixture values; not provider billing",
         "upstream_commit": revision,
+        "tokenizer_dir": str(args.tokenizer_dir.resolve()) if args.tokenizer_dir else "upstream-default",
+        "score_max_length": args.score_max_length,
         "artifact_dir": str(artifact_dir),
     }, indent=2))
     return 0
