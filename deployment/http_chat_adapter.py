@@ -60,8 +60,12 @@ class ChatCompletionsHTTPAdapter:
         if not math.isfinite(max_cost_usd) or max_cost_usd <= 0:
             raise ValueError("max_cost_usd must be finite and positive")
 
-        # Character-based input token estimate is only a preflight heuristic.
-        estimated_input_tokens = max(1, math.ceil(len(task) / 4))
+        # Include both messages in the estimate. This remains a heuristic
+        # (not a tokenizer), but omitting the system prompt would systematically
+        # understate the request's input side.
+        estimated_input_tokens = max(
+            1, math.ceil((len(self.system_prompt) + len(task)) / 4)
+        )
         estimated_max_cost = (
             estimated_input_tokens * self.input_price_per_million
             + self.max_output_tokens * self.output_price_per_million
@@ -93,14 +97,11 @@ class ChatCompletionsHTTPAdapter:
             with urlopen(request, timeout=min(timeout_seconds, self.timeout_seconds)) as response:
                 raw = response.read()
         except HTTPError as exc:
-            # Do not include request headers or credentials in raised errors.
-            try:
-                detail = exc.read(2048).decode("utf-8", errors="replace")
-            except Exception:
-                detail = ""
+            # Provider error bodies are untrusted and may echo prompts, headers,
+            # or credentials. Surface only the status code; never reflect body.
             raise ChatCompletionsError(
-                f"Chat Completions endpoint returned HTTP {exc.code}: {detail[:500]}"
-            ) from exc
+                f"Chat Completions endpoint returned HTTP {exc.code}"
+            ) from None
         except (URLError, TimeoutError, OSError) as exc:
             raise ChatCompletionsError(
                 f"Chat Completions transport failed: {type(exc).__name__}"
