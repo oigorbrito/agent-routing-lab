@@ -115,7 +115,7 @@ def provision_native_layout(package_dir: Path, output_dir: Path, tokenizer_dir: 
         "provider_calls": False,
     }
     (output_dir / "runtime-manifest.json").write_text(
-        json.dumps(manifest, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
     return manifest
 
