@@ -1,3 +1,11 @@
+## Current status — 2026-12-04 (scientific track closed; operational harness delivered)
+
+- **Delivered (operational):** generic cascade harness, native LRE and FrugalGPT paths, CLI entry point, guarded HTTP provider boundary with aggregate budget, operator factory with external credential-free configuration.
+- **Live evidence:** one authorized call through the real CLI returned `status=success` (`docs/BLOCO2-RUN01-RESULT.md`). Billing not reconciled. The model pair was a declared substitution, operational smoke only.
+- **Scientific track closed:** the original benchmark cannot run with the frozen models (`docs/BLOCO3-SCIENTIFIC-CLOSURE.md`, section 3). The two Phase 2 audit items stay `NOT_VERIFIABLE`. No calibration or benchmark claim is made.
+- **Deferred to the post-v1.0 backlog:** new calibration, comparative benchmark, optional experiments, NOT_VERIFIABLE closure (`docs/BACKLOG-POST-V1.md`).
+- **v1.0 publication:** not published. The required items are in `docs/V1-RELEASE-CHECKLIST.md`.
+
 ## Current verified status — 2026-12-04
 
 Phase 1 harness assembly is complete for the supported initial scope. Phase 2 train/validation artifacts were produced, provenance-validated and hash-verified; the immutable package is retained through the PR verification workflow, and its local custody is documented in `docs/PHASE2-TRAINING-EVIDENCE.md`. PR #35 (merged into `main`) adds native provisioning and offline execution for both trained paths. Its latest required workflow [47251985853](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47251985853) completed successfully with all four jobs passing. Native FrugalGPT and LRE smokes passed with synthetic provider/model fixtures. The branch also adds provider-neutral live configuration validation (disabled by default, explicit provider and external secret-variable reference, positive cost/call/timeout limits) and tests; this is not a provider SDK/client or per-call spend enforcement. No real provider calls or held-out/test access occurred.

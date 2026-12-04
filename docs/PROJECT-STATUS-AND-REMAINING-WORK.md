@@ -327,3 +327,13 @@ The evaluator code is in `main`. No held-out evaluation has been run and none is
 - **Cost.** The recorded US$ 0.0000312 is a rate-card estimate. The billed amount is an open reconciliation item.
 - **Open, non-blocking:** billed reconciliation; operator confirmation of credential removal and key revocation; merge of PR #52 (CI green, awaiting authorization).
 - **Bloco 3:** decision recorded in [BLOCO3-METHODOLOGICAL-DECISION.md](BLOCO3-METHODOLOGICAL-DECISION.md). Recommended: no held-out or benchmark work; the Phase 2 audit stays INCOMPLETE with its two NOT_VERIFIABLE items open.
+
+## Live status update — Bloco 3 closure (2026-12-04, authoritative)
+
+- **Main:** PRs #52 (CLI entry point) and #53 (Bloco 2 evidence) were merged after CI passed on their current heads.
+- **Scientific track: closed.** The original benchmark cannot be executed with the frozen models, because they are unavailable at their providers. Record: `docs/BLOCO3-SCIENTIFIC-CLOSURE.md`, section 3.
+- **Phase 2 audit:** PASS 15, FAIL 0, NOT_VERIFIABLE 2, verdict `INCOMPLETE`. The two items are kept open and are not promoted.
+- **Live run:** one call, operational PASS. Estimated cost US$ 0.0000312; billed amount not reconciled.
+- **Limits, stated:** the calibration does not apply to the substitute models; no answer-quality claim; no comparability with RouterBench.
+- **Backlog:** `docs/BACKLOG-POST-V1.md`.
+- **Release:** not published. Required items: `docs/V1-RELEASE-CHECKLIST.md`. The license choice and the explicit publication authorization are open.
