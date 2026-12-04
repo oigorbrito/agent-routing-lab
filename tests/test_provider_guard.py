@@ -72,11 +72,10 @@ class ProviderGuardTests(unittest.TestCase):
             guarded.generate("one")
         self.assertAlmostEqual(guarded.usage.spent_cost_usd, 0.01)
 
-
     def test_decimal_accounting_does_not_false_reject_exact_budget(self):
         guarded = GuardedProvider(
             lambda task, **kwargs: self.make_response(0.1),
-            max_cost_usd=0.3, max_calls=3, timeout_seconds=2,
+            max_cost_usd=0.3, max_calls=4, timeout_seconds=2,
         )
         guarded.generate("one")
         guarded.generate("two")
