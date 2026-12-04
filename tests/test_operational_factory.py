@@ -125,6 +125,33 @@ class OperationalFactoryTests(unittest.TestCase):
         with self.assertRaises(ArtifactValidationError):
             build_run(live_env(path))
 
+    def test_embedding_manifest_written_beside_runtime_files_is_accepted_but_extras_are_not(self):
+        import hashlib as _hashlib
+        from benchmark.phase2_inputs import (
+            EXPECTED_EMBED_MODEL_ID, EXPECTED_EMBED_REVISION, TrainingInputError, validate_embedding_snapshot,
+        )
+
+        snapshot = self.dir / "snapshot"
+        (snapshot / "1_Pooling").mkdir(parents=True)
+        payloads = {
+            "config.json": b"{}", "modules.json": b"[]", "tokenizer.json": b"{}",
+            "1_Pooling/config.json": b"{}", "model.safetensors": b"weights",
+        }
+        for name, payload in payloads.items():
+            (snapshot / name).write_bytes(payload)
+        files = {name: _hashlib.sha256(payload).hexdigest() for name, payload in payloads.items()}
+        manifest = {
+            "repo_id": EXPECTED_EMBED_MODEL_ID, "revision": EXPECTED_EMBED_REVISION, "files": files,
+            "tree_sha256": _hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest(),
+        }
+        manifest_path = snapshot / "routerbench-embedding-manifest.json"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertEqual(validate_embedding_snapshot(snapshot, manifest_path)["tree_sha256"], manifest["tree_sha256"])
+
+        (snapshot / "unexpected.bin").write_bytes(b"extra")
+        with self.assertRaisesRegex(TrainingInputError, "do not match"):
+            validate_embedding_snapshot(snapshot, manifest_path)
+
     def test_secret_is_not_exposed_by_provider_config_repr(self):
         from deployment.provider_config import load_provider_config
 

@@ -208,8 +208,12 @@ def validate_embedding_snapshot(snapshot_path: str | Path, manifest_path: str | 
     if not isinstance(expected_files, dict) or not expected_files:
         raise TrainingInputError("embedding manifest must contain a non-empty file hash map")
     actual_files = {}
+    manifest_resolved = Path(manifest_path).resolve()
     for path in sorted(snapshot.rglob("*")):
         if not path.is_file():
+            continue
+        # The provisioner may write its own manifest beside the runtime files. Exclude only that file.
+        if path.resolve() == manifest_resolved:
             continue
         relative = path.relative_to(snapshot)
         if any(part.startswith(".") for part in relative.parts):
