@@ -10,6 +10,7 @@ Adapters are replaceable integration boundaries, not the product. The core runti
 - [Assembly harness](docs/HARNESS.md)
 - [Cascade engine contract and limits](docs/CASCADE-ENGINE.md)
 - [Project roadmap](docs/ROADMAP.md)
+- [Phase 2 deployment bootstrap](docs/PHASE2-DEPLOYMENT.md)
 - [Empirical module map](docs/EMPIRICAL-MODULE-MAP.md)
 - [Frozen module set](docs/MODULE-FREEZE.md)
 
