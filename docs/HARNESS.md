@@ -227,3 +227,12 @@ PYTHONPATH=.:mydeploy python scripts/run_harness.py --factory mydeploy.build:bui
 The CLI emits one JSON `HarnessResponse` and closes adapter-owned resources.
 The factory owns provider initialization and secrets. The CLI performs no
 credential discovery, training, artifact download, or benchmark execution.
+
+
+## Premise verification and change-scope gate
+
+Before a repository-changing action, identify factual premises that materially justify it and cite inspectable primary evidence (repository files, test output, command output, or authoritative platform responses). A user assertion or agent-generated summary is not proof of a repository fact. If evidence refutes a premise, conflicts, or is insufficient, stop the dependent write and report the contradiction or evidence gap. Never modify unrelated files merely to make an incorrect premise become true.
+
+`harness.evidence_gate` provides a deterministic, fail-closed record of this review. Each material premise must have uniquely identified evidence with a source, excerpt, and relation (`supports`, `refutes`, or `insufficient`). Any refuting or insufficient item blocks authorization; conflicting evidence is not averaged away. This is a contract validator, not a semantic fact checker: the reviewer remains responsible for accurately classifying and preserving the cited evidence.
+
+Before finalizing a change, compare actual changed paths with explicitly authorized paths. Directory allowances end in `/`; otherwise an allowance is for one exact file. Report out-of-scope changes (including configuration changes such as `pyproject.toml`) and do not silently retain them. Both premise verification and scope checks must pass before the dependent repository write is authorized. Tests use synthetic evidence and do not access held-out data or external providers.
