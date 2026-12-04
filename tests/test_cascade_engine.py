@@ -156,5 +156,22 @@ class CascadeEngineTests(unittest.TestCase):
             RunRequest("", "weak", "strong")
 
 
+class FailedCallCostTests(unittest.TestCase):
+    def test_failed_model_call_has_unknown_cost_not_zero(self):
+        from cascade.contracts import Call
+        weak = FakeModel("weak", [RuntimeError("provider 500")], estimated_cost=0.01)
+        strong = FakeModel("strong", ["unused"], estimated_cost=0.01)
+
+        class Once:
+            def decide(self, context):
+                return Call("weak", "try weak")
+
+        result = CascadeEngine({"weak": weak, "strong": strong}, Once()).run(
+            RunRequest(task="t", weak_model_id="weak", strong_model_id="strong", request_id="f1")
+        )
+        self.assertEqual(result.status, "failed")
+        self.assertIsNone(result.total_cost)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -112,11 +112,15 @@ class CascadeEngine:
             try:
                 response = model.generate(request.task)
             except Exception as exc:
+                # A failed request may still have been charged: its cost is unknown, not zero.
+                cost_known = False
                 status, reason = "failed", f"model {model_id} failed: {type(exc).__name__}: {exc}"
                 emit("failure", model_id, reason)
                 break
 
             if not isinstance(response, ModelResponse):
+                # The provider was called and returned something unusable: its cost is unknown.
+                cost_known = False
                 status, reason = "failed", f"model {model_id} returned an invalid response type"
                 emit("failure", model_id, reason)
                 break
