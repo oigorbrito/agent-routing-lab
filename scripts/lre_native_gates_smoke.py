@@ -65,6 +65,8 @@ def main() -> int:
     verifier_config = json.loads((verifier_dir / "config.json").read_text())
     if router_config.get("embed_model_id") != EXPECTED_EMBED_MODEL_ID:
         raise SystemExit("router artifact embedding model ID mismatch")
+    if router_config.get("embed_model_revision") != EXPECTED_EMBED_REVISION:
+        raise SystemExit("router artifact embedding revision mismatch")
     if verifier_config.get("embed_model_revision") != EXPECTED_EMBED_REVISION:
         raise SystemExit("verifier artifact embedding revision mismatch")
     if (router_config.get("weak_model"), router_config.get("strong_model")) != (
