@@ -6,7 +6,6 @@ and supply endpoint/model/rate-card settings from deployment configuration.
 """
 from __future__ import annotations
 
-from cascade.contracts import ModelResponse
 from harness.runtime import ModelBinding
 from deployment.http_chat_adapter import ChatCompletionsHTTPAdapter
 from deployment.provider_config import ProviderRuntimeConfig
