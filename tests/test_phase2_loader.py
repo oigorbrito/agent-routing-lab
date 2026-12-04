@@ -48,8 +48,12 @@ def write_valid_package(root: Path) -> None:
     write("lre-verifier/weights.npz", b"verifier weights")
     write("frugalgpt-scorers/candidate-0/model.bin", b"scorer weak")
     write("frugalgpt-scorers/candidate-1/model.bin", b"scorer strong")
+    # Transformers derives num_labels from id2label and may omit a literal
+    # num_labels key when serializing PretrainedConfig.
     write("frugalgpt-scorers/candidate-0/model/config.json",
-          {"model_type": "distilbert", "num_labels": 2})
+          {"model_type": "distilbert",
+           "id2label": {"0": "LABEL_0", "1": "LABEL_1"},
+           "label2id": {"LABEL_0": 0, "LABEL_1": 1}})
     write("frugalgpt-scorers/candidate-0/model/model.safetensors", b"weak weights")
     write("frugalgpt-scorers/candidate-1/model/config.json",
           {"model_type": "distilbert", "num_labels": 2})
@@ -162,6 +166,8 @@ class LoaderTests(unittest.TestCase):
         self.assertTrue((native / "cascade_strategy.json").is_file())
         self.assertTrue((output / "tokenizer" / "tokenizer.json").is_file())
         self.assertEqual(manifest["model_ids"], [weak_id, strong_id])
+        persisted_manifest = json.loads((output / "runtime-manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(persisted_manifest, manifest)
         self.assertEqual(manifest["tokenizer"]["revision"],
                          "12040accade4e8a0f71eabdb258fecc2e7e948be")
         self.assertFalse(manifest["held_out_test_access"])
