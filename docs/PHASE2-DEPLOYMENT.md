@@ -19,7 +19,7 @@ gh run download 47152552477 \
 Validate before loading any weights:
 
 \`\`\`bash
-python scripts/validate_phase2_artifacts.py --artifacts-dir artifacts/phase2
+PYTHONPATH=. python scripts/validate_phase2_artifacts.py --artifacts-dir artifacts/phase2
 \`\`\`
 
 The validator checks provenance and every package SHA-256. Stop on any failure.
@@ -42,7 +42,7 @@ also fetches the tokenizer at an immutable Hugging Face revision and records
 SHA-256 hashes for the provisioned runtime:
 
 \`\`\`bash
-python scripts/provision_phase2_frugalgpt.py \
+PYTHONPATH=. python scripts/provision_phase2_frugalgpt.py \
   --package-dir artifacts/phase2 \
   --output-dir artifacts/phase2-frugalgpt \
   --download-tokenizer
@@ -113,7 +113,7 @@ training. It was deliberately not bundled in the Phase 2 ZIP. Provision and
 verify it against the tree hash recorded in the package:
 
 \`\`\`bash
-python scripts/provision_phase2_embedding.py \
+PYTHONPATH=. python scripts/provision_phase2_embedding.py \
   --package-dir artifacts/phase2 \
   --output-dir artifacts/phase2-lre-embedding
 \`\`\`
