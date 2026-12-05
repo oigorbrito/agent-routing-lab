@@ -1,5 +1,7 @@
 # RouterBench Phase 2 deployment bootstrap
 
+[English](PHASE2-DEPLOYMENT.md) | [Português (Brasil)](PHASE2-DEPLOYMENT.pt-BR.md)
+
 This guide turns the validated Phase 2 package into local runtime inputs. It does
 not retrain, recalibrate, benchmark, access held-out/test data, or call paid model
 providers.

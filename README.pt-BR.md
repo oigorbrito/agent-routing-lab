@@ -179,12 +179,13 @@ O caminho nativo FrugalGPT tem dependências adicionais. Consulte [docs/PHASE2-D
 
 - [Arquitetura](docs/ARCHITECTURE.md) e [montagem do harness](docs/HARNESS.md)
 - [Engine de cascata](docs/CASCADE-ENGINE.md) e [contrato do adaptador](docs/ADAPTER-CONTRACT.md)
-- [Guia de implantação da Fase 2](docs/PHASE2-DEPLOYMENT.md)
+- [Configuração do runtime](docs/RUNTIME-CONFIGURATION.pt-BR.md), [configuração de provedor](docs/PROVIDER-CONFIGURATION.pt-BR.md) e [implantação da Fase 2](docs/PHASE2-DEPLOYMENT.pt-BR.md)
+- [Teste smoke offline](docs/SMOKE-TESTING.pt-BR.md), [observabilidade](docs/OBSERVABILITY.pt-BR.md) e [checklist operacional](docs/PRODUCTION-CHECKLIST.pt-BR.md)
 - [Registro de execução com provedor ao vivo](docs/BLOCO2-RUN01-RESULT.md)
 - [Encerramento científico e limitações](docs/BLOCO3-SCIENTIFIC-CLOSURE.md)
-- [Artefatos da versão, recuperação e backup](docs/RELEASE-ARTIFACTS.md)
+- [Artefatos da versão, recuperação e backup](docs/RELEASE-ARTIFACTS.pt-BR.md)
 - [Registro de alterações](CHANGELOG.md)
-- [Roadmap](docs/ROADMAP.md) e [backlog pós-versão](docs/BACKLOG-POST-RELEASE.md)
+- [Roadmap operacional](docs/ROADMAP-OPERATOR.pt-BR.md), [política de localização](docs/LOCALIZATION.pt-BR.md) e [backlog pós-versão](docs/BACKLOG-POST-RELEASE.md)
 
 ## Desenvolvimento
 

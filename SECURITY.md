@@ -1,5 +1,7 @@
 # Security Policy
 
+[English](SECURITY.md) | [Português (Brasil)](SECURITY.pt-BR.md)
+
 ## Reporting a vulnerability
 
 Do **not** report suspected vulnerabilities in a public issue.

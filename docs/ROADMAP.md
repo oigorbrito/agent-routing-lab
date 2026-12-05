@@ -34,7 +34,7 @@ Keep upstream algorithms, weights, thresholds, configuration and decision semant
 | **LLMRouterBench** | Baselines and comparative evaluation methodology | External evidence for candidate selection and later comparison design | Evidence source only; not a runtime module. |
 | **Haystack Components** | Typed component contract and integration conventions | Adapter-contract design reference | Reuse the pattern only. Haystack Pipeline is not a runtime dependency. |
 
-Detailed source paths, pins, evidence and caveats: [Empirical Module Map](docs/EMPIRICAL-MODULE-MAP.md). Exact integrated boundaries and upstream commits: [Module Freeze](docs/MODULE-FREEZE.md).
+Detailed source paths, pins, evidence and caveats: [Empirical Module Map](EMPIRICAL-MODULE-MAP.md). Exact integrated boundaries and upstream commits: [Module Freeze](MODULE-FREEZE.md).
 
 ## Reliability and execution-control gates
 
@@ -64,7 +64,7 @@ There are two native execution paths. They must remain distinct unless a later d
 
 ### Adapter architecture
 
-Use one stable contract across integrations (see [Adapter Contract](docs/ADAPTER-CONTRACT.md)):
+Use one stable contract across integrations (see [Adapter Contract](ADAPTER-CONTRACT.md)):
 
 1. **Model adapters:** provider/model invocation only; return normalized response, usage, duration and metadata.
 2. **Strategy adapters:** expose native routing, verification or policy decisions; do not invoke providers or own the global run lifecycle.
@@ -136,7 +136,7 @@ Jules is read-only during its announced sunset period and is not the fresh-train
 - [ ] Keep test outcomes isolated from training and calibration.
 - [ ] Inject the resulting artifacts into the harness configuration without changing upstream algorithms.
 
-**External-artifact-first execution rule:** first audit already-trained external artifacts for exact task/model-pair/upstream/embedding/split provenance and reuse only those proven compatible. Existing LRE upstream weights remain integration-compatible but are not yet proven to match this frozen RouterBench split and MiniLM revision; the official FrugalGPT HEADLINES bundle is task-specific and is not a RouterBench scorer. If compatible RouterBench artifacts are not available, execute the already-authorized fresh train-only track through an available non-paid environment where feasible. Jules entered read-only mode on 2026-11-11 and is scheduled to wind down on 2026-12-31. Do not incur paid provider or compute costs without explicit provider and budget confirmation; repository CI must never trigger training. See [External Artifact Reuse](docs/EXTERNAL-ARTIFACT-REUSE.md). Keep test inputs physically unavailable to training. Phase 3 remains separate and requires explicit authorization.
+**External-artifact-first execution rule:** first audit already-trained external artifacts for exact task/model-pair/upstream/embedding/split provenance and reuse only those proven compatible. Existing LRE upstream weights remain integration-compatible but are not yet proven to match this frozen RouterBench split and MiniLM revision; the official FrugalGPT HEADLINES bundle is task-specific and is not a RouterBench scorer. If compatible RouterBench artifacts are not available, execute the already-authorized fresh train-only track through an available non-paid environment where feasible. Jules entered read-only mode on 2026-11-11 and is scheduled to wind down on 2026-12-31. Do not incur paid provider or compute costs without explicit provider and budget confirmation; repository CI must never trigger training. See [External Artifact Reuse](EXTERNAL-ARTIFACT-REUSE.md). Keep test inputs physically unavailable to training. Phase 3 remains separate and requires explicit authorization.
 
 **Exit:** every selected module can be initialized from explicit, reproducible artifacts and the harness configuration points to those artifacts. No comparative benchmark is implied by successful training.
 
@@ -154,8 +154,8 @@ Jules is read-only during its announced sunset period and is not the fresh-train
 
 - Current phase: **Phase 2 — training/artifact-preparation tooling**. Phase 1 harness assembly is complete for the initial supported scope; PR #5 was merged at `6434934428b7ed5b3225c367965990bdea08a1bc` after its final CI run passed all three jobs.
 - The CLI entry point is `scripts/run_harness.py`; configuration is supplied by an importable factory and provider dependencies remain caller-owned.
-- Initial harness files exist under `harness/`; the unified `run()` entry point now requires an explicit `execution_path` and owns adapter lifecycle; see [Harness Assembly](docs/HARNESS.md).
-- LRE and FrugalGPT native adapters and their source pins are recorded in [Module Freeze](docs/MODULE-FREEZE.md).
+- Initial harness files exist under `harness/`; the unified `run()` entry point now requires an explicit `execution_path` and owns adapter lifecycle; see [Harness Assembly](HARNESS.md).
+- LRE and FrugalGPT native adapters and their source pins are recorded in [Module Freeze](MODULE-FREEZE.md).
 - RouterBench provisioning now emits separate train/validation/test partitions, a train/validation-only manifest and a test-only manifest; Phase 2 input validation does not accept a test path. The full manifest remains an audit artifact, not a training input. The pinned corpus audit found three empty weak-model answers in train only; those rows are excluded by immutable ID, and the final retained split counts are 26,266 train / 2,925 validation / 7,303 test.
 - `experiments/routerbench_train_only.py` is the dedicated Phase 2 entry point. It calls native LRE lower-level trainers and native FrugalGPT scorer/optimizer APIs; it has not been executed. The provisioner removes only the three pinned incomplete training rows; the train-only validator and entry point independently reject any remaining missing/placeholder candidate response. The entry point requires the pinned local embedding snapshot.
 - The legacy `experiments/routerbench_personal_compare.py` combined runner is disabled and fails closed. The offline Phase 3 evaluator and HarnessResponse run-record normalizer are implemented and covered by synthetic tests in PR #12; the evaluator distinguishes observed provider-call cost from historical candidate reference quality and explicitly marks generated-answer quality as not measured. No held-out inference or empirical test evaluation has been run. The pinned FrugalGPT upstream inventory audit found no RouterBench-specific scorer/strategy bundle; external task-specific bundles are not reusable.
