@@ -30,7 +30,7 @@ jobs:
           WORKDIR /src
           COPY . .
           RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
-          RUN pip install --no-cache-dir uv && uv sync --locked --package pydantic-ai-slim --package pydantic-ai-harness --extra boxlite
+          RUN pip install --no-cache-dir uv && uv sync --locked --package pydantic-ai-slim --package pydantic-ai-harness --package pydantic-ai-pax --extra boxlite
           EOF
           docker build -f source/Dockerfile.arl -t arl-mvp:local source
       - name: Test handoff and history offline
@@ -39,3 +39,12 @@ jobs:
       - name: Test native tools with upstream fake BoxLite
         run: |
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -e PYTHONPATH=/src:/src/arl arl-mvp:local .venv/bin/python arl/agentic_workspace_smoke.py
+      - name: Test actual Pax CLI with imported ARL agent
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -e PYTHONPATH=/src/arl arl-mvp:local sh -ec '
+            cd /src/arl
+            export HOME="$(mktemp -d)"
+            /src/.venv/bin/pax --database "$HOME/config.db" --agent harness.agentic_mvp.pax_demo:agent -p "synthetic terminal probe" > "$HOME/output"
+            cat "$HOME/output"
+            grep -Fx ARL_PAX_HANDOFF_PASS "$HOME/output"
+          '
