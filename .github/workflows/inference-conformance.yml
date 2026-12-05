@@ -75,3 +75,64 @@ jobs:
               docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges arl-conformance:local python -c 'from llm_rosetta import ChatCompletionsConverter, MessagesConverter; a=ChatCompletionsConverter(); b=MessagesConverter(); src={"model":"synthetic","messages":[{"role":"user","content":"sentinel-arl"}]}; ir=a.request_from_provider(src); dst,_=b.request_to_provider(ir); back,_=a.request_to_provider(b.request_from_provider(dst)); assert back["messages"]==src["messages"], back; print("ROSETTA_OFFLINE_SMOKE_PASS")'
               ;;
           esac
+
+      - name: Common semantic gate - two tool calls and results across model handoff
+        shell: bash
+        run: |
+          set -eu
+          case "${{ matrix.candidate }}" in
+            pydantic)
+              docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges arl-conformance:local .venv/bin/python - <<'PY'
+          from pydantic_ai import Agent
+          from pydantic_ai.models.function import FunctionModel
+          from pydantic_ai.messages import ModelResponse, ModelRequest, ToolCallPart, ToolReturnPart, TextPart
+          def weak(messages, info):
+              return ModelResponse(parts=[ToolCallPart('echo', {'value':'alpha'}, tool_call_id='call_a'), ToolCallPart('echo', {'value':'beta'}, tool_call_id='call_b')])
+          def strong(messages, info):
+              calls = [p for m in messages if isinstance(m, ModelResponse) for p in m.parts if isinstance(p, ToolCallPart)]
+              returns = [p for m in messages if isinstance(m, ModelRequest) for p in m.parts if isinstance(p, ToolReturnPart)]
+              assert {p.tool_call_id:p.args_as_dict()['value'] for p in calls} == {'call_a':'alpha','call_b':'beta'}
+              assert {p.tool_call_id:p.content for p in returns} == {'call_a':'result-alpha','call_b':'result-beta'}
+              return ModelResponse(parts=[TextPart('confirmed')])
+          first=weak([],None)
+          from pydantic_ai.messages import UserPromptPart
+          history=[ModelRequest(parts=[UserPromptPart('synthetic')]),first,ModelRequest(parts=[ToolReturnPart('echo','result-alpha',tool_call_id='call_a'),ToolReturnPart('echo','result-beta',tool_call_id='call_b')])]
+          agent=Agent(FunctionModel(strong))
+          assert agent.run_sync(message_history=history).output == 'confirmed'
+          print('ARL_COMMON_TOOL_HISTORY_PASS')
+          PY
+              ;;
+            pi)
+              cat > source/packages/ai/test/arl-common.test.ts <<'TS'
+          import {it, expect} from 'vitest';
+          import {transformMessages} from '../src/api/transform-messages.ts';
+          import type {Message, Model} from '../src/types.ts';
+          it('preserves two tool calls and results across a model change', () => {
+            const model: Model<'openai-completions'> = {id:'strong',name:'strong',api:'openai-completions',provider:'sference',baseUrl:'http://invalid',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:10000,maxTokens:1000};
+            const history: Message[] = [{role:'user',content:'synthetic',timestamp:0},{role:'assistant',api:'openai-completions',provider:'sference',model:'weak',content:[{type:'toolCall',id:'call_a',name:'echo',arguments:{value:'alpha'}},{type:'toolCall',id:'call_b',name:'echo',arguments:{value:'beta'}}],usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}},stopReason:'toolUse',timestamp:0},{role:'toolResult',toolCallId:'call_a',toolName:'echo',content:[{type:'text',text:'result-alpha'}],isError:false,timestamp:0},{role:'toolResult',toolCallId:'call_b',toolName:'echo',content:[{type:'text',text:'result-beta'}],isError:false,timestamp:0}];
+            const result=transformMessages(history,model);
+            const calls=result.flatMap(m=>m.role==='assistant'?m.content.filter(p=>p.type==='toolCall'):[]);
+            const returns=result.filter(m=>m.role==='toolResult');
+            expect(calls.map(p=>[p.id,p.arguments.value])).toEqual([['call_a','alpha'],['call_b','beta']]);
+            expect(returns.map(p=>[p.toolCallId,p.content])).toEqual([['call_a',[{type:'text',text:'result-alpha'}]],['call_b',[{type:'text',text:'result-beta'}]]]);
+          });
+          TS
+              docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/source/packages/ai/test/arl-common.test.ts:/src/packages/ai/test/arl-common.test.ts:ro" arl-conformance:local npm --prefix packages/ai test -- test/arl-common.test.ts
+              ;;
+            rosetta)
+              docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges arl-conformance:local python - <<'PY'
+          import json
+          from llm_rosetta import ChatCompletionsConverter, MessagesConverter
+          a,b=ChatCompletionsConverter(),MessagesConverter()
+          src={'model':'weak','messages':[{'role':'user','content':'synthetic'},{'role':'assistant','content':None,'tool_calls':[{'id':'call_a','type':'function','function':{'name':'echo','arguments':'{"value":"alpha"}'}},{'id':'call_b','type':'function','function':{'name':'echo','arguments':'{"value":"beta"}'}}]},{'role':'tool','tool_call_id':'call_a','content':'result-alpha'},{'role':'tool','tool_call_id':'call_b','content':'result-beta'}]}
+          dst,_=b.request_to_provider(a.request_from_provider(src))
+          dst['model']='strong'
+          back,_=a.request_to_provider(b.request_from_provider(dst))
+          calls={c['id']:json.loads(c['function']['arguments'])['value'] for m in back['messages'] for c in m.get('tool_calls',[])}
+          returns={m['tool_call_id']:m['content'] for m in back['messages'] if m['role']=='tool'}
+          assert calls=={'call_a':'alpha','call_b':'beta'},calls
+          assert returns=={'call_a':'result-alpha','call_b':'result-beta'},returns
+          print('ARL_COMMON_TOOL_HISTORY_PASS')
+          PY
+              ;;
+          esac
