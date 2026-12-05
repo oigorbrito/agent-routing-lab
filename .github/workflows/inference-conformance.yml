@@ -1,0 +1,77 @@
+name: Inference conformance experimental
+on:
+  push:
+    branches: [experiment/inference-conformance]
+    paths: ['.github/workflows/inference-conformance.yml']
+permissions:
+  contents: read
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: [pydantic, pi, rosetta]
+    steps:
+      - name: Fetch pinned source without credentials
+        shell: bash
+        run: |
+          set -eu
+          case "${{ matrix.candidate }}" in
+            pydantic) repo=pydantic/pydantic-ai; sha=e2a2da21618b51f292955c0e2d4014f0b78177 ;;
+            pi) repo=earendil-works/pi; sha=0c09d43a7262fcf1142a0ec0ea54f36bf46cd934 ;;
+            rosetta) repo=Oaklight/llm-rosetta; sha=6d79da67fe8c5b473f48e981eb9cef7db65220e0 ;;
+          esac
+          git init source
+          git -C source fetch --depth=1 "https://github.com/$repo.git" "$sha"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$sha"
+      - name: Build disposable test image
+        shell: bash
+        run: |
+          set -eu
+          case "${{ matrix.candidate }}" in
+            pydantic)
+              cat > source/Dockerfile.arl <<'EOF'
+          FROM python:3.12-slim
+          WORKDIR /src
+          COPY . .
+          RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+          RUN pip install --no-cache-dir uv && uv sync --locked --package pydantic-ai-slim
+          EOF
+              ;;
+            pi)
+              cat > source/Dockerfile.arl <<'EOF'
+          FROM node:22.22.0-bookworm
+          WORKDIR /src
+          COPY . .
+          RUN npm ci --ignore-scripts
+          RUN npm --prefix packages/telemetry run build && npm --prefix packages/schema run build
+          EOF
+              ;;
+            rosetta)
+              cat > source/Dockerfile.arl <<'EOF'
+          FROM python:3.12-slim
+          WORKDIR /src
+          COPY . .
+          ENV PYTHONPATH=/src/packages/llm-rosetta/src
+          EOF
+              ;;
+          esac
+          docker build -f source/Dockerfile.arl -t arl-conformance:local source
+      - name: Run offline smoke (not a comparative benchmark)
+        shell: bash
+        run: |
+          set -eu
+          case "${{ matrix.candidate }}" in
+            pydantic)
+              docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges arl-conformance:local .venv/bin/python -c 'from pydantic_ai import Agent; from pydantic_ai.models.test import TestModel; a=Agent(TestModel(custom_output_text="ok")); assert a.run_sync("test").output == "ok"; print("PYDANTIC_OFFLINE_SMOKE_PASS")'
+              ;;
+            pi)
+              docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges arl-conformance:local npm --prefix packages/ai test -- test/transform-messages-cross-model-thinking.test.ts test/event-stream.test.ts
+              ;;
+            rosetta)
+              docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges arl-conformance:local python -c 'from llm_rosetta import ChatCompletionsConverter, MessagesConverter; a=ChatCompletionsConverter(); b=MessagesConverter(); src={"model":"synthetic","messages":[{"role":"user","content":"sentinel-arl"}]}; ir=a.request_from_provider(src); dst,_=b.request_to_provider(ir); back,_=a.request_to_provider(b.request_from_provider(dst)); assert back["messages"]==src["messages"], back; print("ROSETTA_OFFLINE_SMOKE_PASS")'
+              ;;
+          esac
