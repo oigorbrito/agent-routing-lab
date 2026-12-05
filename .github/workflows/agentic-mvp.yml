@@ -22,7 +22,7 @@ jobs:
           test "$(git -C arl rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir source/arl
           cp -r arl/harness arl/adapter_lab arl/adapters arl/cascade arl/deployment arl/benchmark arl/memory arl/observability arl/simulation source/arl/
-          cp arl/tests/agentic_mvp_smoke.py source/arl/
+          cp arl/tests/agentic_mvp_smoke.py arl/tests/agentic_workspace_smoke.py source/arl/
       - name: Build disposable image
         run: |
           cat > source/Dockerfile.arl <<'EOF'
@@ -30,9 +30,12 @@ jobs:
           WORKDIR /src
           COPY . .
           RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
-          RUN pip install --no-cache-dir uv && uv sync --locked --package pydantic-ai-slim
+          RUN pip install --no-cache-dir uv && uv sync --locked --package pydantic-ai-slim --package pydantic-ai-harness --extra boxlite
           EOF
           docker build -f source/Dockerfile.arl -t arl-mvp:local source
       - name: Test handoff and history offline
         run: |
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges arl-mvp:local .venv/bin/python arl/agentic_mvp_smoke.py
+      - name: Test native tools with upstream fake BoxLite
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -e PYTHONPATH=/src:/src/arl arl-mvp:local .venv/bin/python arl/agentic_workspace_smoke.py
