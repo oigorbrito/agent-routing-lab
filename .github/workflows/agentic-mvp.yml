@@ -21,7 +21,7 @@ jobs:
           git -C arl checkout --detach FETCH_HEAD
           test "$(git -C arl rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir source/arl
-          cp -r arl/harness source/arl/
+          cp -r arl/harness arl/adapter_lab arl/adapters arl/cascade arl/deployment arl/benchmark arl/memory arl/observability arl/simulation source/arl/
           cp arl/tests/agentic_mvp_smoke.py source/arl/
       - name: Build disposable image
         run: |
