@@ -19,7 +19,7 @@
 3. Maintenance, release/recovery, contribution guidance and roadmap.
 4. Architecture and technical references used directly during operations.
 
-Templates that are interpreted as GitHub issue-form or pull-request configuration are not documentation files. They remain in English until a separately authorized configuration change can preserve their schema and validation behavior. Their intent and required fields must not be changed by translation work.
+GitHub issue-form and pull-request templates are configuration/interface files rather than prose documentation. When explicitly in scope, their user-visible text can be bilingualized while preserving keys, field IDs, machine labels, schema, validation, required flags, links and behavior. Keep translations side by side in the same visible prompt and update them together.
 
 The inventory and rationale for the current templates are recorded in the paired [issue/PR template notes](ISSUE-PR-TEMPLATES.md).
 

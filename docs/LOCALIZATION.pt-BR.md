@@ -19,7 +19,7 @@
 3. Manutenção, versão/recuperação, contribuição e roadmap.
 4. Arquitetura e referências técnicas usadas diretamente nas operações.
 
-Templates interpretados como configuração de formulários de issue ou pull request do GitHub não são arquivos de documentação. Permanecem em inglês até que uma alteração de configuração separadamente autorizada possa preservar seu schema e comportamento de validação. A tradução não deve alterar sua finalidade nem os campos obrigatórios.
+Templates de issues e pull requests do GitHub são arquivos de interface/configuração, não prosa documental. Quando estiverem explicitamente no escopo, seus textos visíveis podem ser bilíngues desde que sejam preservados chaves, IDs de campos, rótulos usados por máquina, schema, validação, obrigatoriedade, links e comportamento. Mantenha as traduções lado a lado no mesmo texto visível e atualize-as juntas.
 
 O inventário e a justificativa dos templates atuais estão registrados nas [notas sobre templates de issue/PR](ISSUE-PR-TEMPLATES.pt-BR.md).
 

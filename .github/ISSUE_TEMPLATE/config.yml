@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: "Relato de Vulnerabilidade de Segurança"
+  - name: "Security vulnerability report / Relato de vulnerabilidade de segurança"
     url: "https://github.com/oigorbrito/template/security/policy"
-    about: "Para reporte privado e responsável de falhas de segurança, consulte SECURITY.md."
+    about: "For private, responsible vulnerability reporting, see SECURITY.md. / Para relatar vulnerabilidades de forma privada e responsável, consulte SECURITY.md."
