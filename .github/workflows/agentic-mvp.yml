@@ -22,7 +22,7 @@ jobs:
           test "$(git -C arl rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir source/arl
           cp -r arl/harness arl/adapter_lab arl/adapters arl/cascade arl/deployment arl/benchmark arl/memory arl/observability arl/simulation source/arl/
-          cp arl/tests/agentic_mvp_smoke.py arl/tests/agentic_workspace_smoke.py source/arl/
+          cp arl/tests/agentic_mvp_smoke.py arl/tests/agentic_workspace_smoke.py arl/tests/agentic_budget_smoke.py source/arl/
       - name: Build disposable image
         run: |
           cat > source/Dockerfile.arl <<'EOF'
@@ -48,3 +48,6 @@ jobs:
             cat "$HOME/output"
             grep -Fx ARL_PAX_HANDOFF_PASS "$HOME/output"
           '
+      - name: Test atomic monetary reservation offline
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges arl-mvp:local .venv/bin/python arl/agentic_budget_smoke.py
