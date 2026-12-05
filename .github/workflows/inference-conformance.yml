@@ -136,3 +136,76 @@ jobs:
           PY
               ;;
           esac
+
+      - name: Interrupted stream - no successful terminal result
+        shell: bash
+        run: |
+          set -eu
+          case "${{ matrix.candidate }}" in
+            pydantic)
+              docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges arl-conformance:local .venv/bin/python - <<'PY'
+          import asyncio
+          from pydantic_ai import Agent
+          from pydantic_ai.models.function import FunctionModel
+          class SyntheticDisconnect(Exception): pass
+          async def main():
+              closed=[]
+              async def broken(messages, info):
+                  try:
+                      yield 'partial-alpha'
+                      raise SyntheticDisconnect('synthetic disconnect')
+                  finally:
+                      closed.append(True)
+              agent=Agent(FunctionModel(stream_function=broken))
+              try:
+                  async with agent.run_stream('synthetic') as result:
+                      await result.get_output()
+              except SyntheticDisconnect:
+                  pass
+              else:
+                  raise AssertionError('interrupted stream accepted as success')
+              assert closed == [True], closed
+              print('ARL_STREAM_FAILURE_PROPAGATED')
+          asyncio.run(main())
+          PY
+              ;;
+            pi)
+              cat > source/packages/ai/test/arl-stream-failure.test.ts <<'TS'
+          import {it,expect} from 'vitest';
+          import {AssistantMessageEventStream} from '../src/utils/event-stream.ts';
+          import type {AssistantMessage} from '../src/types.ts';
+          it('keeps interrupted stream explicitly unsuccessful', async ()=>{
+            const s=new AssistantMessageEventStream();
+            const error:AssistantMessage={role:'assistant',api:'openai-completions',provider:'sference',model:'weak',content:[{type:'text',text:'partial-alpha'}],usage:{input:0,output:0,cacheRead:0,cacheWrite:0,totalTokens:0,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}},stopReason:'error',errorMessage:'synthetic disconnect',timestamp:Date.now()};
+            s.push({type:'error',reason:'error',error});
+            const final=await s.result();
+            expect(final.stopReason).toBe('error');
+            expect(final.errorMessage).toBe('synthetic disconnect');
+            const events=[]; for await(const e of s) events.push(e.type);
+            expect(events).toEqual(['error']);
+          });
+          TS
+              docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v "$PWD/source/packages/ai/test/arl-stream-failure.test.ts:/src/packages/ai/test/arl-stream-failure.test.ts:ro" arl-conformance:local npm --prefix packages/ai test -- test/arl-stream-failure.test.ts
+              ;;
+            rosetta)
+              docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges arl-conformance:local python - <<'PY'
+          from llm_rosetta import ChatCompletionsConverter
+          class SyntheticDisconnect(Exception): pass
+          def broken():
+              yield {'choices':[{'index':0,'delta':{'content':'partial-alpha'},'finish_reason':None}]}
+              raise SyntheticDisconnect('synthetic disconnect')
+          converter=ChatCompletionsConverter()
+          events=[]
+          try:
+              for event in converter.iter_stream_from_provider(broken()):
+                  events.append(event)
+          except SyntheticDisconnect:
+              pass
+          else:
+              raise AssertionError('interrupted stream accepted as success')
+          assert any(e['type']=='text_delta' and e['text']=='partial-alpha' for e in events),events
+          assert not any(e['type'] in ('finish','stream_end') for e in events),events
+          print('ARL_STREAM_FAILURE_PROPAGATED')
+          PY
+              ;;
+          esac
