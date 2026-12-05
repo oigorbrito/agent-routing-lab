@@ -19,7 +19,7 @@ jobs:
         run: |
           set -eu
           case "${{ matrix.candidate }}" in
-            pydantic) repo=pydantic/pydantic-ai; sha=e2a2da21618b51f292955c0e2d4014f0b78177 ;;
+            pydantic) repo=pydantic/pydantic-ai; sha=ba7d24e967df589123fbcdd696ae341addc197a9 ;;
             pi) repo=earendil-works/pi; sha=0c09d43a7262fcf1142a0ec0ea54f36bf46cd934 ;;
             rosetta) repo=Oaklight/llm-rosetta; sha=6d79da67fe8c5b473f48e981eb9cef7db65220e0 ;;
           esac
