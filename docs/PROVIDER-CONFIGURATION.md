@@ -1,5 +1,7 @@
 # Provider configuration: real providers are documented, not activated
 
+[English](PROVIDER-CONFIGURATION.md) | [Português (Brasil)](PROVIDER-CONFIGURATION.pt-BR.md)
+
 **Status:** the repository contains an HTTP adapter (`adapters/http_model.py`) and a local simulator. **No real provider is configured, called or tested.** Nothing in this repository makes a paid request, and no real credential is stored here. This document describes how a caller would configure a real endpoint. Enabling one is a deployment decision, outside this repository.
 
 ## What exists

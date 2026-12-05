@@ -1,5 +1,7 @@
 # Agent Routing Lab
 
+[English](README.md) | [Português (Brasil)](README.pt-BR.md)
+
 Agent Routing Lab is a **model-cascade harness**. It runs a request through several models in order: a cheap model first, then a decision (accept, retry or escalate) under explicit budget, call and time limits. Every decision and model call is recorded in an ordered trace.
 
 The project provides the harness, a provider-neutral HTTP boundary with budget guards, and two adapters for existing routing projects: the native **LLM Routing Engine** path and the native **FrugalGPT** path. Provider accounts, credentials and trained artifacts are not included.
@@ -178,7 +180,10 @@ The FrugalGPT native path has additional dependencies. See [docs/PHASE2-DEPLOYME
 - [Architecture](docs/ARCHITECTURE.md) and [harness assembly](docs/HARNESS.md)
 - [Cascade engine](docs/CASCADE-ENGINE.md) and [adapter contract](docs/ADAPTER-CONTRACT.md)
 - [Phase 2 deployment guide](docs/PHASE2-DEPLOYMENT.md)
+- [Runtime configuration](docs/RUNTIME-CONFIGURATION.md), [provider configuration](docs/PROVIDER-CONFIGURATION.md), and [offline smoke troubleshooting](docs/SMOKE-TESTING.md)
+- [Operator roadmap](docs/ROADMAP-OPERATOR.md) and [documentation language policy](docs/LOCALIZATION.md)
 - [Live-provider run record](docs/BLOCO2-RUN01-RESULT.md)
+- [Observability and persistence](docs/OBSERVABILITY.md) and [production readiness checklist](docs/PRODUCTION-CHECKLIST.md)
 - [Scientific closure and limitations](docs/BLOCO3-SCIENTIFIC-CLOSURE.md)
 - [Release artifacts, recovery and backup](docs/RELEASE-ARTIFACTS.md)
 - [Changelog](CHANGELOG.md)

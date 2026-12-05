@@ -1,5 +1,7 @@
 # Release artifacts, recovery and backup
 
+[English](RELEASE-ARTIFACTS.md) | [Português (Brasil)](RELEASE-ARTIFACTS.pt-BR.md)
+
 ## What the release contains
 
 | File | Purpose |
