@@ -1,0 +1,38 @@
+name: Agentic MVP offline integration
+on:
+  push:
+    branches: [feature/agentic-mvp]
+permissions:
+  contents: read
+jobs:
+  handoff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Fetch pinned source
+        run: |
+          set -eu
+          git init source
+          git -C source fetch --depth=1 https://github.com/pydantic/pydantic-ai.git ba7d24e967df589123fbcdd696ae341addc197a9
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = ba7d24e967df589123fbcdd696ae341addc197a9
+          git init arl
+          git -C arl fetch --depth=1 https://github.com/oigorbrito/agent-routing-lab.git "$GITHUB_SHA"
+          git -C arl checkout --detach FETCH_HEAD
+          test "$(git -C arl rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir source/arl
+          cp -r arl/harness source/arl/
+          cp arl/tests/agentic_mvp_smoke.py source/arl/
+      - name: Build disposable image
+        run: |
+          cat > source/Dockerfile.arl <<'EOF'
+          FROM python:3.12-slim
+          WORKDIR /src
+          COPY . .
+          RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+          RUN pip install --no-cache-dir uv && uv sync --locked --package pydantic-ai-slim
+          EOF
+          docker build -f source/Dockerfile.arl -t arl-mvp:local source
+      - name: Test handoff and history offline
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges arl-mvp:local .venv/bin/python arl/agentic_mvp_smoke.py
