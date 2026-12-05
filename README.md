@@ -1,5 +1,7 @@
 # Agent Routing Lab
 
+[English](README.md) | [Português (Brasil)](README.pt-BR.md)
+
 Agent Routing Lab is a **model-cascade harness**. It runs a request through several models in order: a cheap model first, then a decision (accept, retry or escalate) under explicit budget, call and time limits. Every decision and model call is recorded in an ordered trace.
 
 The project provides the harness, a provider-neutral HTTP boundary with budget guards, and two adapters for existing routing projects: the native **LLM Routing Engine** path and the native **FrugalGPT** path. Provider accounts, credentials and trained artifacts are not included.
