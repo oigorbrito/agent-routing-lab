@@ -65,4 +65,26 @@ pax --agent harness.agentic_mvp.pax_operational:agent
 
 This is a deterministic workspace probe, not a general coding assistant.
 The configuration rejects live mode. Use only on a validated BoxLite host.
-The new configuration smoke is pending CI at publication.
+The operational configuration, multi-turn workspace reuse and unique tool-call identities passed. The native Pax CLI enters the managed agent context and removes the fresh BoxLite workspaces it owns at exit. Consequently, a persisted transcript does not guarantee that its former workspace remains available; cross-process workspace resume is outside this offline acceptance scope.
+
+## Offline acceptance record
+
+Validated source: 40aafadc495c1d73387ad693e1eeaaacdc98f884.
+- [Real VM and operational CLI 47607917444](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47607917444): success, including the real streamed seven-module session, configuration and consecutive turns, standalone owned-workspace failure/cancellation teardown, and native Pax CLI inventory comparison.
+- [Offline regression 47607917471](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47607917471): success.
+
+Confirmed log markers: ARL_REAL_BOXLITE_PASS, ARL_OPERATIONAL_CONFIG_PASS,
+ARL_WORKSPACE_LIFECYCLE_PASS and ARL_MANAGED_CLI_PASS.
+CLI normal-exit cleanup and standalone failure/cancellation cleanup are
+separate tests, not proof of all CLI failure paths or abrupt process death.
+
+The initial CLI inventory test used the wrong SDK method; BoxLite 0.10.7
+exposes list_info(). The subsequent test held the exclusive runtime directory
+lock while spawning Pax. The passing test takes independent sequential
+inventory snapshots in separate processes, without disabling protection.
+
+Decision: GO for credential-free operational MVP on the tested runner.
+Real-provider readiness is a separate phase. Do not infer model quality,
+cost savings, production security, arbitrary task solving or authorization
+to merge from these synthetic tests. Monetary enforcement remains deferred.
+
