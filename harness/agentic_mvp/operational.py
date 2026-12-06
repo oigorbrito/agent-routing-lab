@@ -1,6 +1,5 @@
 """Offline operational entry point for native Pax; no provider access."""
 import json
-import os
 from pathlib import Path
 from pydantic_ai.models.function import FunctionModel, DeltaToolCall
 from pydantic_ai.messages import ModelRequest, ToolReturnPart
@@ -22,13 +21,17 @@ def build_from_config(config):
         from pydantic_ai.messages import UserPromptPart
         start=max((i for i,m in enumerate(messages) if isinstance(m,ModelRequest)
                    and any(isinstance(p,UserPromptPart) for p in m.parts)),default=0)
+        from hashlib import sha256
+        turn=sha256(str(messages[start].run_id).encode()).hexdigest()[:16]
+        write_id=f'arl_write_{turn}'
+        read_id=f'arl_read_{turn}'
         returns={p.tool_call_id:p.content for m in messages[start:] if isinstance(m,ModelRequest)
                  for p in m.parts if isinstance(p,ToolReturnPart)}
-        if 'arl_write' not in returns:
-            yield {0:DeltaToolCall(name='write_file',json_args='{"path":"arl-probe.txt","content":"ARL_OPERATIONAL_OK"}',tool_call_id='arl_write')}
-        elif 'arl_read' not in returns:
-            yield {0:DeltaToolCall(name='run_command',json_args='{"command":"cat arl-probe.txt"}',tool_call_id='arl_read')}
-        elif 'ARL_OPERATIONAL_OK' in str(returns['arl_read']):
+        if write_id not in returns:
+            yield {0:DeltaToolCall(name='write_file',json_args='{"path":"arl-probe.txt","content":"ARL_OPERATIONAL_OK"}',tool_call_id=write_id)}
+        elif read_id not in returns:
+            yield {0:DeltaToolCall(name='run_command',json_args='{"command":"cat arl-probe.txt"}',tool_call_id=read_id)}
+        elif 'ARL_OPERATIONAL_OK' in str(returns[read_id]):
             yield 'ARL_OPERATIONAL_PASS'
         else:
             raise RuntimeError('Workspace verification failed')
