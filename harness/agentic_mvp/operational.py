@@ -6,7 +6,7 @@ from pydantic_ai.messages import ModelRequest, ToolReturnPart
 from .agent import build_isolated_agent
 from .policy import TrajectoryPolicy
 
-def build_from_config(config):
+def build_from_config(config, *, managed=False):
     if not isinstance(config,dict) or set(config)!={'mode','image','max_weak_steps'}:
         raise ValueError('Expected mode, image and max_weak_steps only')
     if config['mode']!='offline':
@@ -36,7 +36,7 @@ def build_from_config(config):
         else:
             raise RuntimeError('Workspace verification failed')
     return build_isolated_agent(FunctionModel(stream_function=model,model_name='offline-weak'),
-        FunctionModel(stream_function=model,model_name='offline-strong'),image=config['image'],policy=policy)
+        FunctionModel(stream_function=model,model_name='offline-strong'),image=config['image'],policy=policy,managed=managed)
 
-def load_agent(path):
-    return build_from_config(json.loads(Path(path).read_text(encoding='utf-8')))
+def load_agent(path, *, managed=False):
+    return build_from_config(json.loads(Path(path).read_text(encoding='utf-8')),managed=managed)
