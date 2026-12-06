@@ -31,9 +31,21 @@ jobs:
           "$RUNNER_TEMP/arl-uv/bin/pip" install uv
           cd source
           "$RUNNER_TEMP/arl-uv/bin/uv" sync --locked --python 3.12 --package pydantic-ai-slim --package pydantic-ai-harness --extra boxlite
+      - name: Inspect AppArmor and bubblewrap prerequisites
+        run: |
+          df -h "$RUNNER_TEMP"
+          lsmod | grep kvm
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+          command -v bwrap || true
+          sudo aa-status | grep -E 'bwrap|profiles' || true
       - name: Run real VM with synthetic model only
         run: |
           cd source
           ls -l /dev/kvm
           id
-          env -i PATH="$PATH" HOME="$RUNNER_TEMP" PYTHONPATH="$GITHUB_WORKSPACE/arl" .venv/bin/python "$GITHUB_WORKSPACE/arl/tests/agentic_boxlite_live.py"
+          env -i RUST_LOG=debug PATH="$PATH" HOME="$RUNNER_TEMP" PYTHONPATH="$GITHUB_WORKSPACE/arl" .venv/bin/python "$GITHUB_WORKSPACE/arl/tests/agentic_boxlite_live.py"
+      - name: Collect sandbox boot diagnostics
+        if: failure()
+        run: |
+          sudo dmesg | grep -Ei 'apparmor|bwrap|kvm' | tail -80 || true
+          find "$RUNNER_TEMP/.boxlite" -type f -name '*.log' -print -exec tail -n 80 {} \; 2>/dev/null || true
