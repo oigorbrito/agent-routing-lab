@@ -33,8 +33,7 @@ At commit 2486647782992a49d9220c4988624fa6e721884d, both workflows completed suc
 The real VM probe verifies host-file and environment sentinel isolation, failed
 guest external connection, native write and shell operations across model
 handoff, workspace identity and teardown. These are bounded smoke assertions,
-not a comprehensive security audit. The single seven-module session still uses
-FakeBoxLite; the real VM test uses native tools and synthetic models separately.
+not a comprehensive security audit. At commit 2fc105e53133c1111669cf41f552b9994dde2806, both the [real seven-module session](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47604230197) and [offline regression](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47604230217) passed.
 
 Ubuntu 26.04 hosted runner initially lacked usable KVM. Ubuntu 24.04 with
 upstream-style KVM device permissions progressed to VM boot; kernel audit logs
@@ -47,11 +46,23 @@ BoxLite jailer were not disabled.
 ## Decision and remaining work
 
 GO for the offline functional MVP. NO-GO for unrestricted production operation
-or paid inference. The seven-module simulated test and real VM smoke are separate
-evidence; a unified real-VM interactive session, real provider integration and
-quality/cost evaluation are not yet established.
+or paid inference. The unified real-VM interactive session passed with synthetic models. Real provider integration and quality/cost evaluation are not yet established.
 
 Production monetary enforcement and provider pricing/transport certification
 remain deferred by owner decision. Preserve reservation regression tests.
 No paid compute, training, held-out evaluation, implicit local workspace
 fallback, or merge authorization.
+
+## Configurable offline entry point
+
+A JSON configuration selects the tested image, offline mode and weak step cap.
+From the pinned environment with ARL on PYTHONPATH:
+
+```sh
+export ARL_AGENTIC_CONFIG=/absolute/path/to/arl/examples/agentic-offline.json
+pax --agent harness.agentic_mvp.pax_operational:agent
+```
+
+This is a deterministic workspace probe, not a general coding assistant.
+The configuration rejects live mode. Use only on a validated BoxLite host.
+The new configuration smoke is pending CI at publication.
