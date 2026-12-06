@@ -94,6 +94,10 @@ jobs:
         run: |
           cd source
           env -i PATH="$PATH" HOME="$RUNNER_TEMP" PYTHONPATH="$GITHUB_WORKSPACE/arl" .venv/bin/python "$GITHUB_WORKSPACE/arl/tests/agentic_operational.py"
+      - name: Test owned workspace cleanup on failure and cancellation
+        run: |
+          cd source
+          env -i PATH="$PATH" HOME="$RUNNER_TEMP" PYTHONPATH="$GITHUB_WORKSPACE/arl" .venv/bin/python "$GITHUB_WORKSPACE/arl/tests/agentic_workspace_lifecycle.py"
       - name: Collect sandbox boot diagnostics
         if: failure()
         run: |
