@@ -24,11 +24,34 @@ probes in a disposable Docker image without network access. See that workflow
 for executable commands. The separate agentic-boxlite-live.yml gate must run
 on a runner with working KVM. No local workspace fallback is permitted.
 
-## Remaining gates
-Real VM gate [47601605125](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47601605125)
-stopped at KVM access before boot. Try standard Ubuntu 24.04 hosted runner with
-account-specific device ACL if the device exists; require actual KVM API probe.
-No paid compute, training or held-out evaluation. Production monetary
-enforcement and provider pricing/transport certification are deferred by owner
-decision. Keep reservation regression tests. No paid inference authorization
-or production entry point. No merge authorization.
+## Real VM verification
+
+At commit 2486647782992a49d9220c4988624fa6e721884d, both workflows completed successfully:
+- [Real BoxLite gate 47602969019](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47602969019): KVM probe, dependency installation, targeted AppArmor profile, real VM test, and ARL_REAL_BOXLITE_PASS.
+- [Offline regression 47602969042](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47602969042): all eight test steps, including all seven modules in one streamed session.
+
+The real VM probe verifies host-file and environment sentinel isolation, failed
+guest external connection, native write and shell operations across model
+handoff, workspace identity and teardown. These are bounded smoke assertions,
+not a comprehensive security audit. The single seven-module session still uses
+FakeBoxLite; the real VM test uses native tools and synthetic models separately.
+
+Ubuntu 26.04 hosted runner initially lacked usable KVM. Ubuntu 24.04 with
+upstream-style KVM device permissions progressed to VM boot; kernel audit logs
+in run 47602823962 identified AppArmor denial of bundled Bubblewrap. The
+targeted upstream-style AppArmor profile for the pinned executable resolved it.
+The profile and device permission adjustment are for disposable CI only, not
+general host setup instructions. Global user namespace restriction and the
+BoxLite jailer were not disabled.
+
+## Decision and remaining work
+
+GO for the offline functional MVP. NO-GO for unrestricted production operation
+or paid inference. The seven-module simulated test and real VM smoke are separate
+evidence; a unified real-VM interactive session, real provider integration and
+quality/cost evaluation are not yet established.
+
+Production monetary enforcement and provider pricing/transport certification
+remain deferred by owner decision. Preserve reservation regression tests.
+No paid compute, training, held-out evaluation, implicit local workspace
+fallback, or merge authorization.
