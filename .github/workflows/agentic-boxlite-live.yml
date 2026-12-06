@@ -38,6 +38,48 @@ jobs:
           sysctl kernel.apparmor_restrict_unprivileged_userns || true
           command -v bwrap || true
           sudo aa-status | grep -E 'bwrap|profiles' || true
+      - name: Install upstream-style AppArmor profile for bundled Bubblewrap
+        run: |
+          # Restrict attachment to the pinned BoxLite runtime in the ephemeral runner.
+          # Keep global userns restrictions and the BoxLite jailer enabled.
+          sudo tee /etc/apparmor.d/arl-boxlite-bwrap >/dev/null <<'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile arl-boxlite-bwrap /home/runner/work/_temp/.local/share/boxlite/runtimes/v0.10.7-e140b56-99e802243fe0/bwrap flags=(attach_disconnected,mediate_deleted) {
+            allow capability,
+            allow file rwlkm /{**,},
+            allow network,
+            allow unix,
+            allow ptrace,
+            allow signal,
+            allow mqueue,
+            allow io_uring,
+            allow userns,
+            allow mount,
+            allow umount,
+            allow pivot_root,
+            allow dbus,
+            allow pix /** -> &arl-boxlite-bwrap//&arl-unpriv-bwrap,
+          }
+          profile arl-unpriv-bwrap flags=(attach_disconnected,mediate_deleted) {
+            allow file rwlkm /{**,},
+            allow network,
+            allow unix,
+            allow ptrace,
+            allow signal,
+            allow mqueue,
+            allow io_uring,
+            allow userns,
+            allow mount,
+            allow umount,
+            allow pivot_root,
+            allow dbus,
+            allow pix /** -> &arl-unpriv-bwrap,
+            audit deny capability,
+          }
+          PROFILE
+          sudo apparmor_parser -r /etc/apparmor.d/arl-boxlite-bwrap
+          test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1
       - name: Run real VM with synthetic model only
         run: |
           cd source
@@ -48,4 +90,4 @@ jobs:
         if: failure()
         run: |
           sudo dmesg | grep -Ei 'apparmor|bwrap|kvm' | tail -80 || true
-          find "$RUNNER_TEMP/.boxlite" -type f -name '*.log' -print -exec tail -n 80 {} \; 2>/dev/null || true
+          find "$RUNNER_TEMP/.boxlite" -path '*/images' -prune -o -type f -name '*.log' -print -exec tail -n 80 {} \; 2>/dev/null || true
