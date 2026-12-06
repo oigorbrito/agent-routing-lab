@@ -5,11 +5,12 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from pydantic_ai_harness.boxlite_sandbox import _backend
 
 async def names():
-    # Native SDK listing: read-only observation of the disposable CI runtime.
-    return {b.name for b in await _backend.runtime().list_info()}
+    # Each snapshot runs in a separate process: BoxLite holds an exclusive runtime lock.
+    code = 'import asyncio; from pydantic_ai_harness.boxlite_sandbox import _backend\nasync def main():\n print(sorted(b.id for b in await _backend.runtime().list_info()))\nasyncio.run(main())'
+    result=await asyncio.to_thread(subprocess.run,[sys.executable,'-c',code],capture_output=True,text=True,timeout=30,check=True)
+    return result.stdout.strip()
 
 async def main():
     before=await names()
