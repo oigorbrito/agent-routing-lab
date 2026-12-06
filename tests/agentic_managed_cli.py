@@ -9,7 +9,7 @@ from pydantic_ai_harness.boxlite_sandbox import _backend
 
 async def names():
     # Native SDK listing: read-only observation of the disposable CI runtime.
-    return {b.name for b in await _backend.runtime().list()}
+    return {b.name for b in await _backend.runtime().list_info()}
 
 async def main():
     before=await names()
