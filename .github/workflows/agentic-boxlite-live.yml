@@ -6,12 +6,20 @@ permissions:
   contents: read
 jobs:
   real-vm:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Check KVM availability without changing host permissions
+      - name: Check KVM device and runner access
         run: |
-          test -c /dev/kvm && test -r /dev/kvm && test -w /dev/kvm || { echo 'BLOCKED: KVM unavailable to runner'; exit 1; }
+          ls -l /dev/kvm || true
+          id
+          test -c /dev/kvm || { echo 'BLOCKED: KVM device absent'; exit 1; }
+          if ! test -r /dev/kvm || ! test -w /dev/kvm; then
+            # Scope access to the ephemeral hosted runner's account only.
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          test -r /dev/kvm && test -w /dev/kvm
+          python3 -c 'import os,fcntl; fd=os.open("/dev/kvm",os.O_RDWR); assert fcntl.ioctl(fd,0xAE00,0)==12; os.close(fd)'
       - name: Fetch pinned code and install dependencies
         run: |
           set -eu
