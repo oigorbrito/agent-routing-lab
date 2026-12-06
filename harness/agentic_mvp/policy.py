@@ -1,6 +1,6 @@
 """Conservative trajectory policy, not a trained router or quality estimator."""
 from dataclasses import dataclass
-from pydantic_ai.messages import ModelRequest, RetryPromptPart
+from pydantic_ai.messages import ModelRequest, RetryFeedbackPart, ToolReturnPart
 
 @dataclass(frozen=True)
 class TrajectoryPolicy:
@@ -19,6 +19,6 @@ class TrajectoryPolicy:
             return strong
         if ctx.run_step > 1 and ctx.messages:
             last = ctx.messages[-1]
-            if isinstance(last, ModelRequest) and any(isinstance(p, RetryPromptPart) for p in last.parts):
+            if isinstance(last, ModelRequest) and any(isinstance(p, RetryFeedbackPart) or (isinstance(p, ToolReturnPart) and p.outcome == 'retried') for p in last.parts):
                 return strong
         return weak
