@@ -18,6 +18,23 @@ with open("traces.jsonl", "w", encoding="utf-8", newline="\n") as out:
 
 `observed_run` wraps the models and the strategy, runs the unmodified `CascadeEngine`, and persists one trace. The engine's behaviour is unchanged.
 
+## Command line
+
+`scripts/run_harness.py` persists the trace of a run when `--trace-db` names a SQLite file:
+
+```sh
+python scripts/run_harness.py --factory examples.offline_cli.factory:build_run \
+    --trace-db runs/offline-trace.sqlite
+```
+
+The response JSON carries `trace_run_id`, the key of the stored run. The offline factory
+in `examples/offline_cli/factory.py` uses only local fixture models: no provider, credential
+or cost. Tracing applies to the `lre` and `cascade` paths. The `frugalgpt` path refuses a
+trace store, because its native cascade does not emit engine events; its trace stays in the
+response only. Without `--trace-db`, no file is created and `trace_run_id` is `null`.
+
+Verify a stored run with `SqliteRunStore(path).verify_trace(run_id)`; the list must be empty.
+
 ## Identifiers and correlation
 
 - `run_id`: 32 hex characters (UUID4) by default, or supplied by the caller.

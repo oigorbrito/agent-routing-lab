@@ -24,6 +24,7 @@ from collections.abc import Callable, Mapping
 
 from cascade.contracts import Call, Model, ModelResponse, Retry, RunRequest, RunResult
 from cascade.engine import CascadeEngine
+from cascade.guard import CancellationToken
 
 from .redact import redact, redact_text
 from .store import SqliteRunStore
@@ -198,10 +199,12 @@ def observed_run(
     *,
     run_id: str | None = None,
     monotonic: Callable[[], float] = time.monotonic,
+    cancel: CancellationToken | None = None,
 ) -> tuple[RunResult, str]:
     """Execute one run and persist its redacted trace. Returns ``(result, run_id)``.
 
     ``monotonic`` is injectable so that durations are reproducible in fixtures.
+    ``cancel`` is forwarded to the engine unchanged.
     """
     run_id = run_id or uuid.uuid4().hex
     task_sha256, task_chars = _task_fingerprint(request.task)
@@ -225,7 +228,7 @@ def observed_run(
 
     started = monotonic()
     try:
-        result = CascadeEngine(wrapped, observed_strategy).run(request)
+        result = CascadeEngine(wrapped, observed_strategy).run(request, cancel)
     except Exception as exc:
         attempts = ledger.close()
         _finalize(store, run_id, attempts, counters, status="failed",
