@@ -2,11 +2,15 @@ name: Agentic real BoxLite gate
 on:
   push:
     branches: [feature/agentic-mvp]
+  pull_request:
+    branches: [main]
 permissions:
   contents: read
 jobs:
   real-vm:
     runs-on: ubuntu-24.04
+    env:
+      ARL_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     timeout-minutes: 15
     steps:
       - name: Check KVM device and runner access
@@ -25,7 +29,7 @@ jobs:
           git -C source fetch --depth=1 https://github.com/pydantic/pydantic-ai.git ba7d24e967df589123fbcdd696ae341addc197a9
           git -C source checkout --detach FETCH_HEAD
           git init arl
-          git -C arl fetch --depth=1 https://github.com/oigorbrito/agent-routing-lab.git "$GITHUB_SHA"
+          git -C arl fetch --depth=1 https://github.com/oigorbrito/agent-routing-lab.git "$ARL_SHA"
           git -C arl checkout --detach FETCH_HEAD
           python3 -m venv "$RUNNER_TEMP/arl-uv"
           "$RUNNER_TEMP/arl-uv/bin/pip" install uv
