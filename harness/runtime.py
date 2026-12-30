@@ -200,6 +200,8 @@ class HarnessRuntime:
                 if self._execution_path == "lre":
                     result, run_id = self._execute(self._lre_strategy(), request, cancel, run_id)
                 else:
+                    # __init__ refuses execution_path='cascade' without a CascadeBinding.
+                    assert self._cascade is not None
                     result, run_id = self._execute(self._cascade.strategy, request, cancel, run_id)
             except (ValueError, TypeError):
                 raise

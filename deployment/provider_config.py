@@ -31,6 +31,9 @@ class ProviderRuntimeConfig:
     # Aggregate ceilings across every model binding of one run. Required when enabled.
     total_max_cost_usd: float | None = None
     total_max_calls: int | None = None
+    # True only after the explicit ROUTING_KEYLESS_LOOPBACK opt-in: no credential,
+    # and every endpoint must be loopback.
+    keyless_loopback: bool = False
 
 
 def load_provider_config(
@@ -75,17 +78,32 @@ def load_provider_config(
 
     provider = env.get("ROUTING_PROVIDER", "").strip()
     key_env = env.get("ROUTING_API_KEY_ENV", "").strip()
+    keyless_loopback = env.get("ROUTING_KEYLESS_LOOPBACK", "").strip().lower() in _TRUE
     if not provider:
         raise ProviderConfigurationError("ROUTING_PROVIDER is required when live mode is enabled")
-    if not _ENV_NAME.fullmatch(key_env):
-        raise ProviderConfigurationError(
-            "ROUTING_API_KEY_ENV must name an uppercase environment variable"
-        )
-    secret = env.get(key_env, "")
-    if not secret.strip():
-        raise ProviderConfigurationError(
-            f"credential environment variable {key_env} is missing or empty"
-        )
+    secret: str | None
+    if keyless_loopback:
+        # Explicit opt-in for a local server that takes no credential (for example
+        # Ollama on 127.0.0.1). The provider factory then refuses any endpoint that
+        # is not loopback, so a remote provider can never be reached without a key.
+        if key_env:
+            raise ProviderConfigurationError(
+                "set either ROUTING_API_KEY_ENV or ROUTING_KEYLESS_LOOPBACK, not both"
+            )
+        key_env_name: str | None = None
+        secret = None
+    else:
+        if not _ENV_NAME.fullmatch(key_env):
+            raise ProviderConfigurationError(
+                "ROUTING_API_KEY_ENV must name an uppercase environment variable "
+                "(or set ROUTING_KEYLESS_LOOPBACK=1 for a local server without a key)"
+            )
+        secret = env.get(key_env, "")
+        if not secret.strip():
+            raise ProviderConfigurationError(
+                f"credential environment variable {key_env} is missing or empty"
+            )
+        key_env_name = key_env
 
     if not env.get("ROUTING_TOTAL_MAX_COST_USD", "").strip():
         raise ProviderConfigurationError("ROUTING_TOTAL_MAX_COST_USD is required when live mode is enabled")
@@ -95,6 +113,7 @@ def load_provider_config(
     total_calls = positive_int("ROUTING_TOTAL_MAX_CALLS", "0")
 
     return ProviderRuntimeConfig(
-        True, provider, key_env, secret, max_cost, max_calls, timeout,
+        True, provider, key_env_name, secret, max_cost, max_calls, timeout,
         total_max_cost_usd=total_cost, total_max_calls=total_calls,
+        keyless_loopback=keyless_loopback,
     )
