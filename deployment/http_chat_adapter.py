@@ -36,6 +36,21 @@ class _NoRedirect(HTTPRedirectHandler):
 
 _OPENER = build_opener(_NoRedirect)
 
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def is_loopback_endpoint(endpoint_url: str) -> bool:
+    """True when the URL's host is this machine's loopback interface.
+
+    Only the literal names in ``LOOPBACK_HOSTS`` count. A private-network address
+    (for example the Windows host seen from WSL2) is deliberately not loopback.
+    """
+    try:
+        host = urlparse(endpoint_url).hostname
+    except ValueError:
+        return False
+    return host in LOOPBACK_HOSTS
+
 
 @dataclass(frozen=True)
 class ChatCompletionsHTTPAdapter:
@@ -52,14 +67,22 @@ class ChatCompletionsHTTPAdapter:
         parsed = urlparse(self.endpoint_url)
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
             raise ValueError("endpoint_url must be an absolute HTTP(S) URL")
-        if parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
+        if parsed.scheme != "https" and not is_loopback_endpoint(self.endpoint_url):
             raise ValueError("non-local endpoints must use HTTPS")
         if not self.model.strip():
             raise ValueError("model must not be empty")
-        for name in ("input_price_per_million", "output_price_per_million", "timeout_seconds"):
+        if not math.isfinite(self.timeout_seconds) or self.timeout_seconds <= 0:
+            raise ValueError("timeout_seconds must be finite and positive")
+        for name in ("input_price_per_million", "output_price_per_million"):
             value = getattr(self, name)
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError(f"{name} must be finite and positive")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and non-negative")
+            if value == 0 and not is_loopback_endpoint(self.endpoint_url):
+                # A zero rate card is only credible for a model served on this machine
+                # (for example Ollama on 127.0.0.1). A remote provider must declare its prices.
+                raise ValueError(
+                    f"{name} may be zero only for a loopback endpoint (localhost, 127.0.0.1, ::1)"
+                )
         if isinstance(self.max_output_tokens, bool) or not isinstance(self.max_output_tokens, int) or self.max_output_tokens < 1:
             raise ValueError("max_output_tokens must be a positive integer")
         if self.api_key is not None and not self.api_key.strip():
@@ -149,12 +172,16 @@ class ChatCompletionsHTTPAdapter:
         if not math.isfinite(estimated_cost):
             raise ChatCompletionsError("calculated usage cost is not finite")
 
+        zero_rate_card = self.input_price_per_million == 0 and self.output_price_per_million == 0
         return ModelResponse(
             output=output,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             cost=estimated_cost,
-            cost_source="configured_rate_card_estimate",
+            cost_source="local_zero_rate_card" if zero_rate_card else "configured_rate_card_estimate",
             duration_ms=elapsed_ms,
-            metadata={"model": self.model, "cost_basis": "configured_rate_card"},
+            metadata={
+                "model": self.model,
+                "cost_basis": "local_zero_rate_card" if zero_rate_card else "configured_rate_card",
+            },
         )
