@@ -20,6 +20,8 @@ SOURCE_DATE_EPOCH=1764806400 python -m build --sdist --wheel --outdir dist .
 python scripts/release_manifest.py --dist dist --commit <TAG_COMMIT_SHA> --version 0.0.1
 ```
 
+`SOURCE_DATE_EPOCH` é um timestamp fixo (`1764806400`, 2025-12-04 00:00 UTC) usado para tornar as builds reprodutíveis. Não é a data da release. Use o mesmo valor em cada recompilação que deva gerar os mesmos arquivos.
+
 ## O que a versão não contém e por quê
 
 | Item | Motivo | Como obter |
