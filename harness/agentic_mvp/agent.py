@@ -2,7 +2,6 @@
 from pydantic_ai import Agent
 from pydantic_ai.capabilities import SelectModel
 from .context import ObservationMasking
-from .policy import TrajectoryPolicy
 
 def build_agent(weak, strong, *, capabilities=(), escalate_at=2, policy=None, agent_factory=Agent):
     """Compose runtime with baseline or explicit trajectory policy."""

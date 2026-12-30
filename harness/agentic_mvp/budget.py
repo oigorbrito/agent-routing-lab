@@ -14,7 +14,7 @@ class ReservationLedger:
             raise ValueError('positive finite Decimal ceiling required')
         self.ceiling = ceiling
         self._spent = Decimal(0)
-        self._pending = {}
+        self._pending: dict[int, Decimal] = {}
         self._unknown = False
         self._next = 0
         self._lock = Lock()
