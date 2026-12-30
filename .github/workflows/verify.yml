@@ -8,6 +8,9 @@ permissions:
 
 jobs:
   verify:
+    # The default-branch ruleset requires a check named exactly "verify":
+    # the 3.13 run keeps that name, the 3.11 run is "verify (3.11)".
+    name: ${{ matrix.python-version == '3.13' && 'verify' || format('verify ({0})', matrix.python-version) }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
