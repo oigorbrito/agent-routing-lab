@@ -150,6 +150,8 @@ class FakeProvider:
     @property
     def base_url(self) -> str:
         host, port = self._server.server_address[:2]
+        if isinstance(host, bytes):
+            host = host.decode("ascii")
         return f"http://{host}:{port}"
 
     def script(self, model: str, steps: list[Step]) -> None:

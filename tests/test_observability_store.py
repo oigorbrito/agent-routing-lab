@@ -1,7 +1,6 @@
 """Persistence, recovery, integrity and export tests for the trace store."""
 import io
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path

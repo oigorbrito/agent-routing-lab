@@ -225,6 +225,8 @@ def build_run(
     query_embedding = tuple(encoder.encode(task, normalize_embeddings=True).tolist())
 
     # One ledger for the whole run: the aggregate call and cost ceiling covers both models.
+    if provider.total_max_cost_usd is None or provider.total_max_calls is None:
+        raise ValueError("live provider mode requires aggregate cost and call ceilings")
     ledger = BudgetLedger(
         max_cost_usd=provider.total_max_cost_usd, max_calls=provider.total_max_calls,
     )

@@ -63,7 +63,7 @@ class LLMRoutingEngineAdapter:
         # use of this adapter free from optional numerical packages.
         import numpy as np
 
-        query_vector = np.asarray(query_vector, dtype=np.float32)
+        query_array = np.asarray(query_vector, dtype=np.float32)
         RouterGate = _load_native_modules()
         alpha = request.options.get("alpha")
         verifier_dir = request.options.get("verifier_artifact_dir")
@@ -82,7 +82,7 @@ class LLMRoutingEngineAdapter:
             weak_model=str(request.options.get("weak_model", "")),
             strong_model=str(request.options.get("strong_model", "")),
         )
-        routed_tier, probability = router.decide(query_vector)
+        routed_tier, probability = router.decide(query_array)
         selected_model = router.strong_model if routed_tier == "strong" else router.weak_model
 
         output = {
@@ -97,15 +97,18 @@ class LLMRoutingEngineAdapter:
         }
 
         if operation == "cascade" and routed_tier == "weak":
-            answer_vector = _embedding(request.input.get("answer_embedding"), "answer_embedding")
-            answer_vector = np.asarray(answer_vector, dtype=np.float32)
+            # Both were checked above for the cascade operation.
+            assert isinstance(verifier_dir, str) and verifier_config is not None
+            answer_array = np.asarray(
+                _embedding(request.input.get("answer_embedding"), "answer_embedding"), dtype=np.float32
+            )
             VerifierParams = importlib.import_module("routing.verifier").VerifierParams
             verifier = VerifierParams.load(Path(verifier_dir))
-            if verifier.feature_dim % 4 or query_vector.size != verifier.feature_dim // 4:
+            if verifier.feature_dim % 4 or query_array.size != verifier.feature_dim // 4:
                 raise ValueError("query and answer embedding dimensions do not match verifier artifacts")
-            if answer_vector.size != query_vector.size:
+            if answer_array.size != query_array.size:
                 raise ValueError("query_embedding and answer_embedding dimensions must match")
-            score = float(verifier.score(query_vector, answer_vector)[0])
+            score = float(verifier.score(query_array, answer_array)[0])
             tau = float(request.options.get("tau", verifier_config["tau_default"]))
             output["verifier_tau"] = tau
             escalated = score < tau

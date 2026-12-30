@@ -89,9 +89,9 @@ def calibrate_native_frugalgpt_policy(
         raise FrugalGPTCalibrationError(
             "RouterBench calibration model_ids must match the frozen weak-to-strong model pair"
         )
-    for order in (order,):
+    for candidate_order in (order,):
         quality, cumulative_cost, distance = build_optimizer_matrices(
-            order, quality_by_model, cost_by_model, scores_by_model
+            candidate_order, quality_by_model, cost_by_model, scores_by_model
         )
         objective, thresholds, quantiles = optimizer(quality, cumulative_cost, distance, budget)
         if thresholds is None or quantiles is None or len(thresholds) == 0 or len(quantiles) == 0 or not np.isfinite(objective) or objective < -100:

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from memory import MemoryConflictError, MemoryEntry, SQLiteEkvMemory
+from memory import MemoryEntry, SQLiteEkvMemory
 from memory.evaluation import _recall, build_scenario, run_comparison
 from memory.strategies import tokens
 from memory.interface import Hit

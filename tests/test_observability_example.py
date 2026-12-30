@@ -35,7 +35,6 @@ class SampleReproducibilityTests(unittest.TestCase):
         self.assertNotIn("Summarise the quarterly report", text)
 
     def test_every_sample_run_verifies(self):
-        from observability import SqliteRunStore
         generator = load_generator()
         store = generator.build_store()
         for run in store.runs():

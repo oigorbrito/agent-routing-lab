@@ -138,7 +138,7 @@ class CascadeEngine:
                 return "timeout", reason, None
 
             outcome = invoke_guarded(
-                lambda: model.generate(request.task), timeout_ms=timeout_ms, token=token
+                lambda bound=model: bound.generate(request.task), timeout_ms=timeout_ms, token=token
             )
             if outcome.kind == "cancelled":
                 # A started provider request may still complete: its cost is unknown and its result is discarded.
@@ -152,10 +152,10 @@ class CascadeEngine:
                 emit("timeout", model_id, reason)
                 return "timeout", reason, None
             if outcome.kind == "error":
-                exc = outcome.error
+                error = outcome.error
                 # A failed request may still have been charged: its cost is unknown, not zero.
                 state.cost_known = False
-                reason = f"model {model_id} failed: {type(exc).__name__}: {exc}"
+                reason = f"model {model_id} failed: {type(error).__name__}: {error}"
                 emit("failure", model_id, reason)
                 return "failed", reason, None
 

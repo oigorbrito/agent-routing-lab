@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from cascade.contracts import Accept, Call, RunRequest  # noqa: E402
+from cascade.contracts import Call, RunRequest  # noqa: E402
 from cascade.testing import FakeModel  # noqa: E402
 from observability import SqliteRunStore, compute_metrics, observed_run  # noqa: E402
 

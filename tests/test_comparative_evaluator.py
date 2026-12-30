@@ -13,8 +13,7 @@ import unittest
 from pathlib import Path
 
 from benchmark.comparative import (
-    DecisionView, EvaluationInputError, RandomSelection, evaluate, parse_tasks,
-    pareto_frontier, report_decisions_csv, report_json, report_policies_csv, write_reports,
+    DecisionView, EvaluationInputError, RandomSelection, evaluate, pareto_frontier, report_decisions_csv, report_json, report_policies_csv, write_reports,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures" / "comparative"

@@ -25,7 +25,7 @@ from collections.abc import Callable, Mapping
 from cascade.contracts import Call, Model, ModelResponse, Retry, RunRequest, RunResult
 from cascade.engine import CascadeEngine
 
-from .redact import redact, redact_text
+from .redact import redact_text
 from .store import SqliteRunStore
 
 PREVIEW_CHARS = 2000

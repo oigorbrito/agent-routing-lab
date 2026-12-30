@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from adapters.http_model import HttpModel, HttpModelConfig
-from cascade.contracts import Accept, RunRequest
+from cascade.contracts import RunRequest
 from cascade.engine import CascadeEngine
 from cascade.strategies import WeakFirstStrategy
 from simulation.provider import Drop, FakeProvider, Hang, Respond, Step, Success
@@ -169,7 +169,7 @@ def run_scenario(scenario: Scenario, trace_store=None) -> dict[str, Any]:
             provider.script(WEAK, weak_steps)
             provider.script(STRONG, list(scenario.strong))
 
-        common = dict(base_url=base_url, api_key=API_KEY, attempt_timeout_s=scenario.attempt_timeout_s,
+        common: dict[str, Any] = dict(base_url=base_url, api_key=API_KEY, attempt_timeout_s=scenario.attempt_timeout_s,
                       total_timeout_s=max(10.0, scenario.attempt_timeout_s * 3),
                       max_attempts=3, backoff_base_s=0.01, backoff_cap_s=0.05)
         models = {

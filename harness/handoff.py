@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, Sequence
+from typing import Literal
 
 HANDOFF_SCHEMA_VERSION = "1.0"
 HandoffStatus = Literal["accepted", "rejected", "blocked", "inconclusive"]

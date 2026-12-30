@@ -70,6 +70,8 @@ class _ProviderBridge:
             })
             raise ModelCallTimeout(f"FrugalGPT call to {service_name!r} exceeded its timeout")
         if outcome.kind == "error":
+            if outcome.error is None:  # guard contract: "error" always carries the exception
+                raise RuntimeError(f"FrugalGPT call to {service_name!r} failed without an exception")
             raise outcome.error
         result = outcome.value
         if not isinstance(result, tuple) or len(result) != 2:

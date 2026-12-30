@@ -16,7 +16,7 @@ import math
 from decimal import Decimal
 import threading
 import time
-from typing import Callable, Protocol
+from typing import Protocol
 
 from cascade.contracts import ModelResponse
 

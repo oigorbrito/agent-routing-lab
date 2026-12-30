@@ -89,7 +89,7 @@ def build_handoff(
     embedding: dict[str, Any] | None = None
     if (embed_manifest is None) != (embed_snapshot is None):
         raise HandoffError("embed_manifest and embed_snapshot must be supplied together")
-    if embed_manifest is not None:
+    if embed_manifest is not None and embed_snapshot is not None:
         snapshot = validate_embedding_snapshot(embed_snapshot, embed_manifest)
         embedding = {
             "repo_id": EXPECTED_EMBED_MODEL_ID,
