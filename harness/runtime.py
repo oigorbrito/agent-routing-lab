@@ -227,17 +227,17 @@ class HarnessRuntime:
                 trace_scope="native_model_calls_only",
             )
         try:
-            result = self.run_frugalgpt(request, cancel)
+            frugal_result = self.run_frugalgpt(request, cancel)
         except ModelCallTimeout as exc:
             return self._frugalgpt_failure(request_id, started, "timeout", str(exc))
         except ModelCallCancelled as exc:
             return self._frugalgpt_failure(request_id, started, "aborted", str(exc))
         except Exception as exc:
             return self._frugalgpt_failure(request_id, started, "failed", f"{type(exc).__name__}: {exc}")
-        output = result.output if isinstance(result.output, Mapping) else {}
+        output = frugal_result.output if isinstance(frugal_result.output, Mapping) else {}
         raw_cost = output.get("cost")
         cost = float(raw_cost) if isinstance(raw_cost, (int, float)) else None
-        adapter_trace = result.metadata.get("provider_call_trace", ())
+        adapter_trace = frugal_result.metadata.get("provider_call_trace", ())
         return HarnessResponse(
             execution_path="frugalgpt", request_id=request_id,
             status="success", final_answer=output.get("answer"),
@@ -248,7 +248,8 @@ class HarnessRuntime:
         )
 
     def _frugalgpt_failure(self, request_id: str, started: float, status: str, reason: str) -> HarnessResponse:
-        adapter_trace = getattr(self._frugalgpt.adapter, "trace", ())
+        adapter = self._frugalgpt.adapter if self._frugalgpt is not None else None
+        adapter_trace = getattr(adapter, "trace", ())
         return HarnessResponse(
             execution_path="frugalgpt", request_id=request_id, status=status,
             final_answer=None, total_cost=None,

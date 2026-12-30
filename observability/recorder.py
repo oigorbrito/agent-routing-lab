@@ -26,7 +26,7 @@ from cascade.contracts import Call, Model, ModelResponse, Retry, RunRequest, Run
 from cascade.engine import CascadeEngine
 from cascade.guard import CancellationToken
 
-from .redact import redact, redact_text
+from .redact import redact_text
 from .store import SqliteRunStore
 
 PREVIEW_CHARS = 2000

@@ -53,6 +53,17 @@ class Scenario:
     now: float = 0.0
 
 
+
+_STRATEGY_NAMES = ("lexical_reference", "dense_cosine")
+
+
+def _retrieve(store, name: str, query, k: int):
+    """Run one named strategy: lexical takes the query text, dense takes its embedding."""
+    if name == "lexical_reference":
+        return LexicalRetriever(store).retrieve(query.scope, query.text, k=k, now=query.now)
+    return DenseRetriever(store).retrieve(query.scope, query.embedding, k=k, now=query.now)
+
+
 def _topic_vector(topic: str, rng: random.Random) -> tuple[float, ...]:
     base = [0.0] * EMBEDDING_DIM
     base[TOPICS.index(topic)] = 1.0
@@ -115,6 +126,7 @@ def build_scenario(seed: int) -> Scenario:
     for scope in SCOPES:
         for topic in TOPICS:
             for attribute in ATTRIBUTES:
+                relevant: frozenset[str]
                 if attribute == "status":
                     relevant = frozenset()
                 elif attribute == "owner":
@@ -150,17 +162,13 @@ def evaluate_strategies(scenario: Scenario, store, ks=(1, 2, 3)) -> dict:
     if conflicts != scenario.expected_conflicts or refusals != scenario.expected_scope_refusals:
         raise AssertionError("the store did not refuse the expected conflicting or cross-scope writes")
 
-    strategies = {"lexical_reference": LexicalRetriever(store), "dense_cosine": DenseRetriever(store)}
     answerable = [q for q in scenario.queries if q.relevant_keys]
     results = {}
-    for name, retriever in strategies.items():
-        recalls = {k: [] for k in ks}
+    for name in _STRATEGY_NAMES:
+        recalls: dict[int, list[float]] = {k: [] for k in ks}
         for query in answerable:
             for k in ks:
-                if name == "lexical_reference":
-                    hits = retriever.retrieve(query.scope, query.text, k=k, now=query.now)
-                else:
-                    hits = retriever.retrieve(query.scope, query.embedding, k=k, now=query.now)
+                hits = _retrieve(store, name, query, k)
                 recalls[k].append(_recall(hits, query.relevant_keys))
         results[name] = {
             "recall_at_k": {str(k): math.fsum(values) / len(values) for k, values in recalls.items()},
@@ -172,17 +180,13 @@ def evaluate_strategies(scenario: Scenario, store, ks=(1, 2, 3)) -> dict:
 
 def measure_latency(scenario: Scenario, store, repeats: int = 3, k: int = 2) -> dict:
     """Wall-clock latency per query. Machine-dependent: keep it out of deterministic reports."""
-    strategies = {"lexical_reference": LexicalRetriever(store), "dense_cosine": DenseRetriever(store)}
     timings = {}
-    for name, retriever in strategies.items():
+    for name in _STRATEGY_NAMES:
         samples = []
         for _ in range(repeats):
             for query in scenario.queries:
                 started = time.perf_counter()
-                if name == "lexical_reference":
-                    retriever.retrieve(query.scope, query.text, k=k, now=query.now)
-                else:
-                    retriever.retrieve(query.scope, query.embedding, k=k, now=query.now)
+                _retrieve(store, name, query, k)
                 samples.append((time.perf_counter() - started) * 1000)
         samples.sort()
         p95 = samples[min(len(samples) - 1, math.ceil(0.95 * len(samples)) - 1)]

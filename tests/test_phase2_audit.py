@@ -1,5 +1,4 @@
 """Tests for the read-only Phase 2 audit. Synthetic packages and temporary repositories only."""
-import copy
 import hashlib
 import json
 import tempfile

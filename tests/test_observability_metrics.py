@@ -4,7 +4,6 @@ import unittest
 from cascade.contracts import Accept, Call, ModelResponse, RunRequest
 from cascade.testing import FakeModel
 from observability import SqliteRunStore, compute_metrics, observed_run
-from observability.store import SqliteRunStore as Store
 
 
 _OPEN_STORES = []

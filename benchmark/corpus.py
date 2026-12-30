@@ -5,7 +5,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 SPLITS = {"train", "validation", "test"}
 HEX40 = set("0123456789abcdef")
@@ -16,7 +16,7 @@ class CorpusValidationError(ValueError):
     pass
 
 
-def _fail(message: str) -> None:
+def _fail(message: str) -> NoReturn:
     raise CorpusValidationError(message)
 
 

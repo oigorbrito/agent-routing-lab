@@ -61,6 +61,6 @@ class DenseRetriever:
             denominator = query_norm * vector_norm
             if denominator == 0.0:
                 continue
-            dot = math.fsum(a * b for a, b in zip(query, entry.embedding))
+            dot = math.fsum(a * b for a, b in zip(query, entry.embedding, strict=True))
             scored.append((dot / denominator, entry))
         return rank(scored, k)

@@ -57,7 +57,7 @@ class HandoffTests(unittest.TestCase):
         partition_files = {
             split: {"file": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                     "rows": len(rows)}
-            for (split, path), rows in zip(files.items(), (train, validation))
+            for (split, path), rows in zip(files.items(), (train, validation), strict=True)
         }
         manifest = {
             "schema_version": "routerbench-train-validation-input-v1",
