@@ -138,7 +138,9 @@ def prepare_rows(frame: pd.DataFrame):
     prompts_for_split = selected["prompt"].astype(str).tolist()
     splits, split_diagnostics = split_indices(groups, prompts_for_split)
     row_split = {int(index): name for name, indices in splits.items() for index in indices.tolist()}
-    rows, prompt_split, cross_split_duplicates = [], {}, set()
+    rows: list = []
+    prompt_split: dict = {}
+    cross_split_duplicates: set = set()
     missing_response_cells = {"weak": 0, "strong": 0}
     empty_response_cells = {"weak": 0, "strong": 0}
     excluded_rows = []

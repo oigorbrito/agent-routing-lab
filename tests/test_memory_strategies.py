@@ -1,5 +1,4 @@
 """Retrieval strategies: exact scores, deterministic ranking, scope and governance, and no hard coupling."""
-import json
 import math
 import subprocess
 import sys

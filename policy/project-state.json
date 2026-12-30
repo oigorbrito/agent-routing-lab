@@ -23,5 +23,5 @@
   },
   "production_deployed": false,
   "notes": "Record observable facts only. Product stage does not determine OSPS maturity. Project in maintenance after v0.0.1 (2026-12-04); see docs/ROADMAP.md.",
-  "enforce_local_gaps": false
+  "enforce_local_gaps": true
 }

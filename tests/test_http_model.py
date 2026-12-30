@@ -6,7 +6,7 @@ import unittest
 
 from adapters.http_model import (
     HttpModel, HttpModelConfig, MalformedResponse, ProviderAuthError, ProviderConfigError,
-    ProviderRateLimited, ProviderRejected, ProviderUnavailable, RetryBudgetExceeded,
+    ProviderRejected, RetryBudgetExceeded,
 )
 from cascade.guard import CancellationToken, ModelCallCancelled, invoke_guarded
 from simulation.provider import Drop, FakeProvider, Hang, Respond, Success

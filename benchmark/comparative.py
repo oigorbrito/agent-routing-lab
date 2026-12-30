@@ -41,7 +41,7 @@ import json
 import math
 import random
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -279,6 +279,8 @@ class ThresholdCascade(Policy):
     """Reference weak-first cascade: keep the weak answer if its signal is at least the threshold."""
     type = "threshold_cascade"
 
+    signal: str
+
     def __init__(self, signal: str, threshold: float, name: str) -> None:
         if not 0.0 <= threshold <= 1.0:
             raise EvaluationInputError("threshold must be in [0, 1]")
@@ -294,6 +296,8 @@ class ThresholdCascade(Policy):
 class RouteToStrong(Policy):
     """Reference pre-generation router: send to the strong tier when the signal reaches the threshold."""
     type = "route_to_strong"
+
+    signal: str
 
     def __init__(self, signal: str, threshold: float, name: str) -> None:
         if not 0.0 <= threshold <= 1.0:

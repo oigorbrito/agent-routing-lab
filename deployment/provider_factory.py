@@ -7,7 +7,7 @@ and supply endpoint/model/rate-card settings from deployment configuration.
 from __future__ import annotations
 
 from harness.runtime import ModelBinding
-from deployment.http_chat_adapter import ChatCompletionsHTTPAdapter
+from deployment.http_chat_adapter import ChatCompletionsHTTPAdapter, is_loopback_endpoint
 from deployment.provider_config import ProviderRuntimeConfig
 from deployment.provider_guard import BudgetLedger, GuardedProvider
 
@@ -40,6 +40,13 @@ def build_guarded_http_model_binding(
         )
     if not isinstance(model_id, str) or not model_id.strip():
         raise ValueError("model_id must not be empty")
+    if config.api_key is None:
+        if not config.keyless_loopback:
+            raise ValueError("live provider mode has no credential and no keyless loopback opt-in")
+        if not is_loopback_endpoint(endpoint_url):
+            raise ValueError(
+                "ROUTING_KEYLESS_LOOPBACK allows only loopback endpoints (localhost, 127.0.0.1, ::1)"
+            )
 
     adapter = ChatCompletionsHTTPAdapter(
         endpoint_url=endpoint_url,

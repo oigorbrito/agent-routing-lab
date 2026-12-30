@@ -56,7 +56,7 @@ class LLMRoutingEngineStrategy:
         if not self._query_embedding:
             raise ValueError("query_embedding must not be empty")
         self._answer_embedder = answer_embedder
-        self._options = {
+        self._options: dict[str, object] = {
             "router_artifact_dir": router_artifact_dir,
             "verifier_artifact_dir": verifier_artifact_dir,
             "weak_model": weak_model,

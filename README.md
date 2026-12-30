@@ -57,6 +57,10 @@ python scripts/harness.py
 python -m unittest discover -s tests -v
 ```
 
+## Running with a local model (Ollama, no account, no cost)
+
+A real model on your own machine, through the same guarded HTTP path as a paid provider. See [docs/LOCAL-MODELS.md](docs/LOCAL-MODELS.md) for the commands, the `ROUTING_KEYLESS_LOOPBACK` opt-in, the zero rate card rule and WSL2 networking.
+
 ## Running with a real provider (optional, paid)
 
 Live calls are **disabled by default**. They need explicit configuration and a credential that you provide. The harness never reads credentials from files or discovers them.

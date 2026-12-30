@@ -83,15 +83,15 @@ def verify_premises(premises: Sequence[Premise]) -> PremiseGateResult:
             evidence_ids.append(eid)
             relations.add(item.relation)
         if "refutes" in relations:
-            status: PremiseStatus = "contradicted"
+            premise_status: PremiseStatus = "contradicted"
             reason = "at least one evidence item refutes the premise"
         elif "insufficient" in relations or "supports" not in relations:
-            status = "insufficient"
+            premise_status = "insufficient"
             reason = "evidence is missing, inconclusive, or explicitly insufficient"
         else:
-            status = "verified"
+            premise_status = "verified"
             reason = "all cited evidence supports the premise"
-        decisions.append(PremiseDecision(pid, statement, status, tuple(evidence_ids), reason))
+        decisions.append(PremiseDecision(pid, statement, premise_status, tuple(evidence_ids), reason))
     status: GateStatus = "pass" if all(x.status == "verified" for x in decisions) else "blocked"
     return PremiseGateResult(status, tuple(decisions))
 

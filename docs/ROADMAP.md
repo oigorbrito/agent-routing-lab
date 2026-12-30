@@ -1,3 +1,13 @@
+## Agentic MVP track — 2026-12-29 (branch review, not yet on main)
+
+- **Scope:** offline, credential-free agentic MVP on `feature/agentic-mvp` (`docs/AGENTIC-MVP.md`): native Pydantic AI capabilities, ARL trajectory policy, BoxLite workspace, Pax CLI. Upstream pin `ba7d24e`.
+- **Evidence levels (do not merge them):**
+  1. *Compiles:* the `harness/agentic_mvp` and `tests/agentic_*` modules byte-compile.
+  2. *Passes synthetic-model tests:* offline smoke, workspace, budget, policy, e2e and Pax tests, as recorded in `docs/AGENTIC-MVP.md`.
+  3. *Not validated in operation:* real LLM providers, real costs and quality, production security, cross-process workspace resume, and paid inference. These remain out of scope.
+- **Workflows:** `agentic-mvp.yml` and `agentic-boxlite-live.yml` now also run on pull requests to `main`.
+- **Open decision:** this track and the maintenance statement of the 2026-12-04 status conflict. Until the owner decides, `main` remains in maintenance and this track is an unmerged candidate. No merge has been authorized.
+
 ## Current status — 2026-12-04 (scientific track closed; operational harness delivered)
 
 - **Delivered (operational):** generic cascade harness, native LRE and FrugalGPT paths, CLI entry point, guarded HTTP provider boundary with aggregate budget, operator factory with external credential-free configuration.

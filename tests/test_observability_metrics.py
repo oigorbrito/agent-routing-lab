@@ -4,7 +4,20 @@ import unittest
 from cascade.contracts import Accept, Call, ModelResponse, RunRequest
 from cascade.testing import FakeModel
 from observability import SqliteRunStore, compute_metrics, observed_run
-from observability.store import SqliteRunStore as Store
+
+
+_OPEN_STORES = []
+
+
+def _tracked(store):
+    """Register a store so tearDownModule closes it (open SQLite handles leak and lock files)."""
+    _OPEN_STORES.append(store)
+    return store
+
+
+def tearDownModule():
+    while _OPEN_STORES:
+        _OPEN_STORES.pop().close()
 
 
 class Scripted:
@@ -35,7 +48,7 @@ def fixture_store():
     r4 inconclusive (budget), cost unknown (model reported none)
     r5 success, weak only, cost unknown (model reported none)
     """
-    s = SqliteRunStore(":memory:")
+    s = _tracked(SqliteRunStore(":memory:"))
 
     def model(mid, answers, cost, estimate=0.1):
         return FakeModel(mid, answers, estimated_cost=estimate, actual_cost=cost)
@@ -112,7 +125,7 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(m["total_runs"], 5)
 
     def test_empty_store_has_no_rates_rather_than_zero(self):
-        m = compute_metrics(SqliteRunStore(":memory:"))
+        m = compute_metrics(_tracked(SqliteRunStore(":memory:")))
         self.assertIsNone(m["success_rate"])
         self.assertIsNone(m["provider_cost_per_run"])
         self.assertIsNone(m["mean_run_latency_ms"])

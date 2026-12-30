@@ -9,6 +9,20 @@ from cascade.testing import FakeModel
 from observability import SqliteRunStore, observed_run
 from observability.recorder import _Ledger
 
+
+_OPEN_STORES = []
+
+
+def _tracked(store):
+    """Register a store so tearDownModule closes it (open SQLite handles leak and lock files)."""
+    _OPEN_STORES.append(store)
+    return store
+
+
+def tearDownModule():
+    while _OPEN_STORES:
+        _OPEN_STORES.pop().close()
+
 SECRET = "ZZZSECRET999"
 
 
@@ -23,7 +37,7 @@ def monotonic_ticks(step=2.0):
 
 
 def store():
-    return SqliteRunStore(":memory:", clock=clock())
+    return _tracked(SqliteRunStore(":memory:", clock=clock()))
 
 
 def request(task="summarise the report", **overrides):

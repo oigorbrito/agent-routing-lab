@@ -227,9 +227,8 @@ def main() -> int:
     sys.path.insert(0, str(args.lre_root))
     from routing.data import RoutingDataset
     from routing.embeddings import embed_corpus
-    from routing.learned import MFParams, auc_score, preference_labels, train_mf
-    from routing.verifier import VerifierParams, train_verifier_head, verifier_features
-    from routing.metrics import evaluate_at, sweep
+    from routing.learned import preference_labels, train_mf
+    from routing.verifier import train_verifier_head, verifier_features
     from routing.routers import AlwaysStrong
     from routing.cascade import grid_sweep, pick_operating_point
 
@@ -268,7 +267,6 @@ def main() -> int:
     from routing.learned import LearnedRouter
     from routing.metrics import evaluate_at as evaluate_router_at
     from routing.metrics import sweep as router_sweep
-    from routing.metrics import RoutePoint
     router_val_probs = router_params.predict(val_prompt_vecs)
     router_points = router_sweep(
         LearnedRouter(router_params, vecs=val_prompt_vecs), val_ds,

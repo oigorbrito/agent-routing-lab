@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from cascade.contracts import Accept, Call, RunRequest  # noqa: E402
+from cascade.contracts import Call, RunRequest  # noqa: E402
 from cascade.testing import FakeModel  # noqa: E402
 from observability import SqliteRunStore, compute_metrics, observed_run  # noqa: E402
 
@@ -86,7 +86,11 @@ def _verifier_strategy(accepts):
 
 
 def main() -> int:
-    store = build_store()
+    with build_store() as store:
+        return _write_outputs(store)
+
+
+def _write_outputs(store: SqliteRunStore) -> int:
     store.export_jsonl(HERE / "sample_trace.jsonl")
     with open(HERE / "sample_metrics.json", "w", encoding="utf-8", newline="\n") as handle:
         handle.write(json.dumps(compute_metrics(store), indent=2, sort_keys=True, default=str) + "\n")

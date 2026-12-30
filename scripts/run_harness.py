@@ -19,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from harness import HarnessRuntime  # noqa: E402
+from observability import SqliteRunStore  # noqa: E402
 
 
 def load_factory(spec: str):
@@ -37,14 +38,24 @@ def main(argv=None) -> int:
         "--factory", required=True,
         help="Import path package.module:function returning (runtime, request)",
     )
+    parser.add_argument(
+        "--trace-db", type=Path, default=None,
+        help="SQLite file that receives the redacted run trace (lre and cascade paths). "
+             "The response JSON carries the stored trace_run_id.",
+    )
     args = parser.parse_args(argv)
 
     runtime = None
+    store = None
     try:
+        if args.trace_db is not None:
+            store = SqliteRunStore(str(args.trace_db))
         candidate, request = load_factory(args.factory)()
         if not isinstance(candidate, HarnessRuntime):
             raise TypeError("factory must return a HarnessRuntime as its first value")
         runtime = candidate
+        if store is not None:
+            runtime.attach_trace_store(store)
         response = runtime.run(request)
         print(json.dumps(asdict(response), ensure_ascii=False, default=str))
         return 0 if response.status == "success" else 1
@@ -54,6 +65,8 @@ def main(argv=None) -> int:
     finally:
         if runtime is not None:
             runtime.close()
+        if store is not None:
+            store.close()
 
 
 if __name__ == "__main__":

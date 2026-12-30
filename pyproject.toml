@@ -26,3 +26,7 @@ lre = [
 
 [tool.setuptools.packages.find]
 include = ["adapter_lab*", "adapters*", "benchmark*", "cascade*", "deployment*", "harness*", "memory*", "observability*", "simulation*"]
+# The agentic MVP needs pydantic-ai from a pinned source checkout, which a wheel
+# cannot declare. Keep it out of the dependency-free wheel; run it from source
+# (scripts/run_agentic_tests.sh, docs/AGENTIC-MVP.md).
+exclude = ["harness.agentic_mvp*"]

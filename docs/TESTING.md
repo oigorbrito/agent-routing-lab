@@ -13,9 +13,16 @@ The default test suite is deterministic and does not require provider credential
 - the offline Phase 3 evaluator, immutable held-out manifest/partition checks, exact run-record coverage, observed per-call cost aggregation, and the HarnessResponse normalizer's strict cost provenance checks, and the explicit distinction between observed run cost and historical candidate reference quality (synthetic fixtures only).
 - the Phase 3 CLI's JSONL parsing, symlink rejection, and explicit held-out confirmation guard.
 
+## Static analysis
+
+    ruff check --select F,E9,B,PLE .
+    mypy --ignore-missing-imports harness cascade deployment adapters memory observability simulation benchmark adapter_lab
+
+Both must report no findings. CI pins `ruff==0.16.9` and `mypy==2.3.1`.
+
 ## GitHub Actions
 
-The verify workflow runs the repository harness and complete default unittest suite. Separate jobs execute the pinned FrugalGPT and LLM Routing Engine decision paths. Those integration jobs do not call live model-provider APIs and do not constitute a complete model-cascade benchmark.
+The verify workflow runs the repository harness and complete default unittest suite on Python 3.11 (the oldest supported) and 3.13. The harness gate is enforcing (`enforce_local_gaps: true` in `policy/project-state.json`): any local `GAP` fails the job. A separate `static-analysis` job runs the two commands above. Separate jobs execute the pinned FrugalGPT and LLM Routing Engine decision paths. Those integration jobs do not call live model-provider APIs and do not constitute a complete model-cascade benchmark.
 
 ## Scope and limitations
 

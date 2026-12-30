@@ -109,7 +109,8 @@ class StoreSemanticsTests(unittest.TestCase):
         counts = self.store.storage_bytes()
         self.assertGreater(counts["content_bytes"], 0)
         self.assertGreater(counts["embedding_bytes"], 0)
-        self.assertEqual(SQLiteEkvMemory().storage_bytes(), {"content_bytes": 0, "embedding_bytes": 0})
+        with SQLiteEkvMemory() as empty:
+            self.assertEqual(empty.storage_bytes(), {"content_bytes": 0, "embedding_bytes": 0})
 
 
 if __name__ == "__main__":
