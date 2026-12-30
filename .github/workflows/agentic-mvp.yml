@@ -1,0 +1,69 @@
+name: Agentic MVP offline integration
+on:
+  push:
+    branches: [feature/agentic-mvp]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  handoff:
+    runs-on: ubuntu-latest
+    env:
+      ARL_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    timeout-minutes: 15
+    steps:
+      - name: Fetch pinned source
+        run: |
+          set -eu
+          git init source
+          git -C source fetch --depth=1 https://github.com/pydantic/pydantic-ai.git ba7d24e967df589123fbcdd696ae341addc197a9
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = ba7d24e967df589123fbcdd696ae341addc197a9
+          git init arl
+          git -C arl fetch --depth=1 https://github.com/oigorbrito/agent-routing-lab.git "$ARL_SHA"
+          git -C arl checkout --detach FETCH_HEAD
+          test "$(git -C arl rev-parse HEAD)" = "$ARL_SHA"
+          mkdir source/arl
+          cp -r arl/harness arl/adapter_lab arl/adapters arl/cascade arl/deployment arl/benchmark arl/memory arl/observability arl/simulation source/arl/
+          cp arl/tests/agentic_mvp_smoke.py arl/tests/agentic_workspace_smoke.py arl/tests/agentic_budget_smoke.py arl/tests/agentic_budget_model_smoke.py arl/tests/agentic_policy_smoke.py arl/tests/agentic_pax_interactive.py arl/tests/agentic_e2e.py source/arl/
+      - name: Build disposable image
+        run: |
+          cat > source/Dockerfile.arl <<'EOF'
+          FROM python:3.12-slim
+          WORKDIR /src
+          COPY . .
+          RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+          RUN pip install --no-cache-dir uv && uv sync --locked --package pydantic-ai-slim --package pydantic-ai-harness --package pydantic-ai-pax --extra boxlite
+          EOF
+          docker build -f source/Dockerfile.arl -t arl-mvp:local source
+      - name: Test handoff and history offline
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges arl-mvp:local .venv/bin/python arl/agentic_mvp_smoke.py
+      - name: Test native tools with upstream fake BoxLite
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -e PYTHONPATH=/src:/src/arl arl-mvp:local .venv/bin/python arl/agentic_workspace_smoke.py
+      - name: Test actual Pax CLI with imported ARL agent
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -e PYTHONPATH=/src/arl arl-mvp:local sh -ec '
+            cd /src/arl
+            export HOME="$(mktemp -d)"
+            /src/.venv/bin/pax --database "$HOME/config.db" --agent harness.agentic_mvp.pax_demo:agent -p "synthetic terminal probe" > "$HOME/output"
+            cat "$HOME/output"
+            grep -Fx ARL_PAX_HANDOFF_PASS "$HOME/output"
+          '
+      - name: Test atomic monetary reservation offline
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges arl-mvp:local .venv/bin/python arl/agentic_budget_smoke.py
+      - name: Test reservation on model request and streaming
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges arl-mvp:local .venv/bin/python arl/agentic_budget_model_smoke.py
+      - name: Test trajectory policy without paid inference
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges arl-mvp:local .venv/bin/python arl/agentic_policy_smoke.py
+      - name: Test Pax native interactive editor and ARL session
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -e TERM=xterm-256color arl-mvp:local .venv/bin/python arl/agentic_pax_interactive.py
+      - name: Test all seven modules in one offline session
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -e TERM=xterm-256color -e PYTHONPATH=/src:/src/arl arl-mvp:local .venv/bin/python arl/agentic_e2e.py
