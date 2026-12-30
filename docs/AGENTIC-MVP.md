@@ -88,3 +88,50 @@ Real-provider readiness is a separate phase. Do not infer model quality,
 cost savings, production security, arbitrary task solving or authorization
 to merge from these synthetic tests. Monetary enforcement remains deferred.
 
+
+## Local model mode (loopback only, no key, no cost)
+
+`mode: "local"` connects both tiers to an OpenAI-compatible server on this machine,
+such as Ollama. Example: `examples/agentic-local.json`.
+
+```sh
+export ARL_AGENTIC_CONFIG=/absolute/path/to/arl/examples/agentic-local.json
+pax --agent harness.agentic_mvp.pax_operational:agent
+```
+
+- `base_url` must be `scheme://host:port` on `localhost`, `127.0.0.1` or `::1`.
+  Remote providers stay unauthorized. `/v1` is appended.
+- No credential is read. The OpenAI SDK client uses `max_retries=0`, so each model
+  request is one attempt.
+- Both models must support **tool calling**: the agent only acts through tools.
+  Check with `ollama show <model>` (Capabilities must list `tools`). The official
+  `gemma3` tags may not; the example uses `qwen3` tags, which is an assumption to
+  verify on your machine, not a tested recommendation.
+- The BoxLite host requirements of the operational entry point are unchanged.
+
+Evidence: `tests/agentic_local_mode.py` validates the configuration rules and runs a
+real OpenAI SDK round trip, including a tool call, against a fake server on 127.0.0.1
+inside the network-disabled container. It has not run against a real Ollama server.
+
+## Provider errors and the reservation ledger
+
+`ReservedModel` re-raises the provider's own exception. When the cause chain shows a
+failure to connect (`ConnectionRefusedError`, `httpx.ConnectError`,
+`httpx.ConnectTimeout`), nothing was sent: the reservation is returned and the ledger
+stays usable. Any other failure is still an unknown charge that freezes the ledger;
+the refusal is attached to the original exception as a note. Covered by
+`tests/agentic_budget_transport_smoke.py` and the closed-port case in
+`tests/agentic_local_mode.py`.
+
+## Running these tests locally
+
+The agentic modules depend on pydantic-ai from a pinned source checkout, so they are
+excluded from the wheel (`pyproject.toml`) and are not part of
+`python -m unittest discover -s tests`. To run the offline suite as CI does:
+
+```sh
+sh scripts/run_agentic_tests.sh
+```
+
+It needs Docker and git, builds a disposable image from the pinned source, and runs
+the nine offline tests with `--network none`. The real BoxLite (KVM) gate is CI only.
