@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from cascade.contracts import Accept, Call, RunRequest  # noqa: E402
+from cascade.contracts import RunRequest  # noqa: E402
 from cascade.guard import CancellationToken  # noqa: E402
 from cascade.strategies import WeakFirstStrategy  # noqa: E402
 from examples.offline_cli.factory import build_run  # noqa: E402
