@@ -271,6 +271,14 @@ class SqliteRunStore:
         with self._lock:
             self._conn.close()
 
+    def __enter__(self) -> "SqliteRunStore":
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        # Close even when the block raised: an open connection keeps the database
+        # file locked on Windows and leaks a ResourceWarning everywhere.
+        self.close()
+
     def _require_open(self, run_id: str) -> None:
         row = self._conn.execute("SELECT trace_state FROM runs WHERE run_id=?", (run_id,)).fetchone()
         if row is None:

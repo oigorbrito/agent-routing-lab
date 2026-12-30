@@ -21,6 +21,7 @@ class SampleReproducibilityTests(unittest.TestCase):
         from observability import compute_metrics
         generator = load_generator()
         store = generator.build_store()
+        self.addCleanup(store.close)
         buffer = io.StringIO()
         store.export_jsonl(buffer)
         committed = (EXAMPLE / "sample_trace.jsonl").read_text(encoding="utf-8")
@@ -38,6 +39,7 @@ class SampleReproducibilityTests(unittest.TestCase):
         from observability import SqliteRunStore
         generator = load_generator()
         store = generator.build_store()
+        self.addCleanup(store.close)
         for run in store.runs():
             with self.subTest(run["run_id"]):
                 self.assertEqual(store.verify_trace(run["run_id"]), [])

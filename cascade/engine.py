@@ -7,6 +7,7 @@ time limit or cancellation is enforced even when the provider hangs.
 """
 from __future__ import annotations
 
+from decimal import Decimal
 import math
 import time
 from collections.abc import Mapping
@@ -178,7 +179,7 @@ class CascadeEngine:
             if response.cost is None:
                 state.cost_known = False
             else:
-                state.spent_cost += response.cost
+                state.add_cost(response.cost)
             if request.max_cost is not None and (not state.cost_known or state.spent_cost > request.max_cost):
                 reason = "actual cost is unknown or exceeded the configured budget"
                 emit("budget_exhausted", model_id, reason)
@@ -195,6 +196,13 @@ class _RunState:
     def __init__(self, spent_cost: float, cost_known: bool) -> None:
         self.spent_cost = spent_cost
         self.cost_known = cost_known
+        self._exact = Decimal(str(spent_cost))
+
+    def add_cost(self, cost: float) -> None:
+        # Sum the decimal values the providers reported (as provider_guard does), so
+        # 0.01 + 0.05 totals 0.06 rather than the binary-float 0.060000000000000005.
+        self._exact += Decimal(str(cost))
+        self.spent_cost = float(self._exact)
 
 
 def _effective_timeout(request: RunRequest, elapsed_now: float) -> tuple[float | None, str]:
