@@ -14,7 +14,7 @@ class ReservationLedger:
             raise ValueError('positive finite Decimal ceiling required')
         self.ceiling = ceiling
         self._spent = Decimal(0)
-        self._pending = {}
+        self._pending: dict[int, Decimal] = {}
         self._unknown = False
         self._next = 0
         self._lock = Lock()
@@ -40,6 +40,15 @@ class ReservationLedger:
             if actual > upper:
                 self._unknown = True
                 raise BudgetRefused('certified upper bound violated')
+
+    def release(self, ticket):
+        """Return a reservation whose request provably never left this process.
+
+        Only for failures where nothing was sent, such as a refused TCP connection.
+        Anything that may have reached the provider must go through settle().
+        """
+        with self._lock:
+            self._pending.pop(ticket)
 
     def snapshot(self):
         with self._lock:
