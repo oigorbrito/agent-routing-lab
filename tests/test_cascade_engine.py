@@ -182,5 +182,44 @@ class FailedCallCostTests(unittest.TestCase):
         self.assertIsNone(result.total_cost)
 
 
+
+class CallPromptOverrideTests(unittest.TestCase):
+    class _Once:
+        def __init__(self, task):
+            self.task = task
+
+        def decide(self, context):
+            if not context.history:
+                return Call("weak", "override prompt", task=self.task)
+            return Accept("done")
+
+    def run_with(self, task):
+        weak = FakeModel("weak", ["answer"], estimated_cost=0.01)
+        weak.prompts = []
+        original = weak.generate
+
+        def recording_generate(prompt):
+            weak.prompts.append(prompt)
+            return original(prompt)
+
+        weak.generate = recording_generate
+        strong = FakeModel("strong", [], estimated_cost=0.10)
+        engine = CascadeEngine({"weak": weak, "strong": strong}, self._Once(task))
+        return engine.run(RunRequest("original task", "weak", "strong")), weak
+
+    def test_call_task_replaces_the_prompt_for_that_call(self):
+        result, weak = self.run_with("repair this")
+        self.assertEqual(result.status, "success")
+        self.assertEqual(weak.prompts, ["repair this"])
+
+    def test_empty_call_task_fails_before_the_model_is_called(self):
+        for task in ("", "   "):
+            with self.subTest(task=task):
+                result, weak = self.run_with(task)
+                self.assertEqual(result.status, "failed")
+                self.assertIn("empty prompt", result.reason)
+                self.assertEqual(weak.calls, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

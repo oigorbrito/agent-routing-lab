@@ -111,10 +111,21 @@ class CascadeEngine:
                 emit("budget_exhausted", model_id, reason)
                 return "inconclusive", reason, None
 
+            # The decision itself may take time (a verifier, a router), so the
+            # remaining budget is measured again before the next call starts.
+            elapsed_now = elapsed()
             if request.max_elapsed_ms is not None and elapsed_now >= request.max_elapsed_ms:
                 reason = "elapsed-time budget exhausted before model call"
                 emit("budget_exhausted", model_id, reason)
                 return "inconclusive", reason, None
+
+            prompt = request.task
+            if isinstance(action, Call) and action.task is not None:
+                if not isinstance(action.task, str) or not action.task.strip():
+                    reason = f"strategy supplied an empty prompt for {model_id}"
+                    emit("failure", model_id, reason)
+                    return "failed", reason, None
+                prompt = action.task
 
             model = self._models[model_id]
             estimate = model.estimated_cost
@@ -139,7 +150,7 @@ class CascadeEngine:
                 return "timeout", reason, None
 
             outcome = invoke_guarded(
-                lambda bound=model: bound.generate(request.task), timeout_ms=timeout_ms, token=token
+                lambda bound=model, text=prompt: bound.generate(text), timeout_ms=timeout_ms, token=token
             )
             if outcome.kind == "cancelled":
                 # A started provider request may still complete: its cost is unknown and its result is discarded.

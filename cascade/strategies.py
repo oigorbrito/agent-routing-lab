@@ -6,23 +6,37 @@ import json
 from pathlib import Path
 
 from .contracts import Accept, Abort, Call, DecisionContext
+from .verifier_gated import VerifiedEscalationStrategy, VerifierOutcome, VerifierVerdict
 
 
-class WeakFirstStrategy:
-    """Try the weak tier first; escalate once if the verifier rejects it."""
+class WeakFirstStrategy(VerifiedEscalationStrategy):
+    """Try the weak tier first; escalate once if the verifier rejects it.
+
+    The yes/no form of ``VerifierGatedSpecialistStrategy``: a truthy verifier
+    result accepts, anything else rejects. It shares the decision rules and
+    the verifier time limit, sends the strong tier the bare task, and allows
+    the same model id on both tiers, as before.
+    """
+
+    first_call_reason = "start with the economical model"
+    first_accept_reason = "verifier accepted the latest answer"
+    second_accept_reason = "verifier accepted the latest answer"
 
     def __init__(self, verifier: Callable[[str, str], bool]) -> None:
-        self._verifier = verifier
+        super().__init__(verifier, escalation_prompt=None, require_distinct_tiers=False)
 
-    def decide(self, context: DecisionContext):
-        if not context.history:
-            return Call(context.request.weak_model_id, "start with the economical model")
-        latest = context.history[-1]
-        if self._verifier(context.request.task, latest.output):
-            return Accept("verifier accepted the latest answer")
-        if latest.model_id == context.request.weak_model_id:
-            return Call(context.request.strong_model_id, "weak answer rejected; escalate")
-        return Abort("strong answer rejected; no further tier is configured")
+    def _to_verdict(self, raw: object) -> VerifierVerdict | None:
+        return VerifierVerdict(VerifierOutcome.ACCEPT if raw else VerifierOutcome.REJECT)
+
+    def _escalate_reason(self, outcome: VerifierOutcome, detail: str) -> str:
+        if outcome is VerifierOutcome.REJECT:
+            return "weak answer rejected; escalate"
+        return f"weak answer not verified ({detail}); escalate"
+
+    def _second_reject_reason(self, outcome: VerifierOutcome, detail: str) -> str:
+        if outcome is VerifierOutcome.REJECT:
+            return "strong answer rejected; no further tier is configured"
+        return f"strong answer not verified ({detail}); no further tier is configured"
 
 class LLMRoutingEngineStrategy:
     """Compose the pinned LRE router/verifier gates inside the generic engine.

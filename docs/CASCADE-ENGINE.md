@@ -17,7 +17,9 @@ The engine alone invokes models, validates decisions, enforces limits, records t
 
 ## Built-in weak-first policy
 
-WeakFirstStrategy calls the weak tier first. Its verifier accepts the latest answer when the supplied decision-time verifier returns true. If the weak answer is rejected, it calls the strong tier. If the strong answer is also rejected, the policy aborts. The verifier is injected by the caller; this initial implementation does not prescribe a model-based verifier.
+WeakFirstStrategy calls the weak tier first. Its verifier accepts the latest answer when the supplied decision-time verifier returns true. If the weak answer is rejected, it calls the strong tier. If the strong answer is also rejected, the policy aborts. The verifier is injected by the caller; this initial implementation does not prescribe a model-based verifier. It shares `VerifiedEscalationStrategy` with the tri-state `VerifierGatedSpecialistStrategy` (see `VERIFIER-GATED-CASCADE.md`), so its verifier also runs under the run's time limits; a verifier that runs out of time escalates the weak answer and aborts on the strong one.
+
+A strategy may set `Call(model_id, reason, task=prompt)` to send that one call a different prompt, such as a rejected answer to repair. The default `task=None` sends `RunRequest.task`.
 
 ## Budget behavior
 

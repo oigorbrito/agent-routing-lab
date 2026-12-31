@@ -28,6 +28,22 @@ class VerifierGatedExperimentTests(unittest.TestCase):
             self.assertIn("mean_latency_ms", metrics)
             self.assertIn("mean_estimated_cost", metrics)
 
+        # Expected values follow from the four fixtures: the specialist is right
+        # only on sum-2-2, the harness is right on all four, and the cascade
+        # escalates the three cases its verifier rejects or finds inconclusive.
+        expected = {
+            "specialist_only": (0.25, 0.0, 0.01),
+            "harness_only": (1.0, 1.0, 0.10),
+            "verifier_gated_cascade": (1.0, 0.75, 0.085),
+        }
+        for policy, (quality, escalation, cost) in expected.items():
+            with self.subTest(policy=policy):
+                metrics = report["policies"][policy]
+                self.assertEqual(metrics["completed_runs"], 4)
+                self.assertAlmostEqual(metrics["task_quality_exact_match"], quality)
+                self.assertAlmostEqual(metrics["escalation_rate"], escalation)
+                self.assertAlmostEqual(metrics["mean_estimated_cost"], cost)
+
 
 if __name__ == "__main__":
     unittest.main()
