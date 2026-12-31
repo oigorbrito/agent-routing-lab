@@ -6,10 +6,12 @@ from .contracts import (
 from .engine import CascadeEngine
 from .guard import CancellationToken, ModelCallCancelled, ModelCallTimeout
 from .strategies import LLMRoutingEngineStrategy, WeakFirstStrategy
+from .verifier_gated import VerifierGatedSpecialistStrategy, VerifierOutcome
 
 __all__ = [
     "Abort", "Accept", "Action", "Call", "CascadeEngine", "DecisionContext",
     "Model", "ModelCall", "ModelResponse", "Retry", "RunRequest", "RunResult",
     "Strategy", "TraceEvent", "LLMRoutingEngineStrategy", "WeakFirstStrategy",
+    "VerifierGatedSpecialistStrategy", "VerifierOutcome",
     "TERMINAL_STATUSES", "CancellationToken", "ModelCallCancelled", "ModelCallTimeout",
 ]
