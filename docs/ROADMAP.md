@@ -1,11 +1,28 @@
-## Current verified status — 2026-12-03
+## Agentic MVP track — 2026-12-29 (branch review, not yet on main)
 
-Phase 1 harness assembly remains complete for the initial supported scope. Phase 2 training/artifact production remains incomplete: run [46920349972](https://github.com/oigorbrito/agent-routing-lab/actions/runs/46920349972) was cancelled, no artifact was published, and the next step is a resumable/checkpointed execution design or feasible non-paid compute. Phase 3 held-out evaluation remains blocked pending validated Phase 2 artifacts and separate explicit authorization.
+- **Scope:** offline, credential-free agentic MVP on `feature/agentic-mvp` (`docs/AGENTIC-MVP.md`): native Pydantic AI capabilities, ARL trajectory policy, BoxLite workspace, Pax CLI. Upstream pin `ba7d24e`.
+- **Evidence levels (do not merge them):**
+  1. *Compiles:* the `harness/agentic_mvp` and `tests/agentic_*` modules byte-compile.
+  2. *Passes synthetic-model tests:* offline smoke, workspace, budget, policy, e2e and Pax tests, as recorded in `docs/AGENTIC-MVP.md`.
+  3. *Not validated in operation:* real LLM providers, real costs and quality, production security, cross-process workspace resume, and paid inference. These remain out of scope.
+- **Workflows:** `agentic-mvp.yml` and `agentic-boxlite-live.yml` now also run on pull requests to `main`.
+- **Open decision:** this track and the maintenance statement of the 2026-12-04 status conflict. Until the owner decides, `main` remains in maintenance and this track is an unmerged candidate. No merge has been authorized.
 
-Reliability PRs #21, #22 and #23 are merged. PR #25 (portable Phase 2 handoff/loader) and PR #27 (synthetic recovery invariants) are also merged. PR #26 was closed without merge as superseded by #27. PR #24 was closed without merge and replaced by PR #28, a clean documentation-only PR based on current main. PR #28's initial head passed all three required CI jobs; its current head and CI must be rechecked after the live-status correction commit. No merge is implied or authorized.
+## Current status — 2026-12-04 (scientific track closed; operational harness delivered)
 
-See [Project Status and Remaining Work](PROJECT-STATUS-AND-REMAINING-WORK.md) for the dated evidence and limitations. The planning detail below should be read subject to this current status update.
+- **Delivered (operational):** generic cascade harness, native LRE and FrugalGPT paths, CLI entry point, guarded HTTP provider boundary with aggregate budget, operator factory with external credential-free configuration.
+- **Live evidence:** one authorized call through the real CLI returned `status=success` (`docs/BLOCO2-RUN01-RESULT.md`). Billing not reconciled. The model pair was a declared substitution, operational smoke only.
+- **Scientific track closed:** the original benchmark cannot run with the frozen models (`docs/BLOCO3-SCIENTIFIC-CLOSURE.md`, section 3). The two Phase 2 audit items stay `NOT_VERIFIABLE`. No calibration or benchmark claim is made.
+- **Deferred to the post-release backlog:** new calibration, comparative benchmark, optional experiments, NOT_VERIFIABLE closure (`docs/BACKLOG-POST-RELEASE.md`).
+- **Release v0.0.1:** published on 2026-12-04, tag `v0.0.1`, commit `b4788af`. Checklist: `docs/RELEASE-CHECKLIST.md`. The project is in maintenance mode: no new development cycle is planned.
 
+## Current verified status — 2026-12-04
+
+Phase 1 harness assembly is complete for the supported initial scope. Phase 2 train/validation artifacts were produced, provenance-validated and hash-verified; the immutable package is retained through the PR verification workflow, and its local custody is documented in `docs/PHASE2-TRAINING-EVIDENCE.md`. PR #35 (merged into `main`) adds native provisioning and offline execution for both trained paths. Its latest required workflow [47251985853](https://github.com/oigorbrito/agent-routing-lab/actions/runs/47251985853) completed successfully with all four jobs passing. Native FrugalGPT and LRE smokes passed with synthetic provider/model fixtures. The branch also adds provider-neutral live configuration validation (disabled by default, explicit provider and external secret-variable reference, positive cost/call/timeout limits) and tests; this is not a provider SDK/client or per-call spend enforcement. No real provider calls or held-out/test access occurred.
+
+PR [#35](https://github.com/oigorbrito/agent-routing-lab/pull/35) was merged into `main` on 2026-12-04 (merge commit `50aa889`) after its six required checks passed at head `a24523b`. PRs #48, #40, #41 and #47 were merged afterwards, each after CI passed on the head that included the then-current `main`. PR #34 is closed as superseded. PR #42 and issue #38 remain open as optional future work and are not blockers for v0.0.1. Phase 3 held-out comparative evaluation remains separately gated and requires explicit user authorization. Live provider connectivity, credentials, per-call cost enforcement, hosted serving, authentication, rate limits, retries, monitoring and production SLOs have not been exercised.
+
+Reliability PRs #21, #22 and #23, and the previously listed #25 and #27, remain merged. See [Project Status and Remaining Work](PROJECT-STATUS-AND-REMAINING-WORK.md) for detailed evidence and operational limitations. The historical planning detail below should be read subject to this current status update.
 ---
 
 # Roadmap — Modular LLM Cascade Harness
@@ -27,7 +44,7 @@ Keep upstream algorithms, weights, thresholds, configuration and decision semant
 | **LLMRouterBench** | Baselines and comparative evaluation methodology | External evidence for candidate selection and later comparison design | Evidence source only; not a runtime module. |
 | **Haystack Components** | Typed component contract and integration conventions | Adapter-contract design reference | Reuse the pattern only. Haystack Pipeline is not a runtime dependency. |
 
-Detailed source paths, pins, evidence and caveats: [Empirical Module Map](docs/EMPIRICAL-MODULE-MAP.md). Exact integrated boundaries and upstream commits: [Module Freeze](docs/MODULE-FREEZE.md).
+Detailed source paths, pins, evidence and caveats: [Empirical Module Map](EMPIRICAL-MODULE-MAP.md). Exact integrated boundaries and upstream commits: [Module Freeze](MODULE-FREEZE.md).
 
 ## Reliability and execution-control gates
 
@@ -57,7 +74,7 @@ There are two native execution paths. They must remain distinct unless a later d
 
 ### Adapter architecture
 
-Use one stable contract across integrations (see [Adapter Contract](docs/ADAPTER-CONTRACT.md)):
+Use one stable contract across integrations (see [Adapter Contract](ADAPTER-CONTRACT.md)):
 
 1. **Model adapters:** provider/model invocation only; return normalized response, usage, duration and metadata.
 2. **Strategy adapters:** expose native routing, verification or policy decisions; do not invoke providers or own the global run lifecycle.
@@ -109,9 +126,9 @@ Jules is read-only during its announced sunset period and is not the fresh-train
 
 **Exit:** the harness can be configured to assemble either supported native execution path, with clear ownership and no hidden initialization. This is an assembly milestone, not a performance or quality claim.
 
-### Phase 2 — training and artifact preparation (IN PROGRESS; EXECUTION NOT STARTED)
+### Phase 2 — training, artifacts and offline runtime bootstrap (ARTIFACTS VALIDATED; OFFLINE RUNTIME ACCEPTED; TRAINING-LOG EVIDENCE ARCHIVED)
 
-**Goal:** produce the task/model-pool-specific artifacts required by the selected native modules, with a process-level boundary that cannot access held-out test outcomes.
+**Goal:** produce task/model-pool-specific artifacts and provision both native runtime paths, with a process-level boundary that cannot access held-out test outcomes. The historical checklist below records the original plan; completed runtime acceptance is evidenced by PR #35 and its green CI.
 
 - [x] Provision physically separate RouterBench train, validation and test JSONL partitions with per-file SHA-256.
 - [x] Emit a train/validation-only manifest that contains no test row IDs, test path or test outcomes; emit a separate test-only manifest for the later evaluator.
@@ -129,7 +146,7 @@ Jules is read-only during its announced sunset period and is not the fresh-train
 - [ ] Keep test outcomes isolated from training and calibration.
 - [ ] Inject the resulting artifacts into the harness configuration without changing upstream algorithms.
 
-**External-artifact-first execution rule:** first audit already-trained external artifacts for exact task/model-pair/upstream/embedding/split provenance and reuse only those proven compatible. Existing LRE upstream weights remain integration-compatible but are not yet proven to match this frozen RouterBench split and MiniLM revision; the official FrugalGPT HEADLINES bundle is task-specific and is not a RouterBench scorer. If compatible RouterBench artifacts are not available, execute the already-authorized fresh train-only track through an available non-paid environment where feasible. Jules entered read-only mode on 2026-11-11 and is scheduled to wind down on 2026-12-31. Do not incur paid provider or compute costs without explicit provider and budget confirmation; repository CI must never trigger training. See [External Artifact Reuse](docs/EXTERNAL-ARTIFACT-REUSE.md). Keep test inputs physically unavailable to training. Phase 3 remains separate and requires explicit authorization.
+**External-artifact-first execution rule:** first audit already-trained external artifacts for exact task/model-pair/upstream/embedding/split provenance and reuse only those proven compatible. Existing LRE upstream weights remain integration-compatible but are not yet proven to match this frozen RouterBench split and MiniLM revision; the official FrugalGPT HEADLINES bundle is task-specific and is not a RouterBench scorer. If compatible RouterBench artifacts are not available, execute the already-authorized fresh train-only track through an available non-paid environment where feasible. Jules entered read-only mode on 2026-11-11 and is scheduled to wind down on 2026-12-31. Do not incur paid provider or compute costs without explicit provider and budget confirmation; repository CI must never trigger training. See [External Artifact Reuse](EXTERNAL-ARTIFACT-REUSE.md). Keep test inputs physically unavailable to training. Phase 3 remains separate and requires explicit authorization.
 
 **Exit:** every selected module can be initialized from explicit, reproducible artifacts and the harness configuration points to those artifacts. No comparative benchmark is implied by successful training.
 
@@ -147,8 +164,8 @@ Jules is read-only during its announced sunset period and is not the fresh-train
 
 - Current phase: **Phase 2 — training/artifact-preparation tooling**. Phase 1 harness assembly is complete for the initial supported scope; PR #5 was merged at `6434934428b7ed5b3225c367965990bdea08a1bc` after its final CI run passed all three jobs.
 - The CLI entry point is `scripts/run_harness.py`; configuration is supplied by an importable factory and provider dependencies remain caller-owned.
-- Initial harness files exist under `harness/`; the unified `run()` entry point now requires an explicit `execution_path` and owns adapter lifecycle; see [Harness Assembly](docs/HARNESS.md).
-- LRE and FrugalGPT native adapters and their source pins are recorded in [Module Freeze](docs/MODULE-FREEZE.md).
+- Initial harness files exist under `harness/`; the unified `run()` entry point now requires an explicit `execution_path` and owns adapter lifecycle; see [Harness Assembly](HARNESS.md).
+- LRE and FrugalGPT native adapters and their source pins are recorded in [Module Freeze](MODULE-FREEZE.md).
 - RouterBench provisioning now emits separate train/validation/test partitions, a train/validation-only manifest and a test-only manifest; Phase 2 input validation does not accept a test path. The full manifest remains an audit artifact, not a training input. The pinned corpus audit found three empty weak-model answers in train only; those rows are excluded by immutable ID, and the final retained split counts are 26,266 train / 2,925 validation / 7,303 test.
 - `experiments/routerbench_train_only.py` is the dedicated Phase 2 entry point. It calls native LRE lower-level trainers and native FrugalGPT scorer/optimizer APIs; it has not been executed. The provisioner removes only the three pinned incomplete training rows; the train-only validator and entry point independently reject any remaining missing/placeholder candidate response. The entry point requires the pinned local embedding snapshot.
 - The legacy `experiments/routerbench_personal_compare.py` combined runner is disabled and fails closed. The offline Phase 3 evaluator and HarnessResponse run-record normalizer are implemented and covered by synthetic tests in PR #12; the evaluator distinguishes observed provider-call cost from historical candidate reference quality and explicitly marks generated-answer quality as not measured. No held-out inference or empirical test evaluation has been run. The pinned FrugalGPT upstream inventory audit found no RouterBench-specific scorer/strategy bundle; external task-specific bundles are not reusable.

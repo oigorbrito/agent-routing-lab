@@ -1,0 +1,54 @@
+{
+  "schema": "phase2-training-evidence-manifest-v1",
+  "purpose": "Original GitHub Actions logs and retained-package identifiers that close the Phase 2 training-row identity question for RouterBench run 47152552477. Hashes are SHA-256 of the committed bytes (.gitattributes marks this directory binary-exact).",
+  "files": [
+    {
+      "path": "docs/evidence/phase2-training/run-47152552477-train-job.txt",
+      "bytes": 349788,
+      "sha256": "2035271019997818c17b692019300e1b57d5e0f02ccbaaee593bc0a22d62e572",
+      "source": "GitHub Actions run 47152552477, job 'train', workflow 'RouterBench Phase 2 train-only artifact build', head 10136fd5e423c2b7e247e928b684c9cd675da6f6; downloaded with gh run view --log on 2026-12-04 (log retained by GitHub)."
+    },
+    {
+      "path": "docs/evidence/phase2-training/run-46901600809-corpus-gate.txt",
+      "bytes": 49828,
+      "sha256": "1187ddefca06ddac9e0421c74942f6bbdcd6b905c24da932f252f191ed23da33",
+      "source": "GitHub Actions run 46901600809, job 'provision-and-split', workflow 'RouterBench 0-shot corpus gate', head fa90bd40f30165248f254854dee054687f65c02e; downloaded with gh run view --log on 2026-12-04."
+    }
+  ],
+  "retained_package": {
+    "name": "routerbench-phase2.zip (training package of run 47152552477)",
+    "sha256": "e6de2225849de3dc26e0e2019090284de91308aa462481a8501b0bc5f6a6c0c2",
+    "bytes": 494928813,
+    "provenance_json_sha256": "220eb2bf1b8546e76be556185a8ff4223d3751c1554c691936e1b638a2377bbb",
+    "build_provenance_attestation": "https://github.com/oigorbrito/agent-routing-lab/attestations/75977158",
+    "sigstore_rekor_entry": "4233982433",
+    "original_actions_artifact": {"id": 15764298228, "status": "expired; GitHub returns 404 as of 2026-12-04T19:44Z (expiry 2026-12-04T19:29:18Z)"},
+    "preserved_actions_artifact": {
+      "name": "routerbench-phase2-trained-artifacts-preserved",
+      "retention_expires": "2027-03-04",
+      "examples": [
+        {"artifact_id": 15880881031, "run_id": 47408396212, "head_sha": "e5b6bf2d53d61fd04c66d12d11aeb7d0d82b5765", "event": "pull_request"}
+      ]
+    },
+    "local_verified_copy": "D:\\arl_evidence\\preserved-47408396239\\routerbench-phase2.zip (outside the repository; 494,928,813 bytes; SHA-256 verified)",
+    "not_committed": "The ZIP (495 MB) is not committed to Git. Its SHA-256 and the attested per-file hashes in provenance.json are the recovery anchor."
+  },
+  "identity_chain": [
+    {"item": "dataset", "sha256": "ba4f77f19517610a707c374e99322d7750c30fc4ae7ff5527888595a1e65d36d", "evidence": ["corpus log line 162 (sha256sum --check)", "package provenance.json dataset.sha256"]},
+    {"item": "train partition", "rows": 26266, "sha256": "4fd05ea7fc4eece35f4d9ffcdf010397d18b4742f5b7cdb885d8f9aa97eb23a3", "evidence": ["corpus log line 204 and 216", "training provenance input.partition_sha256.train", "docs/phase2-pins.json (PR #48 branch)"]},
+    {"item": "validation partition", "rows": 2925, "sha256": "b0cad73c90bdced7f021c7ae8ed5b18a7b3fb4e1d5acc5f77193b94314b2b426", "evidence": ["corpus log line 205 and 217", "training provenance input.partition_sha256.validation", "docs/phase2-pins.json (PR #48 branch)"]},
+    {"item": "train/validation manifest", "sha256": "55a91f3a18a8c0c56b1b33a8abeca06edd2359f9f24d9bc092595fe5c876a215", "evidence": ["training provenance input.manifest_sha256", "docs/phase2-pins.json (PR #48 branch)"], "note": "The corpus log prints the manifest paths but not this digest."},
+    {"item": "training runtime", "evidence": [
+      "train log line 853-856: frozen manifest counts 26266/2925 asserted and verified before training",
+      "train log line 931-982: '[embed] encoding 29191 texts' twice (= 26266 + 2925), prompts and weak answers",
+      "train log lines 2946-2947 and 3007-3008: provenance rows 26266 / 2925",
+      "experiments/routerbench_train_only.py calls validate_training_inputs (benchmark/phase2_inputs.py) on the exact train and validation paths before load_rows; it recomputes partition SHA-256, checks each query_id against sha256(dataset:source_row:normalized_prompt), checks train/validation overlap, and writes the hashes into provenance.json"
+    ]},
+    {"item": "held-out isolation", "evidence": ["provenance held_out_test_access=false", "train log line 168-171 and 137-140: only allowlisted train/validation files extracted", "train log line 'test partition was not extracted' from the extraction step"]}
+  ],
+  "attestation_verification": {
+    "command": "gh attestation verify provenance.json --repo oigorbrito/agent-routing-lab",
+    "positive_control": "exit 0 for the extracted provenance.json (SHA-256 220eb2bf...)",
+    "negative_control": "exit 1 for an unrelated JSON file"
+  }
+}

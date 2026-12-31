@@ -1,0 +1,17 @@
+{
+  "note": "SYNTHETIC FIXTURE. Not RouterBench data. Not a model output.",
+  "signal_sources": {
+    "router_probability": {
+      "producer": "synthetic-fixture-router",
+      "trained_on_splits": [
+        "train"
+      ]
+    },
+    "weak_score": {
+      "producer": "synthetic-fixture-scorer",
+      "trained_on_splits": [
+        "train"
+      ]
+    }
+  }
+}

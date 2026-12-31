@@ -1,0 +1,99 @@
+{
+  "schema": "bloco2-evidence-manifest-v1",
+  "authorization": "AUTH-BLOCO2-RUN01-2026-12-04",
+  "source_folder": "D:\\arl_evidence\\bloco2\\run-01 (operator machine)",
+  "files": {
+    "20261204T215607Z-key-limit-check.json": {
+      "original_sha256": "71bc30ef0c951f935b99824e32f8605ef42a51240200df6ea78f7d931eb5e2c4",
+      "committed_sha256": "eeeca78ecc660acdd19a6b07d615a24940188c8f8b00a3ff3762f8ded1a5f99a",
+      "bytes_original": 334,
+      "note": "label redacted"
+    },
+    "20261204T215607Z-record.json": {
+      "original_sha256": "b7cd454e48bae6838aee644314273dc6d85f77d5e0efa8bfb2efa97f800b5ec8",
+      "committed_sha256": "d983e6adb73fd23d8cbfb5655e56940a34f49e53d40efd2f7a97db3c0cb507bf",
+      "bytes_original": 469,
+      "note": "label redacted"
+    },
+    "20261204T215607Z-stderr.txt": {
+      "original_sha256": "25c36ca53252f1f676afe3e6e65040fb1a25f96c74050538a47d0909251609fe",
+      "committed_sha256": "25c36ca53252f1f676afe3e6e65040fb1a25f96c74050538a47d0909251609fe",
+      "bytes_original": 249,
+      "note": "verbatim"
+    },
+    "20261204T215607Z-stdout.json": {
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "committed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes_original": 0,
+      "note": "verbatim"
+    },
+    "20261204T221349Z-key-limit-check.json": {
+      "original_sha256": "7fbbaee8fb373cacd93bee0bf7f361909d983462c18be4f3b2675343ee168b92",
+      "committed_sha256": "4b8f1a34f7b8c5c27c32203a5be2f1e12de54202a6fc0f889b8e2d1dc6bf93ac",
+      "bytes_original": 334,
+      "note": "label redacted"
+    },
+    "20261204T221349Z-record.json": {
+      "original_sha256": "7447e436376c2e1922a635af8a76d61ac1da8d4e75f49bdaff33f113f3b6d5f8",
+      "committed_sha256": "a86d6e0eedd54fe2501485b05e6dda563077add3081ef99c598859bb13197b35",
+      "bytes_original": 470,
+      "note": "label redacted"
+    },
+    "20261204T221349Z-stderr.txt": {
+      "original_sha256": "afddcfb77c1f8c8dcd2e73a2f2b0787802ec1d6d1f7a67842ec8b1d32b6d6b60",
+      "committed_sha256": "afddcfb77c1f8c8dcd2e73a2f2b0787802ec1d6d1f7a67842ec8b1d32b6d6b60",
+      "bytes_original": 70,
+      "note": "verbatim"
+    },
+    "20261204T221349Z-stdout.json": {
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "committed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes_original": 0,
+      "note": "verbatim"
+    },
+    "20261204T221615Z-key-limit-check.json": {
+      "original_sha256": "9f0d5fe806bb150aca023b2ff3980105dd695dbaff7f29b88a4385c858636d9b",
+      "committed_sha256": "8823df487e2bd1867ca4054022f72d49bf81e662d93033b4cf85876a5f04081d",
+      "bytes_original": 334,
+      "note": "label redacted"
+    },
+    "20261204T221615Z-record.json": {
+      "original_sha256": "fcc7a94eb6b53d28c241bb25de20854f9f56d0a28c91e78b88cd262852eb6610",
+      "committed_sha256": "81c04da0d6ee3b9f49980a2a4b9f47c3afb1f17d41d09bd120a44126bc25e028",
+      "bytes_original": 470,
+      "note": "label redacted"
+    },
+    "20261204T221615Z-stderr.txt": {
+      "original_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "committed_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes_original": 0,
+      "note": "verbatim"
+    },
+    "20261204T221615Z-stdout.json": {
+      "original_sha256": "ae9bb825ba01d72f8a356e35353c0795c6504cd966244ef335a95c4e50a5a13f",
+      "committed_sha256": "ae9bb825ba01d72f8a356e35353c0795c6504cd966244ef335a95c4e50a5a13f",
+      "bytes_original": 1870,
+      "note": "verbatim"
+    },
+    "config.json": {
+      "original_sha256": "e4a1f4557d7fd235e9bd33cc50c227768bccb938e1fca4b42830681ac4dc92c6",
+      "committed_sha256": "e4a1f4557d7fd235e9bd33cc50c227768bccb938e1fca4b42830681ac4dc92c6",
+      "bytes_original": 1269,
+      "note": "operator configuration/runner, contains no credential"
+    },
+    "env.ps1": {
+      "original_sha256": "d1eefa62276b509450383dc3bc576e8e919bc600398639e972dec212df274788",
+      "committed_sha256": "d1eefa62276b509450383dc3bc576e8e919bc600398639e972dec212df274788",
+      "bytes_original": 606,
+      "note": "operator configuration/runner, contains no credential"
+    },
+    "run_once.py": {
+      "original_sha256": "b480d5fd0afe93ddcb6fb6595dc4b6ffea1d616645c7830512538f0f6385123f",
+      "committed_sha256": "b480d5fd0afe93ddcb6fb6595dc4b6ffea1d616645c7830512538f0f6385123f",
+      "bytes_original": 4977,
+      "note": "operator configuration/runner, contains no credential"
+    }
+  },
+  "canonical_stdout_sha256_lf": "d8d96eb6f925ab9d1020881b74574184c74608a8baabbe2d29ee7e5cd727b4b5",
+  "canonical_stdout_note": "The file on disk has one CRLF from Windows text-mode writing. The record's stdout_sha256 equals the LF-normalized content hash."
+}

@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 import time
+import uuid
 from typing import Any, Callable, Literal
 
 from adapter_lab.contract import Adapter, EvaluationResult
@@ -18,11 +19,19 @@ from cascade.contracts import ModelResponse, RunRequest, RunResult
 from cascade.guard import CancellationToken, ModelCallCancelled, ModelCallTimeout
 from cascade.engine import CascadeEngine
 from cascade.strategies import LLMRoutingEngineStrategy
+from observability import SqliteRunStore, observed_run
 
-ExecutionPath = Literal["lre", "frugalgpt"]
+ExecutionPath = Literal["lre", "frugalgpt", "cascade"]
+_TRACEABLE_PATHS = ("lre", "cascade")
+
+
 @dataclass(frozen=True)
 class HarnessResponse:
-    """Stable outer response; trace_scope describes native trace completeness."""
+    """Stable outer response; trace_scope describes native trace completeness.
+
+    trace_run_id is the identifier of the run persisted in the trace store, or
+    None when no trace store is attached (or the path has no engine trace).
+    """
     execution_path: ExecutionPath
     request_id: str
     status: str
@@ -33,6 +42,17 @@ class HarnessResponse:
     model_calls: tuple[Mapping[str, Any], ...]
     trace: tuple[Mapping[str, Any], ...]
     trace_scope: str
+    trace_run_id: str | None = None
+
+
+@dataclass(frozen=True)
+class CascadeBinding:
+    """A caller-supplied strategy run by CascadeEngine over the registered models.
+
+    The path needs no provider, artifact or network: every model is a caller
+    binding, so offline fixtures exercise exactly the production code path.
+    """
+    strategy: Any
 
 
 @dataclass(frozen=True)
@@ -100,14 +120,20 @@ class HarnessRuntime:
         models: Mapping[str, ModelBinding],
         lre: LREBindings | None = None,
         frugalgpt: NativeFrugalGPTBinding | None = None,
+        cascade: CascadeBinding | None = None,
         execution_path: ExecutionPath | None = None,
+        trace_store: SqliteRunStore | None = None,
     ) -> None:
-        if execution_path not in (None, "lre", "frugalgpt"):
-            raise ValueError("execution_path must be 'lre' or 'frugalgpt'")
+        if execution_path not in (None, "lre", "frugalgpt", "cascade"):
+            raise ValueError("execution_path must be 'lre', 'frugalgpt' or 'cascade'")
         if execution_path == "lre" and lre is None:
             raise ValueError("execution_path='lre' requires LRE bindings")
         if execution_path == "frugalgpt" and frugalgpt is None:
             raise ValueError("execution_path='frugalgpt' requires FrugalGPT bindings")
+        if execution_path == "cascade" and cascade is None:
+            raise ValueError("execution_path='cascade' requires a CascadeBinding")
+        if trace_store is not None and execution_path == "frugalgpt":
+            raise ValueError("trace_store is supported for execution_path 'lre' and 'cascade' only")
         if not models and lre is not None:
             raise ValueError("LRE execution requires at least one model binding")
 
@@ -120,7 +146,9 @@ class HarnessRuntime:
 
         self._lre = lre
         self._frugalgpt = frugalgpt
+        self._cascade = cascade
         self._execution_path = execution_path
+        self._trace_store = trace_store
         self._lre_adapter = LLMRoutingEngineAdapter() if lre is not None else None
         self._closed = False
 
@@ -140,6 +168,13 @@ class HarnessRuntime:
     def execution_path(self) -> ExecutionPath | None:
         return self._execution_path
 
+    def attach_trace_store(self, store: SqliteRunStore) -> None:
+        """Persist every subsequent lre/cascade run to ``store``. Raises for frugalgpt."""
+        self._ensure_open()
+        if self._execution_path not in _TRACEABLE_PATHS:
+            raise ValueError("trace_store is supported for execution_path 'lre' and 'cascade' only")
+        self._trace_store = store
+
     def run(
         self,
         request: RunRequest | Mapping[str, Any],
@@ -157,30 +192,27 @@ class HarnessRuntime:
             raise RuntimeError(
                 "configure execution_path='lre' or 'frugalgpt' before calling run()"
             )
-        if self._execution_path == "lre":
+        if self._execution_path in ("lre", "cascade"):
             if not isinstance(request, RunRequest):
-                raise TypeError("the LRE path requires cascade.RunRequest")
+                raise TypeError(f"the {self._execution_path} path requires cascade.RunRequest")
+            run_id = uuid.uuid4().hex if self._trace_store is not None else None
             try:
-                result = self.run_lre(request, cancel)
+                if self._execution_path == "lre":
+                    result, run_id = self._execute(self._lre_strategy(), request, cancel, run_id)
+                else:
+                    # __init__ refuses execution_path='cascade' without a CascadeBinding.
+                    assert self._cascade is not None
+                    result, run_id = self._execute(self._cascade.strategy, request, cancel, run_id)
             except (ValueError, TypeError):
                 raise
             except Exception as exc:
                 return HarnessResponse(
-                    execution_path="lre", request_id=request.request_id, status="failed",
+                    execution_path=self._execution_path, request_id=request.request_id, status="failed",
                     final_answer=None, total_cost=None, elapsed_ms=0.0,
                     reason=f"{type(exc).__name__}: {exc}", model_calls=(), trace=(),
-                    trace_scope="engine_decisions_and_model_calls",
+                    trace_scope="engine_decisions_and_model_calls", trace_run_id=run_id,
                 )
-            from dataclasses import asdict
-            return HarnessResponse(
-                execution_path="lre", request_id=result.request_id,
-                status=result.status, final_answer=result.final_answer,
-                total_cost=result.total_cost, elapsed_ms=result.elapsed_ms,
-                reason=result.reason,
-                model_calls=tuple(asdict(call) for call in result.calls),
-                trace=tuple(asdict(event) for event in result.trace),
-                trace_scope="engine_decisions_and_model_calls",
-            )
+            return self._engine_response(self._execution_path, result, run_id)
         if not isinstance(request, Mapping):
             raise TypeError("the FrugalGPT path requires a mapping with query")
         request_id = request.get("request_id", "")
@@ -195,17 +227,17 @@ class HarnessRuntime:
                 trace_scope="native_model_calls_only",
             )
         try:
-            result = self.run_frugalgpt(request, cancel)
+            frugal_result = self.run_frugalgpt(request, cancel)
         except ModelCallTimeout as exc:
             return self._frugalgpt_failure(request_id, started, "timeout", str(exc))
         except ModelCallCancelled as exc:
             return self._frugalgpt_failure(request_id, started, "aborted", str(exc))
         except Exception as exc:
             return self._frugalgpt_failure(request_id, started, "failed", f"{type(exc).__name__}: {exc}")
-        output = result.output if isinstance(result.output, Mapping) else {}
+        output = frugal_result.output if isinstance(frugal_result.output, Mapping) else {}
         raw_cost = output.get("cost")
         cost = float(raw_cost) if isinstance(raw_cost, (int, float)) else None
-        adapter_trace = result.metadata.get("provider_call_trace", ())
+        adapter_trace = frugal_result.metadata.get("provider_call_trace", ())
         return HarnessResponse(
             execution_path="frugalgpt", request_id=request_id,
             status="success", final_answer=output.get("answer"),
@@ -216,7 +248,8 @@ class HarnessRuntime:
         )
 
     def _frugalgpt_failure(self, request_id: str, started: float, status: str, reason: str) -> HarnessResponse:
-        adapter_trace = getattr(self._frugalgpt.adapter, "trace", ())
+        adapter = self._frugalgpt.adapter if self._frugalgpt is not None else None
+        adapter_trace = getattr(adapter, "trace", ())
         return HarnessResponse(
             execution_path="frugalgpt", request_id=request_id, status=status,
             final_answer=None, total_cost=None,
@@ -228,9 +261,13 @@ class HarnessRuntime:
     def run_lre(self, request: RunRequest, cancel: CancellationToken | None = None) -> RunResult:
         """Run the LRE RouterGate/VerifierParams strategy inside CascadeEngine."""
         self._ensure_open()
+        result, _ = self._execute(self._lre_strategy(), request, cancel, None)
+        return result
+
+    def _lre_strategy(self):
         if self._lre is None or self._lre_adapter is None:
             raise RuntimeError("LRE path was not configured")
-        strategy = LLMRoutingEngineStrategy(
+        return LLMRoutingEngineStrategy(
             self._lre_adapter,
             query_embedding=self._lre.query_embedding,
             answer_embedder=self._lre.answer_embedder,
@@ -241,7 +278,32 @@ class HarnessRuntime:
             alpha=self._lre.alpha,
             tau=self._lre.tau,
         )
-        return CascadeEngine(self._models, strategy).run(request, cancel)
+
+    def _execute(self, strategy, request: RunRequest, cancel, run_id: str | None):
+        """Run the engine, persisting the trace when a store is attached.
+
+        Returns ``(RunResult, run_id_or_None)``. The run is finalized in the store
+        even when the engine raises; the exception then propagates.
+        """
+        if self._trace_store is None:
+            return CascadeEngine(self._models, strategy).run(request, cancel), None
+        run_id = run_id or uuid.uuid4().hex
+        result, run_id = observed_run(self._models, strategy, request, self._trace_store,
+                                      run_id=run_id, cancel=cancel)
+        return result, run_id
+
+    def _engine_response(self, path: ExecutionPath, result: RunResult, run_id: str | None) -> HarnessResponse:
+        from dataclasses import asdict
+        return HarnessResponse(
+            execution_path=path, request_id=result.request_id,
+            status=result.status, final_answer=result.final_answer,
+            total_cost=result.total_cost, elapsed_ms=result.elapsed_ms,
+            reason=result.reason,
+            model_calls=tuple(asdict(call) for call in result.calls),
+            trace=tuple(asdict(event) for event in result.trace),
+            trace_scope="engine_decisions_and_model_calls",
+            trace_run_id=run_id,
+        )
 
     def run_frugalgpt(
         self, request: Mapping[str, Any], cancel: CancellationToken | None = None

@@ -1,5 +1,7 @@
 # Runtime configuration
 
+[English](RUNTIME-CONFIGURATION.md) | [Português (Brasil)](RUNTIME-CONFIGURATION.pt-BR.md)
+
 This document describes how to assemble and run the harness. It covers only what the repository executes and tests today. Real providers are documented separately in `docs/PROVIDER-CONFIGURATION.md` and are **not active by default**.
 
 ## Components and defaults

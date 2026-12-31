@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "D:\projetos\arl\scripts\run_harness.py", line 16, in <module>
+    from harness import HarnessRuntime
+ImportError: cannot import name 'HarnessRuntime' from 'harness' (D:\projetos\arl\scripts\harness.py)

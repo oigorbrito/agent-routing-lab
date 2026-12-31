@@ -1,0 +1,113 @@
+name: Agentic real BoxLite gate
+on:
+  push:
+    branches: [feature/agentic-mvp]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  real-vm:
+    runs-on: ubuntu-24.04
+    env:
+      ARL_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    timeout-minutes: 15
+    steps:
+      - name: Check KVM device and runner access
+        run: |
+          ls -l /dev/kvm || true
+          id
+          test -c /dev/kvm || { echo 'BLOCKED: KVM device absent'; exit 1; }
+          # Match upstream BoxLite CI on this disposable hosted runner only.
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          python3 -c 'import os,fcntl; fd=os.open("/dev/kvm",os.O_RDWR); assert fcntl.ioctl(fd,0xAE00,0)==12; os.close(fd)'
+      - name: Fetch pinned code and install dependencies
+        run: |
+          set -eu
+          git init source
+          git -C source fetch --depth=1 https://github.com/pydantic/pydantic-ai.git ba7d24e967df589123fbcdd696ae341addc197a9
+          git -C source checkout --detach FETCH_HEAD
+          git init arl
+          git -C arl fetch --depth=1 https://github.com/oigorbrito/agent-routing-lab.git "$ARL_SHA"
+          git -C arl checkout --detach FETCH_HEAD
+          python3 -m venv "$RUNNER_TEMP/arl-uv"
+          "$RUNNER_TEMP/arl-uv/bin/pip" install uv
+          cd source
+          "$RUNNER_TEMP/arl-uv/bin/uv" sync --locked --python 3.12 --package pydantic-ai-slim --package pydantic-ai-harness --package pydantic-ai-pax --extra boxlite
+      - name: Inspect AppArmor and bubblewrap prerequisites
+        run: |
+          df -h "$RUNNER_TEMP"
+          lsmod | grep kvm
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+          command -v bwrap || true
+          sudo aa-status | grep -E 'bwrap|profiles' || true
+      - name: Install upstream-style AppArmor profile for bundled Bubblewrap
+        run: |
+          # Restrict attachment to the pinned BoxLite runtime in the ephemeral runner.
+          # Keep global userns restrictions and the BoxLite jailer enabled.
+          sudo tee /etc/apparmor.d/arl-boxlite-bwrap >/dev/null <<'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile arl-boxlite-bwrap /home/runner/work/_temp/.local/share/boxlite/runtimes/v0.10.7-e140b56-99e802243fe0/bwrap flags=(attach_disconnected,mediate_deleted) {
+            allow capability,
+            allow file rwlkm /{**,},
+            allow network,
+            allow unix,
+            allow ptrace,
+            allow signal,
+            allow mqueue,
+            allow io_uring,
+            allow userns,
+            allow mount,
+            allow umount,
+            allow pivot_root,
+            allow dbus,
+            allow pix /** -> &arl-boxlite-bwrap//&arl-unpriv-bwrap,
+          }
+          profile arl-unpriv-bwrap flags=(attach_disconnected,mediate_deleted) {
+            allow file rwlkm /{**,},
+            allow network,
+            allow unix,
+            allow ptrace,
+            allow signal,
+            allow mqueue,
+            allow io_uring,
+            allow userns,
+            allow mount,
+            allow umount,
+            allow pivot_root,
+            allow dbus,
+            allow pix /** -> &arl-unpriv-bwrap,
+            audit deny capability,
+          }
+          PROFILE
+          sudo apparmor_parser -r /etc/apparmor.d/arl-boxlite-bwrap
+          test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1
+      - name: Run real VM with synthetic model only
+        run: |
+          cd source
+          ls -l /dev/kvm
+          id
+          env -i RUST_LOG=debug PATH="$PATH" HOME="$RUNNER_TEMP" PYTHONPATH="$GITHUB_WORKSPACE/arl" .venv/bin/python "$GITHUB_WORKSPACE/arl/tests/agentic_boxlite_live.py"
+      - name: Run seven-module streamed Pax session on real VM
+        run: |
+          cd source
+          env -i TERM=xterm-256color PATH="$PATH" HOME="$RUNNER_TEMP" PYTHONPATH="$GITHUB_WORKSPACE/arl" .venv/bin/python "$GITHUB_WORKSPACE/arl/tests/agentic_e2e.py" --real
+      - name: Test configurable offline operational entry point
+        run: |
+          cd source
+          env -i PATH="$PATH" HOME="$RUNNER_TEMP" PYTHONPATH="$GITHUB_WORKSPACE/arl" .venv/bin/python "$GITHUB_WORKSPACE/arl/tests/agentic_operational.py"
+      - name: Test owned workspace cleanup on failure and cancellation
+        run: |
+          cd source
+          env -i PATH="$PATH" HOME="$RUNNER_TEMP" PYTHONPATH="$GITHUB_WORKSPACE/arl" .venv/bin/python "$GITHUB_WORKSPACE/arl/tests/agentic_workspace_lifecycle.py"
+      - name: Test native operational Pax CLI and workspace teardown
+        run: |
+          cd source
+          env -i TERM=xterm-256color PATH="$PATH" HOME="$RUNNER_TEMP" PYTHONPATH="$GITHUB_WORKSPACE/arl" .venv/bin/python "$GITHUB_WORKSPACE/arl/tests/agentic_managed_cli.py"
+      - name: Collect sandbox boot diagnostics
+        if: failure()
+        run: |
+          sudo dmesg | grep -Ei 'apparmor|bwrap|kvm' | tail -80 || true
+          find "$RUNNER_TEMP/.boxlite" -path '*/images' -prune -o -type f -name '*.log' -print -exec tail -n 80 {} \; 2>/dev/null || true

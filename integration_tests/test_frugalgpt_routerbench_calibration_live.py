@@ -42,16 +42,16 @@ class FrugalGPTRouterBenchNativeCalibrationTests(unittest.TestCase):
         query_ids = ["q1", "q2", "q3", "q4"]
         responses = {
             weak: {
-                "answer": dict(zip(query_ids, ["w1", "w2", "w3", "w4"])),
-                "cost": dict(zip(query_ids, costs[weak])),
+                "answer": dict(zip(query_ids, ["w1", "w2", "w3", "w4"], strict=True)),
+                "cost": dict(zip(query_ids, costs[weak], strict=True)),
             },
             strong: {
-                "answer": dict(zip(query_ids, ["s1", "s2", "s3", "s4"])),
-                "cost": dict(zip(query_ids, costs[strong])),
+                "answer": dict(zip(query_ids, ["s1", "s2", "s3", "s4"], strict=True)),
+                "cost": dict(zip(query_ids, costs[strong], strict=True)),
             },
         }
         scores = {
-            model: dict(zip(query_ids, predicted_scores[model]))
+            model: dict(zip(query_ids, predicted_scores[model], strict=True))
             for model in model_ids
         }
         with tempfile.TemporaryDirectory() as tmp:

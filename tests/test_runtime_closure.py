@@ -18,7 +18,7 @@ from cascade.contracts import (
 from cascade.engine import CascadeEngine
 from cascade.guard import CancellationToken, invoke_guarded
 from cascade.testing import FakeModel
-from harness.runtime import HarnessRuntime, ModelBinding, NativeFrugalGPTBinding
+from harness.runtime import HarnessRuntime, NativeFrugalGPTBinding
 
 WEAK, STRONG = "weak", "strong"
 

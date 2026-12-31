@@ -69,6 +69,14 @@ class SQLiteEkvMemory:
         with self._lock:
             self._db.close()
 
+    def __enter__(self) -> "SQLiteEkvMemory":
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        # Close even when the block raised: an open connection keeps the database
+        # file locked on Windows and leaks a ResourceWarning everywhere.
+        self.close()
+
     # -- writes ---------------------------------------------------------------
 
     def put(self, entry: MemoryEntry) -> None:

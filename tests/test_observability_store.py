@@ -1,12 +1,25 @@
 """Persistence, recovery, integrity and export tests for the trace store."""
 import io
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
 
 from observability import SqliteRunStore, TraceStoreError
+
+
+_OPEN_STORES = []
+
+
+def _tracked(store):
+    """Register a store so tearDownModule closes it (open SQLite handles leak and lock files)."""
+    _OPEN_STORES.append(store)
+    return store
+
+
+def tearDownModule():
+    while _OPEN_STORES:
+        _OPEN_STORES.pop().close()
 
 
 def fixed_clock():
@@ -15,7 +28,7 @@ def fixed_clock():
 
 
 def new_store(path=":memory:"):
-    return SqliteRunStore(path, clock=fixed_clock())
+    return _tracked(SqliteRunStore(path, clock=fixed_clock()))
 
 
 def begin(store, run_id="run-a"):

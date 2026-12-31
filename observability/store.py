@@ -197,13 +197,13 @@ class SqliteRunStore:
             row = cursor.fetchone()
             if row is None:
                 return None
-            return dict(zip([c[0] for c in cursor.description], row))
+            return dict(zip([c[0] for c in cursor.description], row, strict=True))
 
     def runs(self) -> list[dict[str, Any]]:
         with self._lock:
             cursor = self._conn.execute("SELECT * FROM runs ORDER BY seq_no")
             names = [c[0] for c in cursor.description]
-            return [dict(zip(names, row)) for row in cursor.fetchall()]
+            return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
 
     def events(self, run_id: str) -> list[dict[str, Any]]:
         with self._lock:
@@ -221,7 +221,7 @@ class SqliteRunStore:
         with self._lock:
             cursor = self._conn.execute("SELECT * FROM calls WHERE run_id=? ORDER BY ordinal", (run_id,))
             names = [c[0] for c in cursor.description]
-            return [dict(zip(names, row)) for row in cursor.fetchall()]
+            return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
 
     def verify_trace(self, run_id: str) -> list[str]:
         """Return integrity problems for one run; an empty list means the trace is consistent."""
@@ -270,6 +270,14 @@ class SqliteRunStore:
     def close(self) -> None:
         with self._lock:
             self._conn.close()
+
+    def __enter__(self) -> "SqliteRunStore":
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        # Close even when the block raised: an open connection keeps the database
+        # file locked on Windows and leaks a ResourceWarning everywhere.
+        self.close()
 
     def _require_open(self, run_id: str) -> None:
         row = self._conn.execute("SELECT trace_state FROM runs WHERE run_id=?", (run_id,)).fetchone()

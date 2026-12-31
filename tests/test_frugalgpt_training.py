@@ -1,4 +1,5 @@
 import pickle
+from pathlib import Path
 import unittest
 import numpy as np
 
@@ -206,7 +207,8 @@ class FrugalGPTTrainingAdapterTests(unittest.TestCase):
         self.assertEqual(args["logging_steps"], 100)
         self.assertEqual(args["fp16"], False)
         self.assertEqual(args["dataloader_num_workers"], 0)
-        self.assertEqual(args["output_dir"], "/tmp/frugalgpt-test")
+        # Compare with the platform-native form the adapter records (str(Path(...))).
+        self.assertEqual(args["output_dir"], str(Path("/tmp/frugalgpt-test")))
         self.assertEqual(captured["texts"], ["a"] * 10)
         self.assertEqual(captured["labels"], [0, 1] * 5)
         if not fail:

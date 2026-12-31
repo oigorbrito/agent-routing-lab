@@ -1,0 +1,65 @@
+{
+  "status": "passed",
+  "upstream_commit": "0e1bf796e1d9599d33776d5ae5d9f91931df5c88",
+  "upstream_operations": [
+    "gateway.router.RouterGate.load -> RouterGate.decide",
+    "routing.verifier.VerifierParams.load -> VerifierParams.score"
+  ],
+  "router": {
+    "routed_tier": "weak",
+    "tier": "weak",
+    "selected_model": "mistralai/mistral-7b-chat",
+    "router_probability": 0.38121816515922546,
+    "router_alpha": 0.45305,
+    "verifier_score": null,
+    "verifier_tau": null,
+    "escalated": false
+  },
+  "cascade": {
+    "routed_tier": "weak",
+    "tier": "weak",
+    "selected_model": "mistralai/mistral-7b-chat",
+    "router_probability": 0.38121816515922546,
+    "router_alpha": 0.676471,
+    "verifier_score": 0.6378516554832458,
+    "verifier_tau": 0.432541,
+    "escalated": false
+  },
+  "cascade_prompt": "Explain the difference between a compiler and an interpreter.",
+  "composed_engine": {
+    "status": "success",
+    "calls": [
+      "mistralai/mistral-7b-chat"
+    ],
+    "final_answer": "A compiler translates source code before execution; an interpreter executes instructions through a runtime.",
+    "synthetic_total_cost": 0.001,
+    "terminal_reason": "native LRE VerifierParams accepted weak answer",
+    "composition": "CascadeEngine -> LLMRoutingEngineStrategy -> native trained LRE router/verifier"
+  },
+  "harness_runtime": {
+    "status": "success",
+    "execution_path": "lre",
+    "calls": [
+      "mistralai/mistral-7b-chat"
+    ],
+    "final_answer": "A compiler translates source code before execution; an interpreter executes instructions through a runtime.",
+    "total_cost": 0.001,
+    "trace_scope": "engine_decisions_and_model_calls"
+  },
+  "model_pair": [
+    "mistralai/mistral-7b-chat",
+    "gpt-4-1106-preview"
+  ],
+  "embedding": {
+    "model_id": "sentence-transformers/all-MiniLM-L6-v2",
+    "revision": "119db08db89d1ebea18d6ca349f22ef21052e0d5",
+    "tree_sha256": "78fce8bd3822c46425709ed470d5a20c86543d0adddb8117bec74dcbfbafd685",
+    "files": 12
+  },
+  "router_alpha_default": 0.45305,
+  "cascade_alpha_default": 0.676471,
+  "verifier_tau_default": 0.432541,
+  "held_out_test_access": false,
+  "provider_calls": false,
+  "inference_inputs": "synthetic text only"
+}

@@ -69,5 +69,5 @@ The artifact validator independently checks the recorded training profile, both 
 
 ## Gates that remain pending
 
-- The Phase 2 training/calibration run has not produced a validated package.
+- Resolved 2026-12-04: training run 47152552477 produced a validated package. See `PHASE2-RUN-5-RESULTS.md`. Remaining Phase 2 limits, including the two row-level `NOT_VERIFIABLE` audit items, are in `phase2-audit/REASSESSMENT-2026-12-04.md`.
 - Phase 3 evaluation remains gated and requires explicit authorization.

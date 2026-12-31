@@ -208,13 +208,17 @@ def validate_embedding_snapshot(snapshot_path: str | Path, manifest_path: str | 
     if not isinstance(expected_files, dict) or not expected_files:
         raise TrainingInputError("embedding manifest must contain a non-empty file hash map")
     actual_files = {}
+    manifest_resolved = Path(manifest_path).resolve()
     for path in sorted(snapshot.rglob("*")):
         if not path.is_file():
+            continue
+        # The provisioner may write its own manifest beside the runtime files. Exclude only that file.
+        if path.resolve() == manifest_resolved:
             continue
         relative = path.relative_to(snapshot)
         if any(part.startswith(".") for part in relative.parts):
             continue
-        actual_files[str(relative)] = sha256_file(path)
+        actual_files[relative.as_posix()] = sha256_file(path)
     if actual_files != expected_files:
         raise TrainingInputError("local embedding snapshot files do not match the pinned manifest")
     tree_digest = hashlib.sha256(json.dumps(actual_files, sort_keys=True).encode("utf-8")).hexdigest()

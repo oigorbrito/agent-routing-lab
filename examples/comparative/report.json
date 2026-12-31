@@ -1,0 +1,295 @@
+{
+  "evaluator_version": "comparative-evaluator-1",
+  "frontier": [
+    "always_weak",
+    "fixture_router"
+  ],
+  "hashes": {
+    "artifacts": {},
+    "config_sha256": "3a077d6419448bf73fa5594d95e33369100ba609a1df465d97607cc88d18bf1b",
+    "records_sha256": "a33d491c8892110e3ce5c67c227043c0265579bd883a612207a938ace2ebd39e",
+    "signal_provenance_sha256": "00c408574c8d6f955da3f91cedba46c7e0d85239da253aae70f54a7e60c4462d"
+  },
+  "models": {
+    "strong": "s",
+    "weak": "w"
+  },
+  "notes": [
+    "Reference decision rules are not the native FrugalGPT or LLM Routing Engine algorithms.",
+    "Oracle is an upper bound and is not deployable.",
+    "Quality is a recorded label used for scoring after decisions; it is not a decision input.",
+    "Synthetic fixtures only; no benchmark result is implied."
+  ],
+  "per_task": [
+    {
+      "action": "weak",
+      "calls": 1,
+      "cost": 1.0,
+      "final_tier": "weak",
+      "quality": 0.9,
+      "task_id": "t01"
+    },
+    {
+      "action": "weak",
+      "calls": 1,
+      "cost": 1.0,
+      "final_tier": "weak",
+      "quality": 0.2,
+      "task_id": "t02"
+    },
+    {
+      "action": "weak",
+      "calls": 1,
+      "cost": 1.0,
+      "final_tier": "weak",
+      "quality": 0.8,
+      "task_id": "t03"
+    },
+    {
+      "action": "weak",
+      "calls": 1,
+      "cost": 1.0,
+      "final_tier": "weak",
+      "quality": 0.4,
+      "task_id": "t04"
+    },
+    {
+      "action": "strong",
+      "calls": 1,
+      "cost": 5.0,
+      "final_tier": "strong",
+      "quality": 1.0,
+      "task_id": "t01"
+    },
+    {
+      "action": "strong",
+      "calls": 1,
+      "cost": 5.0,
+      "final_tier": "strong",
+      "quality": 0.9,
+      "task_id": "t02"
+    },
+    {
+      "action": "strong",
+      "calls": 1,
+      "cost": 5.0,
+      "final_tier": "strong",
+      "quality": 0.7,
+      "task_id": "t03"
+    },
+    {
+      "action": "strong",
+      "calls": 1,
+      "cost": 5.0,
+      "final_tier": "strong",
+      "quality": 0.4,
+      "task_id": "t04"
+    },
+    {
+      "action": "strong",
+      "calls": 1,
+      "cost": 5.0,
+      "final_tier": "strong",
+      "quality": 1.0,
+      "task_id": "t01"
+    },
+    {
+      "action": "strong",
+      "calls": 1,
+      "cost": 5.0,
+      "final_tier": "strong",
+      "quality": 0.9,
+      "task_id": "t02"
+    },
+    {
+      "action": "weak",
+      "calls": 1,
+      "cost": 1.0,
+      "final_tier": "weak",
+      "quality": 0.8,
+      "task_id": "t03"
+    },
+    {
+      "action": "weak",
+      "calls": 1,
+      "cost": 1.0,
+      "final_tier": "weak",
+      "quality": 0.4,
+      "task_id": "t04"
+    },
+    {
+      "action": "weak",
+      "calls": 1,
+      "cost": 1.0,
+      "final_tier": "weak",
+      "quality": 0.9,
+      "task_id": "t01"
+    },
+    {
+      "action": "escalate",
+      "calls": 2,
+      "cost": 6.0,
+      "final_tier": "strong",
+      "quality": 0.9,
+      "task_id": "t02"
+    },
+    {
+      "action": "weak",
+      "calls": 1,
+      "cost": 1.0,
+      "final_tier": "weak",
+      "quality": 0.8,
+      "task_id": "t03"
+    },
+    {
+      "action": "escalate",
+      "calls": 2,
+      "cost": 6.0,
+      "final_tier": "strong",
+      "quality": 0.4,
+      "task_id": "t04"
+    },
+    {
+      "action": "weak",
+      "calls": 1,
+      "cost": 1.0,
+      "final_tier": "weak",
+      "quality": 0.9,
+      "task_id": "t01"
+    },
+    {
+      "action": "strong",
+      "calls": 1,
+      "cost": 5.0,
+      "final_tier": "strong",
+      "quality": 0.9,
+      "task_id": "t02"
+    },
+    {
+      "action": "weak",
+      "calls": 1,
+      "cost": 1.0,
+      "final_tier": "weak",
+      "quality": 0.8,
+      "task_id": "t03"
+    },
+    {
+      "action": "strong",
+      "calls": 1,
+      "cost": 5.0,
+      "final_tier": "strong",
+      "quality": 0.4,
+      "task_id": "t04"
+    }
+  ],
+  "policies": [
+    {
+      "calls_per_task": 1.0,
+      "config": {
+        "name": "always_weak",
+        "type": "always_weak"
+      },
+      "deployable": true,
+      "escalation_rate": 0.0,
+      "mean_cost": 1.0,
+      "mean_quality": 0.5750000000000001,
+      "name": "always_weak",
+      "on_frontier": true,
+      "strong_fraction": 0.0,
+      "tasks": 4,
+      "type": "always_weak"
+    },
+    {
+      "calls_per_task": 1.0,
+      "config": {
+        "name": "always_strong",
+        "type": "always_strong"
+      },
+      "deployable": true,
+      "escalation_rate": 0.0,
+      "mean_cost": 5.0,
+      "mean_quality": 0.75,
+      "name": "always_strong",
+      "on_frontier": false,
+      "strong_fraction": 1.0,
+      "tasks": 4,
+      "type": "always_strong"
+    },
+    {
+      "calls_per_task": 1.0,
+      "config": {
+        "name": "oracle_upper_bound",
+        "type": "oracle"
+      },
+      "deployable": false,
+      "escalation_rate": 0.0,
+      "mean_cost": 3.0,
+      "mean_quality": 0.775,
+      "name": "oracle_upper_bound",
+      "on_frontier": false,
+      "strong_fraction": 0.5,
+      "tasks": 4,
+      "type": "oracle"
+    },
+    {
+      "calls_per_task": 1.5,
+      "config": {
+        "name": "fixture_cascade",
+        "signal": "weak_score",
+        "threshold": 0.5,
+        "type": "threshold_cascade"
+      },
+      "deployable": true,
+      "escalation_rate": 0.5,
+      "mean_cost": 3.5,
+      "mean_quality": 0.75,
+      "name": "fixture_cascade",
+      "on_frontier": false,
+      "strong_fraction": 0.5,
+      "tasks": 4,
+      "type": "threshold_cascade"
+    },
+    {
+      "calls_per_task": 1.0,
+      "config": {
+        "name": "fixture_router",
+        "signal": "router_probability",
+        "threshold": 0.5,
+        "type": "route_to_strong"
+      },
+      "deployable": true,
+      "escalation_rate": 0.0,
+      "mean_cost": 3.0,
+      "mean_quality": 0.75,
+      "name": "fixture_router",
+      "on_frontier": true,
+      "strong_fraction": 0.5,
+      "tasks": 4,
+      "type": "route_to_strong"
+    }
+  ],
+  "schema": "comparative-evaluation-report-v1",
+  "seed": 7,
+  "signal_provenance": {
+    "router_probability": {
+      "producer": "synthetic-fixture-router",
+      "trained_on_splits": [
+        "train"
+      ]
+    },
+    "weak_score": {
+      "producer": "synthetic-fixture-scorer",
+      "trained_on_splits": [
+        "train"
+      ]
+    }
+  },
+  "split": "synthetic",
+  "task_ids": [
+    "t01",
+    "t02",
+    "t03",
+    "t04"
+  ],
+  "tasks": 4
+}
