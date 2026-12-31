@@ -1,5 +1,7 @@
 # Offline integration and resilience testing
 
+[English](SMOKE-TESTING.md) | [Português (Brasil)](SMOKE-TESTING.pt-BR.md)
+
 **What this is:** an end-to-end check of the harness against a **local simulator** of an HTTP model endpoint. The simulator runs on `127.0.0.1`, uses scripted responses, and is deterministic.
 
 **What this is not:** evidence about any real provider. A green result shows that the harness behaves as specified against the simulator. It says nothing about the behaviour, latency, pricing or availability of a real model service. Reports carry the field `"evidence": "local simulator; not a real provider"` for this reason.

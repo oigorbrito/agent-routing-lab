@@ -1,5 +1,7 @@
 # Observability and persistence
 
+[English](OBSERVABILITY.md) | [Português (Brasil)](OBSERVABILITY.pt-BR.md)
+
 **Status:** implemented with offline tests. Storage is local SQLite from the Python standard library. No external service, paid API or credential is required.
 
 ## Quick start

@@ -1,5 +1,7 @@
 # Production readiness checklist
 
+[English](PRODUCTION-CHECKLIST.md) | [Português (Brasil)](PRODUCTION-CHECKLIST.pt-BR.md)
+
 **Purpose:** a gate, not a promise. Each item has one status. Items are marked done only when a test or a documented, reproducible check backs them. Nothing here is a claim that the harness is ready for production use.
 
 **Status legend**

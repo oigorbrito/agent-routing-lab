@@ -1,5 +1,7 @@
 # Contributing
 
+[English](CONTRIBUTING.md) | [Português (Brasil)](CONTRIBUTING.pt-BR.md)
+
 ## Contribution process
 
 1. Open or reference an issue when a change is non-trivial.

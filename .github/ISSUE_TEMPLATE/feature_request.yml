@@ -1,40 +1,40 @@
-name: "Feature / Change Request"
-description: "Propose a new capability or technical improvement with measurable criteria."
+name: "Feature / Change Request / Funcionalidade / Alteração"
+description: "Propose a new capability or technical improvement with measurable criteria. / Proponha um novo recurso ou melhoria técnica com critérios mensuráveis."
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Every feature proposal should define clear, verifiable acceptance criteria.
+        Every feature proposal should define clear, verifiable acceptance criteria. / Toda proposta deve definir critérios de aceitação claros e verificáveis.
   - type: textarea
     id: problem
     attributes:
-      label: "Problem or Use Case"
-      description: "What problem does this solve or what capability does it add?"
+      label: "Problem or Use Case / Problema ou caso de uso"
+      description: "What problem does this solve or what capability does it add? / Qual problema isso resolve ou recurso acrescenta?"
     validations:
       required: true
   - type: textarea
     id: solution
     attributes:
-      label: "Proposed Solution"
-      description: "Technical description of the suggested approach."
+      label: "Proposed Solution / Solução proposta"
+      description: "Technical description of the suggested approach. / Descrição técnica da abordagem sugerida."
     validations:
       required: true
   - type: textarea
     id: acceptance_criteria
     attributes:
-      label: "Verifiable Acceptance Criteria"
-      description: "How will we know with evidence that the task is complete and correct?"
+      label: "Verifiable Acceptance Criteria / Critérios de aceitação verificáveis"
+      description: "How will we know with evidence that the task is complete and correct? / Que evidências demonstrarão que a tarefa foi concluída corretamente?"
       placeholder: |
-        - [ ] Automated test suite runs and passes.
-        - [ ] Repository harness introduces no new GAPs.
-        - [ ] Relevant documentation is updated.
+        - [ ] Automated test suite runs and passes. / A suíte de testes automatizados executa e passa.
+        - [ ] Repository harness introduces no new GAPs. / O harness do repositório não apresenta novos GAPs.
+        - [ ] Relevant documentation is updated. / A documentação pertinente é atualizada.
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: "Alternatives Considered"
-      description: "Other evaluated approaches and reasons for not choosing them."
+      label: "Alternatives Considered / Alternativas consideradas"
+      description: "Other evaluated approaches and reasons for not choosing them. / Outras abordagens avaliadas e os motivos para não escolhê-las."
     validations:
       required: false
