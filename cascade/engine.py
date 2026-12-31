@@ -111,6 +111,9 @@ class CascadeEngine:
                 emit("budget_exhausted", model_id, reason)
                 return "inconclusive", reason, None
 
+            # The decision itself may take time (a verifier, a router), so the
+            # remaining budget is measured again before the next call starts.
+            elapsed_now = elapsed()
             if request.max_elapsed_ms is not None and elapsed_now >= request.max_elapsed_ms:
                 reason = "elapsed-time budget exhausted before model call"
                 emit("budget_exhausted", model_id, reason)
