@@ -90,6 +90,9 @@ class DecisionContext:
 class Call:
     model_id: str
     reason: str
+    # Prompt for this call only. None sends ``RunRequest.task`` unchanged; a
+    # strategy sets it to pass context, such as a rejected answer, to a tier.
+    task: str | None = None
 
 
 @dataclass(frozen=True)
