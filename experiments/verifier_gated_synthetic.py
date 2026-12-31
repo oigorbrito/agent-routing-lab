@@ -60,7 +60,7 @@ def run_one(case, policy):
     result = CascadeEngine(models, strategy).run(
         RunRequest(case["task"], "specialist", "harness", request_id=case["task"])
     )
-    quality = float(result.status == "completed" and result.final_answer == case["expected"])
+    quality = float(result.status == "success" and result.final_answer == case["expected"])
     estimated_cost = sum(ESTIMATED_COST[call.model_id] for call in result.calls)
     escalated = any(call.model_id == "harness" for call in result.calls)
     return {
@@ -82,7 +82,7 @@ def main():
             "escalation_rate": sum(row["escalated"] for row in rows) / count,
             "mean_latency_ms": sum(row["latency_ms"] for row in rows) / count,
             "mean_estimated_cost": sum(row["estimated_cost"] for row in rows) / count,
-            "completed_runs": sum(row["status"] == "completed" for row in rows),
+            "completed_runs": sum(row["status"] == "success" for row in rows),
         }
     print(json.dumps(report, indent=2, sort_keys=True))
 
